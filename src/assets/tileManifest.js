@@ -325,7 +325,7 @@ export const ENEMY_MANIFEST = [
 ];
 
 export const FURNITURE_MANIFEST = [
-  // Beds (base frame + 6 blanket overlays composited in AssetLoader)
+  // Beds (base frame + 6 blanket overlays + 3 pillows)
   { key: 'bed_base', label: 'Single Bed Frame (1x2)', path: './assets/furniture/Single_Bed_Ashen_B_1x2.png' },
   { key: 'blanket_red', label: 'Bed Blanket (Red)', path: './assets/furniture/Single_Bed_Red_Blanket_B_1x2.png' },
   { key: 'blanket_blue', label: 'Bed Blanket (Blue)', path: './assets/furniture/Single_Bed_Blue_Blanket_B_1x2.png' },
@@ -333,6 +333,16 @@ export const FURNITURE_MANIFEST = [
   { key: 'blanket_green', label: 'Bed Blanket (Green)', path: './assets/furniture/Single_Bed_Green_Blanket_B_1x2.png' },
   { key: 'blanket_purple', label: 'Bed Blanket (Purple)', path: './assets/furniture/Single_Bed_Purple_Blanket_B_1x2.png' },
   { key: 'blanket_black', label: 'Bed Blanket (Black)', path: './assets/furniture/Single_Bed_Black_Blanket_B_1x2.png' },
+  { key: 'pillow_b', label: 'Bed Pillow White B (1x1)', path: './assets/furniture/Pillow_White_B_1x1.png' },
+  { key: 'pillow_c', label: 'Bed Pillow White C (1x1)', path: './assets/furniture/Pillow_White_C_1x1.png' },
+  { key: 'pillow_d', label: 'Bed Pillow White D (1x1)', path: './assets/furniture/Pillow_White_D_1x1.png' },
+
+  // Chairs & Pews
+  { key: 'chair_b', label: 'Dark Wood Chair B (1x1)', path: './assets/furniture/Chair_Wood_Dark_B_1x1.png' },
+  { key: 'chair_d', label: 'Dark Wood Chair D (1x1)', path: './assets/furniture/Chair_Wood_Dark_D_1x1.png' },
+  { key: 'chair_e', label: 'Dark Wood Chair E (1x1)', path: './assets/furniture/Chair_Wood_Dark_E_1x1.png' },
+  { key: 'chair_fancy', label: 'Fancy Fabric Chair (1x1)', path: './assets/furniture/Fancy_Chair_Fabric_Brown_Wood_Dark_B1_1x1.png' },
+  { key: 'pew_2x1', label: 'Dark Wood Pew (2x1)', path: './assets/furniture/Pew_Wood_Dark_A_2x1.png' },
 
   // Bookcases, Bookshelves & Scroll Shelves
   { key: 'bookcase_4x1', label: 'Dark Bookcase (4x1)', path: './assets/furniture/Bookcase_Wood_Dark_A1_4x1.png' },

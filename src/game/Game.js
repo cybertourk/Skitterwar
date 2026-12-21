@@ -102,6 +102,7 @@ export class Game {
     this.selectedHeroId = heroId;
     this.depth = 1;
     this.floors.clear();
+    this.usedRoomNames = new Set();
     this.player = new Player(0, 0, heroId);
     this.hud.clearLog();
     this.hud.setActiveHero(this.player.hero, this.assets);
@@ -146,7 +147,8 @@ export class Game {
       this.enemies = saved.enemies;
       this.loot = saved.loot;
     } else {
-      this.map = generateDungeon(targetDepth);
+      if (!this.usedRoomNames) this.usedRoomNames = new Set();
+      this.map = generateDungeon(targetDepth, { usedRoomNames: this.usedRoomNames });
       this.enemies = this.map.enemySpawns.map(
         (s) => new Enemy(s.x, s.y, s.kind, targetDepth)
       );

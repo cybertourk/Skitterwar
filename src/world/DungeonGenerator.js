@@ -124,10 +124,12 @@ export class DungeonMap {
  *   with centered doorways and occasional logical room-to-room doors
  * - Pre-computed furniture anchor slots per room for upcoming furniture art
  */
-export function generateDungeon(depth = 1) {
+export function generateDungeon(depth = 1, options = {}) {
   const map = new DungeonMap(CONFIG.MAP_WIDTH, CONFIG.MAP_HEIGHT, depth);
   const theme = map.theme;
   const blueprints = getFloorBlueprintSet(depth);
+  const usedAcrossFloors = options.usedRoomNames instanceof Set ? options.usedRoomNames : null;
+  const usedOnThisFloor = new Set();
 
   const plannedDoors = []; // { x, y, orient: 'h' | 'v' }
   const occupiedRects = []; // Used to keep wing chambers cleanly non-overlapping
@@ -177,24 +179,52 @@ export function generateDungeon(depth = 1) {
     return true;
   };
 
-  // Pool of unique Candlekeep room blueprints for this floor
-  const roomPool = shuffle(blueprints.rooms);
-  let roomPoolCursor = 0;
+  // Strictly ordered pools so primary-tier unseen rooms are ALWAYS picked first
+  // (matching size if available, otherwise any size) before ever touching spillover or repeats.
+  const primaryFresh = [];
+  const staplesSeen = [];
+  const primarySeen = [];
+  for (const bp of shuffle(blueprints.rooms)) {
+    if (!usedAcrossFloors || !usedAcrossFloors.has(bp.name)) {
+      primaryFresh.push(bp);
+    } else if (bp.allowRepeatAcrossFloors) {
+      staplesSeen.push(bp);
+    } else {
+      primarySeen.push(bp);
+    }
+  }
+  const spilloverFresh = shuffle(blueprints.spilloverRooms || []).filter(
+    (bp) => !usedAcrossFloors || !usedAcrossFloors.has(bp.name)
+  );
+  const mixedPrimary = [...primaryFresh];
+  if (staplesSeen.length > 0 && Math.random() < 0.3) {
+    const insertAt = randInt(0, mixedPrimary.length);
+    mixedPrimary.splice(insertAt, 0, staplesSeen[0]);
+  }
+  const orderedPools = [mixedPrimary, spilloverFresh, primarySeen];
+
   const takeRoomBlueprint = (preferredSize = null) => {
-    if (preferredSize) {
-      for (let i = roomPoolCursor; i < roomPool.length; i++) {
-        if (roomPool[i].size === preferredSize) {
-          const picked = roomPool[i];
-          roomPool.splice(i, 1);
+    for (const pool of orderedPools) {
+      if (preferredSize) {
+        const sizeIdx = pool.findIndex(
+          (bp) => bp.size === preferredSize && !usedOnThisFloor.has(bp.name)
+        );
+        if (sizeIdx !== -1) {
+          const [picked] = pool.splice(sizeIdx, 1);
+          usedOnThisFloor.add(picked.name);
+          if (usedAcrossFloors) usedAcrossFloors.add(picked.name);
           return picked;
         }
       }
+      const anyIdx = pool.findIndex((bp) => !usedOnThisFloor.has(bp.name));
+      if (anyIdx !== -1) {
+        const [picked] = pool.splice(anyIdx, 1);
+        usedOnThisFloor.add(picked.name);
+        if (usedAcrossFloors) usedAcrossFloors.add(picked.name);
+        return picked;
+      }
     }
-    if (roomPoolCursor < roomPool.length) {
-      return roomPool[roomPoolCursor++];
-    }
-    // Fallback if a large floor uses all unique blueprints
-    const fallback = blueprints.rooms[roomPoolCursor++ % blueprints.rooms.length];
+    const fallback = blueprints.rooms[usedOnThisFloor.size % blueprints.rooms.length];
     return { ...fallback };
   };
 
@@ -453,33 +483,8 @@ export function generateDungeon(depth = 1) {
   map.spawn = findSafeStandSpot(map, startRoom, map.upTransition);
   map.returnSpawn = findSafeStandSpot(map, exitRoom, map.downTransition);
 
-  // 11. Place torches along gallery & rooms, and symmetrical pillars in grand rooms
-  for (let tx = mainHall.x + 3; tx < mainHall.x + mainHall.w - 2; tx += 7) {
-    const ty = mainHall.y - 1;
-    if (map.getTile(tx, ty) === TILE.WALL) {
-      map.torches.push({ x: tx + 0.5, y: ty + 0.72, phase: Math.random() * Math.PI * 2 });
-    }
-  }
-
+  // 11. Place symmetrical pillars in grand rooms
   map.rooms.forEach((room) => {
-    const ty = room.y - 1;
-    for (let offset = 0; offset < room.w; offset++) {
-      const candidateX =
-        room.cx + (offset % 2 === 0 ? Math.floor(offset / 2) : -Math.ceil(offset / 2));
-      if (
-        candidateX >= room.x &&
-        candidateX < room.x + room.w &&
-        map.getTile(candidateX, ty) === TILE.WALL
-      ) {
-        map.torches.push({
-          x: candidateX + 0.5,
-          y: ty + 0.72,
-          phase: Math.random() * Math.PI * 2,
-        });
-        break;
-      }
-    }
-
     if (room.kind === 'room' && room.w >= 7 && room.h >= 6) {
       const pillarSpots = [
         [room.x + 1, room.y + 1],
@@ -495,8 +500,93 @@ export function generateDungeon(depth = 1) {
     }
   });
 
-  // 12. Furnish every Candlekeep room according to its role BEFORE spawning enemies & loot
+  // 12. Furnish every Candlekeep room according to its role BEFORE torches, enemies & loot
   populateDungeonFurniture(map);
+
+  // 12b. Mount wall sconces/torches on clean wall faces (avoiding doors & flush furniture)
+  const isDoor = (tx, ty) => {
+    const t = map.getTile(tx, ty);
+    return t === TILE.DOOR_CLOSED || t === TILE.DOOR_OPEN;
+  };
+  const addWallTorch = (wallTx, wallTy, side) => {
+    const fx = wallTx + (side === 'W' ? 1 : side === 'E' ? -1 : 0);
+    const fy = wallTy + (side === 'N' ? 1 : side === 'S' ? -1 : 0);
+    map.torches.push({
+      wallTx,
+      wallTy,
+      side,
+      x: fx + 0.5,
+      y: fy + 0.5,
+      phase: Math.random() * Math.PI * 2,
+    });
+  };
+  const isCleanWallMount = (wallTx, wallTy, side, requireOpenFloor) => {
+    if (map.getTile(wallTx, wallTy) !== TILE.WALL) return false;
+    // Keep sconces away from flanking door frames
+    if (side === 'N' || side === 'S') {
+      if (isDoor(wallTx - 1, wallTy) || isDoor(wallTx + 1, wallTy)) return false;
+    } else {
+      if (isDoor(wallTx, wallTy - 1) || isDoor(wallTx, wallTy + 1)) return false;
+    }
+    const fx = wallTx + (side === 'W' ? 1 : side === 'E' ? -1 : 0);
+    const fy = wallTy + (side === 'N' ? 1 : side === 'S' ? -1 : 0);
+    const ft = map.getTile(fx, fy);
+    if (requireOpenFloor) return ft === TILE.FLOOR;
+    return ft === TILE.FLOOR || ft === TILE.FURNITURE;
+  };
+
+  // Main gallery wall sconces spaced cleanly along north wall (falling back to south wall)
+  for (let tx = mainHall.x + 3; tx < mainHall.x + mainHall.w - 2; tx += 7) {
+    if (isCleanWallMount(tx, mainHall.y - 1, 'N', true)) {
+      addWallTorch(tx, mainHall.y - 1, 'N');
+    } else if (isCleanWallMount(tx, mainHall.y + mainHall.h, 'S', true)) {
+      addWallTorch(tx, mainHall.y + mainHall.h, 'S');
+    }
+  }
+
+  // Room wall sconces/torches: prefer clear open-floor wall spots on N -> W -> E -> S
+  map.rooms.forEach((room) => {
+    const wallCandidates = [];
+    // North wall (centered outward)
+    for (let offset = 0; offset < room.w; offset++) {
+      const cx = room.cx + (offset % 2 === 0 ? Math.floor(offset / 2) : -Math.ceil(offset / 2));
+      if (cx >= room.x && cx < room.x + room.w) {
+        wallCandidates.push({ wallTx: cx, wallTy: room.y - 1, side: 'N' });
+      }
+    }
+    // West & East walls
+    for (let offset = 0; offset < room.h; offset++) {
+      const cy = room.cy + (offset % 2 === 0 ? Math.floor(offset / 2) : -Math.ceil(offset / 2));
+      if (cy >= room.y && cy < room.y + room.h) {
+        wallCandidates.push({ wallTx: room.x - 1, wallTy: cy, side: 'W' });
+        wallCandidates.push({ wallTx: room.x + room.w, wallTy: cy, side: 'E' });
+      }
+    }
+    // South wall
+    for (let offset = 0; offset < room.w; offset++) {
+      const cx = room.cx + (offset % 2 === 0 ? Math.floor(offset / 2) : -Math.ceil(offset / 2));
+      if (cx >= room.x && cx < room.x + room.w) {
+        wallCandidates.push({ wallTx: cx, wallTy: room.y + room.h, side: 'S' });
+      }
+    }
+
+    let placed = false;
+    for (const c of wallCandidates) {
+      if (isCleanWallMount(c.wallTx, c.wallTy, c.side, true)) {
+        addWallTorch(c.wallTx, c.wallTy, c.side);
+        placed = true;
+        break;
+      }
+    }
+    if (!placed) {
+      for (const c of wallCandidates) {
+        if (isCleanWallMount(c.wallTx, c.wallTy, c.side, false)) {
+          addWallTorch(c.wallTx, c.wallTy, c.side);
+          break;
+        }
+      }
+    }
+  });
 
   // 13. Spawn Skitterwidget & Kiddywidget broods and loot on remaining open floor tiles
   map.rooms.forEach((room) => {

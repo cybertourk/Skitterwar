@@ -176,9 +176,15 @@ export class Renderer {
           this._drawFurniturePiece(sctx, item, tileSize, false);
         }
       }
-      // 2c. Bake solid furniture props (beds, bookcases, desks, tables, barrels, crates, rubble)
+      // 2c. Bake tucked chairs before desks/tables so chair fronts slide cleanly under tabletops
       for (const item of map.furniture) {
-        if (item.layer !== 'rug') {
+        if (item.layer === 'chair') {
+          this._drawFurniturePiece(sctx, item, tileSize, true);
+        }
+      }
+      // 2d. Bake solid furniture props (beds, bookcases, desks, tables, pews, barrels, crates, rubble)
+      for (const item of map.furniture) {
+        if (item.layer !== 'rug' && item.layer !== 'chair') {
           this._drawFurniturePiece(sctx, item, tileSize, true);
         }
       }
@@ -838,14 +844,68 @@ export class Renderer {
   }
 
   _drawFurniturePiece(ctx, item, tileSize, withShadow) {
-    const img = this.assets.getFurniture(item.key);
-    if (!img) return;
-
-    const cx = (item.x + item.w / 2) * tileSize;
-    const cy = (item.y + item.h / 2) * tileSize;
+    const cx = (item.x + item.w / 2 + (item.offsetX || 0)) * tileSize;
+    const cy = (item.y + item.h / 2 + (item.offsetY || 0)) * tileSize;
     const isQuarterTurn = Math.abs(Math.abs(item.rot) - HALF_PI) < 0.05;
     const drawW = (isQuarterTurn ? item.h : item.w) * tileSize;
     const drawH = (isQuarterTurn ? item.w : item.h) * tileSize;
+
+    // Composite beds on bake with frame + white pillow + optional horizontally mirrored blanket
+    if (item.bedSpec) {
+      const baseImg = this.assets.getFurniture('bed_base');
+      if (!baseImg) return;
+      const pillowImg = item.bedSpec.pillowKey
+        ? this.assets.getFurniture(item.bedSpec.pillowKey)
+        : null;
+      const blanketImg = item.bedSpec.blanketKey
+        ? this.assets.getFurniture(item.bedSpec.blanketKey)
+        : null;
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      if (item.rot) ctx.rotate(item.rot);
+
+      if (withShadow) {
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.48)';
+        ctx.shadowBlur = 5;
+        ctx.shadowOffsetX = 0;
+        ctx.shadowOffsetY = 2;
+      }
+      ctx.drawImage(baseImg, -drawW / 2, -drawH / 2, drawW, drawH);
+
+      // Disable outer shadow before layering pillow and blanket onto the mattress
+      ctx.shadowColor = 'transparent';
+      ctx.shadowBlur = 0;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 0;
+
+      if (pillowImg) {
+        const pw = drawW * 0.82;
+        const ph = pw;
+        const py = -drawH / 2 + drawH * 0.04;
+        ctx.save();
+        if (item.bedSpec.flipPillow) {
+          ctx.scale(-1, 1);
+        }
+        ctx.drawImage(pillowImg, -pw / 2, py, pw, ph);
+        ctx.restore();
+      }
+
+      if (blanketImg) {
+        ctx.save();
+        if (item.bedSpec.flipBlanket) {
+          ctx.scale(-1, 1);
+        }
+        ctx.drawImage(blanketImg, -drawW / 2, -drawH / 2, drawW, drawH);
+        ctx.restore();
+      }
+
+      ctx.restore();
+      return;
+    }
+
+    const img = this.assets.getFurniture(item.key);
+    if (!img) return;
 
     ctx.save();
     if (withShadow) {
@@ -867,12 +927,44 @@ export class Renderer {
     const torchSprite = this.assets.getFurniture(spriteKey);
 
     for (const torch of map.torches) {
-      const tx = Math.floor(torch.x);
-      const ty = Math.floor(torch.y);
-      if (!map.inBounds(tx, ty) || !map.visible[map.idx(tx, ty)]) continue;
+      const side = torch.side || 'N';
+      const wallTx = torch.wallTx !== undefined ? torch.wallTx : Math.floor(torch.x);
+      const wallTy = torch.wallTy !== undefined ? torch.wallTy : Math.floor(torch.y);
+      const floorTx = wallTx + (side === 'W' ? 1 : side === 'E' ? -1 : 0);
+      const floorTy = wallTy + (side === 'N' ? 1 : side === 'S' ? -1 : 0);
 
-      const px = torch.x * tileSize - cam.x;
-      const py = torch.y * tileSize - cam.y;
+      const wallVis = map.inBounds(wallTx, wallTy) && map.visible[map.idx(wallTx, wallTy)];
+      const floorVis = map.inBounds(floorTx, floorTy) && map.visible[map.idx(floorTx, floorTy)];
+      if (!wallVis && !floorVis) continue;
+
+      // Mount iron bracket flush on the inner masonry face (0.21 tiles from wall tile border)
+      let drawTileX = wallTx + 0.5;
+      let drawTileY = wallTy + 1.04;
+      let rot = -HALF_PI;
+      let haloOffX = 0;
+      let haloOffY = tileSize * 0.14;
+
+      if (side === 'S') {
+        drawTileX = wallTx + 0.5;
+        drawTileY = wallTy - 0.04;
+        rot = HALF_PI;
+        haloOffY = -tileSize * 0.14;
+      } else if (side === 'W') {
+        drawTileX = wallTx + 1.04;
+        drawTileY = wallTy + 0.5;
+        rot = Math.PI;
+        haloOffX = tileSize * 0.14;
+        haloOffY = 0;
+      } else if (side === 'E') {
+        drawTileX = wallTx - 0.04;
+        drawTileY = wallTy + 0.5;
+        rot = 0;
+        haloOffX = -tileSize * 0.14;
+        haloOffY = 0;
+      }
+
+      const px = drawTileX * tileSize - cam.x;
+      const py = drawTileY * tileSize - cam.y;
       if (
         px < -tileSize * 2 ||
         px > this.width + tileSize * 2 ||
@@ -884,22 +976,23 @@ export class Renderer {
 
       const pulse = 0.86 + Math.sin(timeSec * 10 + torch.phase) * 0.14;
       const haloR = tileSize * 1.55 * pulse;
+      const hx = px + haloOffX;
+      const hy = py + haloOffY;
 
-      const grad = ctx.createRadialGradient(px, py + 4, 2, px, py + 4, haloR);
+      const grad = ctx.createRadialGradient(hx, hy, 2, hx, hy, haloR);
       grad.addColorStop(0, 'rgba(255, 178, 72, 0.34)');
       grad.addColorStop(0.5, 'rgba(216, 114, 34, 0.11)');
       grad.addColorStop(1, 'rgba(216, 114, 34, 0)');
       ctx.fillStyle = grad;
       ctx.beginPath();
-      ctx.arc(px, py + 4, haloR, 0, Math.PI * 2);
+      ctx.arc(hx, hy, haloR, 0, Math.PI * 2);
       ctx.fill();
 
       if (torchSprite) {
-        const tSize = tileSize * 0.72;
+        const tSize = tileSize * 0.78;
         ctx.save();
-        ctx.translate(px, py + 2);
-        // Bracket is on East side of sprite -> rotate -90 deg so bracket mounts on North wall
-        ctx.rotate(-HALF_PI);
+        ctx.translate(px, py);
+        ctx.rotate(rot);
         ctx.drawImage(torchSprite, -tSize / 2, -tSize / 2, tSize, tSize);
         ctx.restore();
       } else {
@@ -907,7 +1000,7 @@ export class Renderer {
         ctx.fillRect(px - 2, py, 4, 7);
         ctx.fillStyle = '#e87a24';
         ctx.beginPath();
-        ctx.arc(px, py - 2, 4.4 * pulse, 0, Math.PI * 2);
+        ctx.arc(hx, hy, 4.4 * pulse, 0, Math.PI * 2);
         ctx.fill();
       }
     }
