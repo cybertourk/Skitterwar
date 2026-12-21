@@ -1,4 +1,5 @@
 import { CONFIG } from '../config.js';
+import { getLevelTheme } from './LevelThemes.js';
 import { TILE } from './TileTypes.js';
 
 function randInt(min, max) {
@@ -11,35 +12,32 @@ function tileHash(x, y) {
   return (h ^ (h >> 16)) >>> 0;
 }
 
-const CANDLEKEEP_FLOORS = [
-  'Inner Ward — Lower Stacks',
-  'Restricted Vaults — Sublevel 2',
-  'Custodial Tunnels — Sublevel 3',
-  'Barn Door Foundations — Sublevel 4',
-  'Deep Underlevel — Nesting Halls',
-];
-
 export function getFloorDisplayName(depth) {
-  if (depth >= 1 && depth <= CANDLEKEEP_FLOORS.length) {
-    return CANDLEKEEP_FLOORS[depth - 1];
-  }
-  return `Candlekeep Underlevel — Depth ${depth}`;
+  return getLevelTheme(depth).name;
+}
+
+function getTransitionFootprint(kind) {
+  if (kind === 'grate') return { w: 2, h: 2 };
+  if (kind === 'stairs_a') return { w: 1, h: 2 };
+  return { w: 1, h: 1 };
 }
 
 /**
- * Procedural top-down 2D Candlekeep Lower Levels floor with cleanly spaced
- * rooms, corridors, modular walls, stone pillars, oriented doors, and
- * Skitterwidget / Kiddywidget brood spawns.
+ * Procedural top-down 2D Candlekeep Lower Levels floor with progressive visual
+ * decay themes, localized damaged rooms, up/down level transitions (slate stairs
+ * or 2x2 broken grates), pillars, oriented doors, and widget brood spawns.
  */
 export class DungeonMap {
   constructor(width = CONFIG.MAP_WIDTH, height = CONFIG.MAP_HEIGHT, depth = 1) {
     this.width = width;
     this.height = height;
     this.depth = depth;
-    this.displayName = getFloorDisplayName(depth);
+    this.theme = getLevelTheme(depth);
+    this.displayName = this.theme.name;
 
     this.tiles = new Uint8Array(width * height);
     this.variants = new Uint8Array(width * height);
+    this.damagedMask = new Uint8Array(width * height); // 1 = localized damaged/breached area
     this.doorOrientations = new Map();
     this.explored = new Uint8Array(width * height);
     this.visible = new Uint8Array(width * height);
@@ -47,9 +45,10 @@ export class DungeonMap {
 
     this.rooms = [];
     this.torches = [];
-    this.floorDecals = [];
-    this.spawn = { x: 2, y: 2 };
-    this.stairs = { x: 4, y: 4 };
+    this.spawn = { x: 2.5, y: 2.5 };
+    this.returnSpawn = { x: 2.5, y: 2.5 }; // Where player appears when climbing UP from depth+1
+    this.upTransition = null;   // { x, y, w, h, kind, cx, cy }
+    this.downTransition = null; // { x, y, w, h, kind, cx, cy }
     this.enemySpawns = [];
     this.lootSpawns = [];
   }
@@ -72,6 +71,11 @@ export class DungeonMap {
     this.tiles[this.idx(x, y)] = tile;
   }
 
+  isDamaged(x, y) {
+    if (!this.inBounds(x, y)) return false;
+    return this.damagedMask[this.idx(x, y)] === 1;
+  }
+
   getDoorOrientation(x, y) {
     return this.doorOrientations.get(`${x},${y}`) || 'h';
   }
@@ -92,6 +96,7 @@ export class DungeonMap {
 
 export function generateDungeon(depth = 1) {
   const map = new DungeonMap(CONFIG.MAP_WIDTH, CONFIG.MAP_HEIGHT, depth);
+  const theme = map.theme;
   const targetRooms = randInt(CONFIG.MIN_ROOMS, CONFIG.MAX_ROOMS);
   const attempts = 110;
 
@@ -109,6 +114,7 @@ export function generateDungeon(depth = 1) {
       h,
       cx: Math.floor(x + w / 2),
       cy: Math.floor(y + h / 2),
+      damaged: false,
     };
 
     const overlaps = map.rooms.some(
@@ -130,7 +136,7 @@ export function generateDungeon(depth = 1) {
   }
 
   if (map.rooms.length < 2) {
-    const fallbackRoom = { x: 4, y: 4, w: 8, h: 8, cx: 8, cy: 8 };
+    const fallbackRoom = { x: 4, y: 4, w: 8, h: 8, cx: 8, cy: 8, damaged: false };
     map.rooms.push(fallbackRoom);
     for (let ry = 4; ry < 12; ry++) {
       for (let rx = 4; rx < 12; rx++) {
@@ -146,7 +152,6 @@ export function generateDungeon(depth = 1) {
     carveCorridor(map, prev.cx, prev.cy, curr.cx, curr.cy);
   }
 
-  // Add 1 extra loop corridor for tactical exploration
   if (map.rooms.length >= 5) {
     const a = map.rooms[randInt(0, map.rooms.length - 1)];
     const b = map.rooms[randInt(0, map.rooms.length - 1)];
@@ -184,10 +189,8 @@ export function generateDungeon(depth = 1) {
     }
   }
 
-  // 6. Player spawn in first room, stairs in farthest room
+  // 6. Pick entry room (rooms[0]) and farthest room for down transition
   const startRoom = map.rooms[0];
-  map.spawn = { x: startRoom.cx + 0.5, y: startRoom.cy + 0.5 };
-
   let farthestRoom = map.rooms[map.rooms.length - 1];
   let bestDist = -1;
   for (const room of map.rooms) {
@@ -198,11 +201,44 @@ export function generateDungeon(depth = 1) {
     }
   }
 
-  map.stairs = { x: farthestRoom.cx, y: farthestRoom.cy };
-  map.setTile(farthestRoom.cx, farthestRoom.cy, TILE.STAIRS_DOWN);
+  // 7. Mark localized "damaged / breached" rooms (even clean Level 1 has 1 breached room!)
+  const damageCandidates = map.rooms.filter((r) => r !== startRoom);
+  // Shuffle deterministically-ish and pick theme.damagedRoomCount rooms
+  for (let i = damageCandidates.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [damageCandidates[i], damageCandidates[j]] = [damageCandidates[j], damageCandidates[i]];
+  }
+  // If downTransition is a broken grate, ensure the farthest room is marked damaged!
+  const chosenDamaged = new Set();
+  if (theme.downTransition === 'grate') {
+    chosenDamaged.add(farthestRoom);
+  }
+  for (const room of damageCandidates) {
+    if (chosenDamaged.size >= theme.damagedRoomCount) break;
+    chosenDamaged.add(room);
+  }
 
-  // 7. Place torches, pillars, grates, and Skitterwidget / Kiddywidget broods
-  let grateCount = 0;
+  for (const room of chosenDamaged) {
+    room.damaged = true;
+    // Mark room interior AND its surrounding 1-tile perimeter walls as damaged
+    for (let ry = room.y - 1; ry <= room.y + room.h; ry++) {
+      for (let rx = room.x - 1; rx <= room.x + room.w; rx++) {
+        if (map.inBounds(rx, ry)) {
+          map.damagedMask[map.idx(rx, ry)] = 1;
+        }
+      }
+    }
+  }
+
+  // 8. Place UP transition in startRoom & DOWN transition in farthestRoom
+  map.upTransition = placeTransitionInRoom(map, startRoom, theme.upTransition, TILE.STAIRS_UP);
+  map.downTransition = placeTransitionInRoom(map, farthestRoom, theme.downTransition, TILE.STAIRS_DOWN);
+
+  // Place player safely adjacent to the UP transition (and returnSpawn adjacent to DOWN transition)
+  map.spawn = findSafeStandSpot(map, startRoom, map.upTransition);
+  map.returnSpawn = findSafeStandSpot(map, farthestRoom, map.downTransition);
+
+  // 9. Place torches, pillars, and Skitterwidget / Kiddywidget broods
   map.rooms.forEach((room, roomIdx) => {
     const ty = room.y - 1;
     for (let offset = 0; offset < room.w; offset++) {
@@ -222,6 +258,7 @@ export function generateDungeon(depth = 1) {
       }
     }
 
+    // Symmetrical pillars in spacious rooms (avoiding transitions & spawn)
     if (room.w >= 7 && room.h >= 7) {
       const pillarSpots = [
         [room.x + 1, room.y + 1],
@@ -230,58 +267,35 @@ export function generateDungeon(depth = 1) {
         [room.x + room.w - 2, room.y + room.h - 2],
       ];
       for (const [px, py] of pillarSpots) {
-        if (px === room.cx && py === room.cy) continue;
-        if (px === map.stairs.x && py === map.stairs.y) continue;
+        if (px === Math.floor(map.spawn.x) && py === Math.floor(map.spawn.y)) continue;
+        if (px === Math.floor(map.returnSpawn.x) && py === Math.floor(map.returnSpawn.y)) continue;
         if (map.getTile(px, py) === TILE.FLOOR) {
           map.setTile(px, py, TILE.PILLAR);
         }
       }
     }
 
-    if (
-      roomIdx > 0 &&
-      room !== farthestRoom &&
-      grateCount < 2 &&
-      room.w >= 6 &&
-      room.h >= 6 &&
-      Math.random() < 0.45
-    ) {
-      map.floorDecals.push({
-        key: 'floor_broken_cell',
-        x: room.cx - 1,
-        y: room.cy - 1,
-        w: 2,
-        h: 2,
-      });
-      grateCount++;
-    }
-
     if (roomIdx === 0) return; // keep entry chamber safe
 
-    // Spawn Skitterwidget & Kiddywidget broods (no cultists or golems)
     const packRoll = Math.random();
     if (packRoll < 0.45) {
-      // Protective parent Skitterwidget + 1-2 Kiddywidget offspring
       spawnInRoom(map, room, 'skitterwidget');
       const kids = randInt(1, Math.min(3, 1 + Math.floor(depth * 0.6)));
       for (let k = 0; k < kids; k++) {
         spawnInRoom(map, room, 'kiddywidget');
       }
     } else if (packRoll < 0.78) {
-      // Pack of Kiddywidgets scurrying through the library stacks
       const kids = randInt(2, Math.min(4, 2 + Math.floor(depth * 0.5)));
       for (let k = 0; k < kids; k++) {
         spawnInRoom(map, room, 'kiddywidget');
       }
     } else {
-      // 1-2 full-grown Skitterwidgets patrolling
       const adults = randInt(1, depth >= 2 ? 2 : 1);
       for (let a = 0; a < adults; a++) {
         spawnInRoom(map, room, 'skitterwidget');
       }
     }
 
-    // Standard gold & potion drops
     if (Math.random() < 0.65) {
       const lx = randInt(room.x + 1, room.x + room.w - 2);
       const ly = randInt(room.y + 1, room.y + room.h - 2);
@@ -298,6 +312,52 @@ export function generateDungeon(depth = 1) {
   });
 
   return map;
+}
+
+function placeTransitionInRoom(map, room, kind, tileType) {
+  const fp = getTransitionFootprint(kind);
+  // Center footprint cleanly inside the room with 1-tile walking margin around it
+  const x = Math.max(room.x + 1, Math.min(room.x + room.w - fp.w - 1, Math.floor(room.cx - fp.w / 2)));
+  const y = Math.max(room.y + 1, Math.min(room.y + room.h - fp.h - 1, Math.floor(room.cy - fp.h / 2)));
+
+  for (let dy = 0; dy < fp.h; dy++) {
+    for (let dx = 0; dx < fp.w; dx++) {
+      map.setTile(x + dx, y + dy, tileType);
+    }
+  }
+
+  return {
+    x,
+    y,
+    w: fp.w,
+    h: fp.h,
+    kind,
+    cx: x + fp.w / 2,
+    cy: y + fp.h / 2,
+  };
+}
+
+function findSafeStandSpot(map, room, transition) {
+  // Prefer standing just south or east of the transition piece on clean FLOOR
+  const candidates = [
+    [transition.x, transition.y + transition.h],
+    [transition.x + transition.w, transition.y],
+    [transition.x - 1, transition.y],
+    [transition.x, transition.y - 1],
+    [room.cx, room.cy],
+  ];
+  for (const [cx, cy] of candidates) {
+    if (
+      cx >= room.x &&
+      cx < room.x + room.w &&
+      cy >= room.y &&
+      cy < room.y + room.h &&
+      map.getTile(cx, cy) === TILE.FLOOR
+    ) {
+      return { x: cx + 0.5, y: cy + 0.5 };
+    }
+  }
+  return { x: transition.cx, y: transition.cy };
 }
 
 function spawnInRoom(map, room, kind) {

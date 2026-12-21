@@ -9,6 +9,7 @@ export const TILE = {
   DOOR_OPEN: 4,
   STAIRS_DOWN: 5,
   PILLAR: 6,
+  STAIRS_UP: 7,
 };
 
 export function isSolidTile(tile) {
@@ -28,6 +29,15 @@ export function isDoorTile(tile) {
   return tile === TILE.DOOR_CLOSED || tile === TILE.DOOR_OPEN;
 }
 
+export function isTransitionTile(tile) {
+  return tile === TILE.STAIRS_DOWN || tile === TILE.STAIRS_UP;
+}
+
 export function isWalkableTile(tile) {
-  return tile === TILE.FLOOR || tile === TILE.DOOR_OPEN || tile === TILE.STAIRS_DOWN;
+  return (
+    tile === TILE.FLOOR ||
+    tile === TILE.DOOR_OPEN ||
+    tile === TILE.STAIRS_DOWN ||
+    tile === TILE.STAIRS_UP
+  );
 }

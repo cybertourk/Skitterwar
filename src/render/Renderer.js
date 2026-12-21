@@ -1,16 +1,10 @@
 import { getEnemySpriteSpec } from '../assets/tileManifest.js';
 import { CONFIG } from '../config.js';
-import { TILE, isDoorTile } from '../world/TileTypes.js';
+import { TILE, isDoorTile, isTransitionTile } from '../world/TileTypes.js';
 
 const HALF_PI = Math.PI / 2;
 
 // 4-bit cardinal wall mask: N=1, E=2, S=4, W=8
-// Verified against actual 200x200 Forgotten Adventures Slate wall sprites:
-//   Straight_C = W+E (0 deg)
-//   Straight_D = W dead-end (0 deg)
-//   Corner_C   = E+S (0 deg)
-//   Joint_D    = E+S+W (0 deg)
-//   Joint_C    = N+E+S+W (0 deg)
 const WALL_MASK_LUT = [
   { kind: 'pillar', rot: 0 },            // 0:  isolated
   { kind: 'end', rot: HALF_PI },         // 1:  N
@@ -30,20 +24,28 @@ const WALL_MASK_LUT = [
   { kind: 'cross', rot: 0 },             // 15: N+E+S+W
 ];
 
+// Visible pixel step crops for the 3 Slate staircases
+const STAIR_CROPS = {
+  stairs_a: { sx: 0, sy: 0, sw: 200, sh: 418 },
+  stairs_b: { sx: 0, sy: 0, sw: 200, sh: 218 },
+  stairs_c: { sx: 0, sy: 0, sw: 200, sh: 178 },
+};
+
 function isInteriorTile(tile) {
   return (
     tile === TILE.FLOOR ||
     tile === TILE.DOOR_OPEN ||
     tile === TILE.DOOR_CLOSED ||
     tile === TILE.STAIRS_DOWN ||
+    tile === TILE.STAIRS_UP ||
     tile === TILE.PILLAR
   );
 }
 
 /**
- * High-resolution top-down 2D Canvas renderer for Skitterwar's modular slate
- * walls, seamless stone floor textures, swinging doors, pillars, hero tokens,
- * ranged projectiles, torchlight atmosphere, and automap.
+ * High-resolution top-down 2D Canvas renderer for Skitterwar's progressive-decay
+ * Candlekeep floors, layered Grunge_A/B overlays, multi-tile J1/J2 slate walls,
+ * stair & broken-grate transitions, hero tokens, construct sprites, and automap.
  */
 export class Renderer {
   constructor(canvas, minimapCanvas, assets) {
@@ -86,7 +88,6 @@ export class Renderer {
     const ctx = this.ctx;
     const tileSize = CONFIG.TILE_SIZE;
 
-    // Precompute multi-tile straight wall runs (3x1, 2x1, 1x1) once per floor
     if (this._cachedWallMap !== map) {
       this._cachedWallMap = map;
       this._wallLayout = this._buildWallLayout(map);
@@ -97,7 +98,6 @@ export class Renderer {
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
 
-    // Abyssal dungeon void clear
     ctx.fillStyle = '#070606';
     ctx.fillRect(0, 0, this.width, this.height);
 
@@ -112,10 +112,13 @@ export class Renderer {
       Math.sin(timeSec * CONFIG.TORCH_FLICKER_SPEED) * CONFIG.TORCH_FLICKER_AMOUNT +
       Math.sin(timeSec * 14.3) * (CONFIG.TORCH_FLICKER_AMOUNT * 0.45);
 
-    const floorSheet = this._getFloorSheetForDepth(map.depth);
-    const grungeSheet = this.assets.get('floor_grunge_a');
+    const theme = map.theme;
+    const baseFloorSheet = this.assets.get(theme.floorKey) || this.assets.get('floor_stone_a');
+    const damagedFloorSheet = this.assets.get(theme.damagedFloorKey) || baseFloorSheet;
+    const grungeA = this.assets.get('floor_grunge_a');
+    const grungeB = this.assets.get('floor_grunge_b');
 
-    // Pass 1: Floor tiles & interior-masked floor quadrants beneath walls
+    // Pass 1: Floor tiles, localized damaged floor areas, and depth-scaled Grunge A/B overlays
     for (let ty = startY; ty <= endY; ty++) {
       for (let tx = startX; tx <= endX; tx++) {
         const idx = map.idx(tx, ty);
@@ -126,38 +129,28 @@ export class Renderer {
 
         const sx = tx * tileSize - cam.x;
         const sy = ty * tileSize - cam.y;
+        const isDamaged = map.damagedMask[idx] === 1;
+        const sheet = isDamaged ? damagedFloorSheet : baseFloorSheet;
 
         if (tile === TILE.WALL) {
-          this._drawFloorQuadrantsUnderWall(ctx, map, tx, ty, sx, sy, tileSize, floorSheet);
+          this._drawFloorQuadrantsUnderWall(ctx, map, tx, ty, sx, sy, tileSize, sheet);
         } else {
-          this._drawFloorTile(ctx, floorSheet, grungeSheet, tx, ty, sx, sy, tileSize);
+          const alphaA = isDamaged ? theme.damagedGrungeA : theme.grungeAAlpha;
+          const alphaB = isDamaged ? theme.damagedGrungeB : theme.grungeBAlpha;
+          this._drawFloorTile(ctx, sheet, grungeA, grungeB, alphaA, alphaB, tx, ty, sx, sy, tileSize);
         }
       }
     }
 
-    // Pass 2: 2x2 Broken Floor Cell Grates & Stairs
-    this._drawFloorDecals(ctx, map, cam, tileSize);
-
-    for (let ty = startY; ty <= endY; ty++) {
-      for (let tx = startX; tx <= endX; tx++) {
-        const idx = map.idx(tx, ty);
-        if (!map.explored[idx]) continue;
-        if (map.tiles[idx] === TILE.STAIRS_DOWN) {
-          const sx = tx * tileSize - cam.x;
-          const sy = ty * tileSize - cam.y;
-          const stairsImg = this.assets.get('stairs_down');
-          if (stairsImg) {
-            ctx.drawImage(stairsImg, sx, sy, tileSize, tileSize);
-          }
-          // Subtle warm golden rim so descending stairs stand out
-          ctx.strokeStyle = 'rgba(223, 179, 86, 0.55)';
-          ctx.lineWidth = 1.5;
-          ctx.strokeRect(sx + 2, sy + 2, tileSize - 4, tileSize - 4);
-        }
-      }
+    // Pass 2: Level Transition Pieces (Slate Stairs & 2x2 Broken Floor Grates)
+    if (map.upTransition) {
+      this._drawTransition(ctx, map, map.upTransition, 'up', cam, tileSize);
+    }
+    if (map.downTransition) {
+      this._drawTransition(ctx, map, map.downTransition, 'down', cam, tileSize);
     }
 
-    // Pass 3: Modular Auto-Tiled Slate Walls, Pillars, and Doors (with door frames)
+    // Pass 3: Modular Auto-Tiled Slate Walls (3x1 / 2x1 / 1x1) & Pillars
     for (let ty = startY; ty <= endY; ty++) {
       for (let tx = startX; tx <= endX; tx++) {
         const idx = map.idx(tx, ty);
@@ -175,7 +168,7 @@ export class Renderer {
       }
     }
 
-    // Doors drawn after walls so their 2x1 stone door frames sit cleanly over wall jambs
+    // Doors drawn after walls so 2x1 stone door frames sit over flanking wall ends
     for (let ty = startY; ty <= endY; ty++) {
       for (let tx = startX; tx <= endX; tx++) {
         const idx = map.idx(tx, ty);
@@ -241,7 +234,7 @@ export class Renderer {
       ) {
         const hx = hoverTile.tx * tileSize - cam.x;
         const hy = hoverTile.ty * tileSize - cam.y;
-        const isSpecial = isDoorTile(hTile) || hTile === TILE.STAIRS_DOWN;
+        const isSpecial = isDoorTile(hTile) || isTransitionTile(hTile);
         ctx.strokeStyle = isSpecial
           ? 'rgba(235, 185, 86, 0.82)'
           : 'rgba(231, 220, 200, 0.28)';
@@ -267,14 +260,14 @@ export class Renderer {
       this._drawEnemy(ctx, enemy, cam, tileSize, player.targetEnemy === enemy);
     }
 
-    // Pass 9: Playable Hero Token (Corval or Wizbang)
+    // Pass 9: Playable Hero Token
     this._drawPlayer(ctx, player, cam, tileSize);
 
-    // Pass 10: Active projectiles & nova shockwaves
+    // Pass 10: Projectiles & spell VFX
     this._drawProjectiles(ctx, projectiles, cam, tileSize);
     this._drawEffects(ctx, effects, cam, tileSize);
 
-    // Pass 11: Warm radial torchlight aura & cathedral vignette
+    // Pass 11: Warm radial torchlight aura & vignette
     this._drawAtmosphere(ctx, player, cam, tileSize, flicker);
 
     // Pass 12: Floating combat text
@@ -282,68 +275,69 @@ export class Renderer {
 
     ctx.restore();
 
-    // Automap
     if (this.minimapCtx) {
       this._drawMinimap(map, player, enemies);
     }
   }
 
-  _getFloorSheetForDepth(depth) {
-    const cycle = (depth - 1) % 4;
-    if (cycle === 1) return this.assets.get('floor_stone_cracked') || this.assets.get('floor_stone_a');
-    if (cycle === 2) return this.assets.get('floor_rect_b1') || this.assets.get('floor_stone_a');
-    if (cycle === 3) return this.assets.get('floor_stone_dark') || this.assets.get('floor_stone_a');
-    return this.assets.get('floor_stone_a');
-  }
-
-  _drawFloorTile(ctx, floorSheet, grungeSheet, tx, ty, sx, sy, size) {
+  _drawFloorTile(ctx, floorSheet, grungeA, grungeB, alphaA, alphaB, tx, ty, sx, sy, size) {
     if (!floorSheet) return;
     const iw = floorSheet.naturalWidth || floorSheet.width;
     const ih = floorSheet.naturalHeight || floorSheet.height;
 
-    // 1000x1000 sheets represent a seamless 5x5 grid of 200x200 tiles
     if (iw >= 800 && ih >= 800) {
       const cellsX = Math.max(1, Math.round(iw / 200));
       const cellsY = Math.max(1, Math.round(ih / 200));
       const cellW = iw / cellsX;
       const cellH = ih / cellsY;
-      const srcX = (tx % cellsX) * cellW;
-      const srcY = (ty % cellsY) * cellH;
-      ctx.drawImage(floorSheet, srcX, srcY, cellW, cellH, sx, sy, size, size);
-    } else {
-      ctx.drawImage(floorSheet, sx, sy, size, size);
-    }
-
-    // Subtle tiled grunge overlay for Diablo-style atmospheric wear
-    if (grungeSheet) {
-      const gw = grungeSheet.naturalWidth || grungeSheet.width;
-      const gh = grungeSheet.naturalHeight || grungeSheet.height;
-      const gCellsX = Math.max(1, Math.round(gw / 200));
-      const gCellsY = Math.max(1, Math.round(gh / 200));
-      const gCellW = gw / gCellsX;
-      const gCellH = gh / gCellsY;
-
-      ctx.save();
-      ctx.globalAlpha = 0.28;
       ctx.drawImage(
-        grungeSheet,
-        (tx % gCellsX) * gCellW,
-        (ty % gCellsY) * gCellH,
-        gCellW,
-        gCellH,
+        floorSheet,
+        (tx % cellsX) * cellW,
+        (ty % cellsY) * cellH,
+        cellW,
+        cellH,
         sx,
         sy,
         size,
         size
       );
-      ctx.restore();
+    } else {
+      ctx.drawImage(floorSheet, sx, sy, size, size);
+    }
+
+    // Layered Grunge_B (damp water stains) and Grunge_A (scuffed soot/grime)
+    if (grungeB && alphaB > 0.01) {
+      this._drawGrungeSlice(ctx, grungeB, alphaB, tx, ty, sx, sy, size, 0);
+    }
+    if (grungeA && alphaA > 0.01) {
+      this._drawGrungeSlice(ctx, grungeA, alphaA, tx, ty, sx, sy, size, 3);
     }
   }
 
-  /**
-   * Draws floor texture ONLY in the wall tile quadrants that face interior
-   * rooms/corridors, keeping the outside perimeter pure abyssal void.
-   */
+  _drawGrungeSlice(ctx, sheet, alpha, tx, ty, sx, sy, size, offset) {
+    const gw = sheet.naturalWidth || sheet.width;
+    const gh = sheet.naturalHeight || sheet.height;
+    const gCellsX = Math.max(1, Math.round(gw / 200));
+    const gCellsY = Math.max(1, Math.round(gh / 200));
+    const gCellW = gw / gCellsX;
+    const gCellH = gh / gCellsY;
+
+    ctx.save();
+    ctx.globalAlpha = Math.min(0.85, alpha);
+    ctx.drawImage(
+      sheet,
+      ((tx + offset) % gCellsX) * gCellW,
+      ((ty + offset) % gCellsY) * gCellH,
+      gCellW,
+      gCellH,
+      sx,
+      sy,
+      size,
+      size
+    );
+    ctx.restore();
+  }
+
   _drawFloorQuadrantsUnderWall(ctx, map, tx, ty, sx, sy, size, floorSheet) {
     if (!floorSheet) return;
     const half = size / 2;
@@ -358,10 +352,10 @@ export class Renderer {
     const baseSrcY = isMulti ? (ty % cellsY) * cellH : 0;
 
     const quadrants = [
-      { qx: 0, qy: 0, dx: -1, dy: -1 }, // NW
-      { qx: 1, qy: 0, dx: 1, dy: -1 },  // NE
-      { qx: 0, qy: 1, dx: -1, dy: 1 },  // SW
-      { qx: 1, qy: 1, dx: 1, dy: 1 },   // SE
+      { qx: 0, qy: 0, dx: -1, dy: -1 },
+      { qx: 1, qy: 0, dx: 1, dy: -1 },
+      { qx: 0, qy: 1, dx: -1, dy: 1 },
+      { qx: 1, qy: 1, dx: 1, dy: 1 },
     ];
 
     for (const q of quadrants) {
@@ -386,46 +380,88 @@ export class Renderer {
     }
   }
 
-  _drawFloorDecals(ctx, map, cam, tileSize) {
-    for (const decal of map.floorDecals) {
-      const img = this.assets.get(decal.key);
-      if (!img) continue;
-
-      let anyExplored = false;
-      for (let dy = 0; dy < decal.h; dy++) {
-        for (let dx = 0; dx < decal.w; dx++) {
-          const tx = decal.x + dx;
-          const ty = decal.y + dy;
-          if (map.inBounds(tx, ty) && map.explored[map.idx(tx, ty)]) {
-            anyExplored = true;
-          }
+  _drawTransition(ctx, map, tr, direction, cam, tileSize) {
+    let anyExplored = false;
+    for (let dy = 0; dy < tr.h; dy++) {
+      for (let dx = 0; dx < tr.w; dx++) {
+        const tx = tr.x + dx;
+        const ty = tr.y + dy;
+        if (map.inBounds(tx, ty) && map.explored[map.idx(tx, ty)]) {
+          anyExplored = true;
         }
       }
-      if (!anyExplored) continue;
-
-      const sx = decal.x * tileSize - cam.x;
-      const sy = decal.y * tileSize - cam.y;
-      ctx.drawImage(img, sx, sy, decal.w * tileSize, decal.h * tileSize);
     }
+    if (!anyExplored) return;
+
+    const sx = tr.x * tileSize - cam.x;
+    const sy = tr.y * tileSize - cam.y;
+    const dw = tr.w * tileSize;
+    const dh = tr.h * tileSize;
+
+    ctx.save();
+    if (tr.kind === 'grate') {
+      const img = this.assets.get('transition_grate');
+      if (img) {
+        ctx.drawImage(img, sx, sy, dw, dh);
+      }
+      // Subtle directional ring glow (gold = down into abyss, silver-cyan = climb up)
+      ctx.strokeStyle =
+        direction === 'down'
+          ? 'rgba(232, 178, 76, 0.58)'
+          : 'rgba(130, 206, 232, 0.55)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(sx + dw / 2, sy + dh / 2, dw * 0.42, 0, Math.PI * 2);
+      ctx.stroke();
+    } else {
+      const img = this.assets.get(tr.kind) || this.assets.get('stairs_c');
+      const crop = STAIR_CROPS[tr.kind];
+      if (img) {
+        ctx.translate(sx + dw / 2, sy + dh / 2);
+        // Flip ascending stairs 180 deg so steps visually rise toward the upper level
+        if (direction === 'up') {
+          ctx.rotate(Math.PI);
+        }
+        if (crop && (img.naturalWidth || img.width) >= crop.sw) {
+          ctx.drawImage(
+            img,
+            crop.sx,
+            crop.sy,
+            crop.sw,
+            crop.sh,
+            -dw / 2,
+            -dh / 2,
+            dw,
+            dh
+          );
+        } else {
+          ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
+        }
+      }
+      ctx.restore();
+      ctx.save();
+      // Subtle directional rim framing the stairs
+      ctx.strokeStyle =
+        direction === 'down'
+          ? 'rgba(232, 178, 76, 0.62)'
+          : 'rgba(130, 206, 232, 0.58)';
+      ctx.lineWidth = 1.6;
+      ctx.strokeRect(sx + 2, sy + 2, dw - 4, dh - 4);
+    }
+    ctx.restore();
   }
 
   _connectsWall(map, tx, ty, nx, ny, dirFromWall) {
     const t = map.getTile(nx, ny);
     if (t === TILE.DOOR_CLOSED || t === TILE.DOOR_OPEN) {
       const orient = map.getDoorOrientation(nx, ny);
-      // Horizontal door spans E-W, so walls connect to it on E/W sides only
       if (orient === 'h' && (dirFromWall === 'E' || dirFromWall === 'W')) return true;
-      // Vertical door spans N-S, so walls connect to it on N/S sides only
       if (orient === 'v' && (dirFromWall === 'N' || dirFromWall === 'S')) return true;
       return false;
     }
 
     if (t !== TILE.WALL) return false;
 
-    // Only connect wall (tx,ty) <-> wall (nx,ny) if that edge borders an
-    // interior floor/door/pillar/stairs tile on at least one side.
-    // This prevents 2-thick walls between adjacent rooms from spawning
-    // spurious T-junction prongs pointing into solid darkness.
     if (dirFromWall === 'N' || dirFromWall === 'S') {
       return (
         isInteriorTile(map.getTile(tx - 1, ty)) ||
@@ -445,16 +481,14 @@ export class Renderer {
 
   /**
    * Precomputes modular wall placements for every TILE.WALL cell on the floor.
-   * Contiguous horizontal (E+W) and vertical (N+S) straight wall runs are packed
-   * into 3x1 (Straight_A), 2x1 (Straight_B), and 1x1 (Straight_C) spans using
-   * both J1 and J2 variants, with per-tile slice coordinates so fog-of-war stays
-   * strictly tile-accurate.
+   * Clean vs. cracked (J1 vs. J2) selection is governed by the level's decay
+   * theme and localized damaged rooms (`map.damagedMask`).
    */
   _buildWallLayout(map) {
     const layout = new Array(map.width * map.height).fill(null);
     const masks = new Uint8Array(map.width * map.height);
+    const theme = map.theme;
 
-    // 1. Compute cardinal wall bitmasks for all wall tiles
     for (let y = 0; y < map.height; y++) {
       for (let x = 0; x < map.width; x++) {
         if (map.getTile(x, y) !== TILE.WALL) continue;
@@ -467,8 +501,6 @@ export class Renderer {
       }
     }
 
-    // Helper: pack a run of length `len` into chunks of 3, 2, and 1
-    // (preferring 2+2 over 3+1 for length 4 to maximize multi-tile spans)
     const packSpans = (len) => {
       const spans = [];
       let rem = len;
@@ -487,19 +519,18 @@ export class Renderer {
       return spans;
     };
 
-    const pickStraightSprite = (spanLen, variantRoll) => {
-      // J2_Straight_A_3x1 has clean hairline cracks (~35% rate);
-      // J2_Straight_B_2x1 / C_1x1 have bolder chipped notches (~16% rate).
-      if (spanLen === 3) {
-        return variantRoll < 35 ? 'wall_straight_3x1_2' : 'wall_straight_3x1_1';
-      }
-      if (spanLen === 2) {
-        return variantRoll < 16 ? 'wall_straight_2x1_2' : 'wall_straight_2x1_1';
-      }
-      return variantRoll < 14 ? 'wall_straight_1x1_2' : 'wall_straight_1x1_1';
+    const isSpanCracked = (variantRoll, anyDamaged) => {
+      const chance = anyDamaged ? theme.damagedWallCrackedChance : theme.wallCrackedChance;
+      return variantRoll < chance * 100;
     };
 
-    // 2. Pack horizontal straight runs (mask === 10: E + W)
+    const pickStraightSprite = (spanLen, cracked) => {
+      if (spanLen === 3) return cracked ? 'wall_straight_3x1_2' : 'wall_straight_3x1_1';
+      if (spanLen === 2) return cracked ? 'wall_straight_2x1_2' : 'wall_straight_2x1_1';
+      return cracked ? 'wall_straight_1x1_2' : 'wall_straight_1x1_1';
+    };
+
+    // Pack horizontal straight runs (mask === 10: E + W)
     for (let y = 0; y < map.height; y++) {
       let x = 0;
       while (x < map.width) {
@@ -511,8 +542,12 @@ export class Renderer {
           const spans = packSpans(x - runStart);
           let cursor = runStart;
           for (const spanLen of spans) {
-            const roll = map.variants[map.idx(cursor, y)];
-            const spriteKey = pickStraightSprite(spanLen, roll);
+            let anyDamaged = false;
+            for (let s = 0; s < spanLen; s++) {
+              if (map.isDamaged(cursor + s, y)) anyDamaged = true;
+            }
+            const cracked = isSpanCracked(map.variants[map.idx(cursor, y)], anyDamaged);
+            const spriteKey = pickStraightSprite(spanLen, cracked);
             for (let s = 0; s < spanLen; s++) {
               layout[map.idx(cursor + s, y)] = {
                 spriteKey,
@@ -529,7 +564,7 @@ export class Renderer {
       }
     }
 
-    // 3. Pack vertical straight runs (mask === 5: N + S)
+    // Pack vertical straight runs (mask === 5: N + S)
     for (let x = 0; x < map.width; x++) {
       let y = 0;
       while (y < map.height) {
@@ -541,8 +576,12 @@ export class Renderer {
           const spans = packSpans(y - runStart);
           let cursor = runStart;
           for (const spanLen of spans) {
-            const roll = map.variants[map.idx(x, cursor)];
-            const spriteKey = pickStraightSprite(spanLen, roll);
+            let anyDamaged = false;
+            for (let s = 0; s < spanLen; s++) {
+              if (map.isDamaged(x, cursor + s)) anyDamaged = true;
+            }
+            const cracked = isSpanCracked(map.variants[map.idx(x, cursor)], anyDamaged);
+            const spriteKey = pickStraightSprite(spanLen, cracked);
             for (let s = 0; s < spanLen; s++) {
               layout[map.idx(x, cursor + s)] = {
                 spriteKey,
@@ -559,17 +598,17 @@ export class Renderer {
       }
     }
 
-    // 4. Fill remaining non-straight wall pieces (corners, T-junctions, cross joints, endcaps, pillars)
+    // Fill corners, T-junctions, cross joints, endcaps, and isolated pillars
     for (let y = 0; y < map.height; y++) {
       for (let x = 0; x < map.width; x++) {
         const idx = map.idx(x, y);
         if (map.getTile(x, y) !== TILE.WALL || layout[idx]) continue;
 
         const spec = WALL_MASK_LUT[masks[idx]];
-        const cracked = map.variants[idx] < 12;
+        const cracked = isSpanCracked(map.variants[idx], map.isDamaged(x, y));
 
         let spriteKey = 'wall_straight_1x1_1';
-        if (spec.kind === 'pillar') spriteKey = 'pillar_solid';
+        if (spec.kind === 'pillar') spriteKey = cracked ? 'pillar_earthy' : 'pillar_solid';
         else if (spec.kind === 'end') spriteKey = cracked ? 'wall_end_2' : 'wall_end_1';
         else if (spec.kind === 'corner') spriteKey = cracked ? 'wall_corner_2' : 'wall_corner_1';
         else if (spec.kind === 'tee') spriteKey = cracked ? 'wall_tee_2' : 'wall_tee_1';
@@ -598,7 +637,6 @@ export class Renderer {
     const ih = img.naturalHeight || img.height;
 
     ctx.save();
-    // Subtle drop shadow beneath modular walls for crisp depth
     ctx.shadowColor = 'rgba(0, 0, 0, 0.52)';
     ctx.shadowBlur = 7;
     ctx.shadowOffsetX = 0;
@@ -630,8 +668,15 @@ export class Renderer {
   }
 
   _drawPillar(ctx, map, tx, ty, sx, sy, size) {
-    const key = map.variants[map.idx(tx, ty)] < 55 ? 'pillar_brick' : 'pillar_solid';
-    const img = this.assets.get(key);
+    const style = map.isDamaged(tx, ty) ? 'earthy' : map.theme.pillarStyle;
+    let key = 'pillar_brick';
+    if (style === 'earthy') key = 'pillar_earthy';
+    else if (style === 'solid') key = 'pillar_solid';
+    else if (style === 'mix') {
+      key = map.variants[map.idx(tx, ty)] < 55 ? 'pillar_brick' : 'pillar_solid';
+    }
+
+    const img = this.assets.get(key) || this.assets.get('pillar_solid');
     if (!img) return;
 
     ctx.save();
@@ -648,7 +693,12 @@ export class Renderer {
     const isOpen = tile === TILE.DOOR_OPEN;
 
     const frameImg = this.assets.get('door_frame_a');
-    const doorKey = map.variants[map.idx(tx, ty)] < 50 ? 'door_slate_e' : 'door_slate_d';
+    const style = map.theme.doorStyle;
+    let doorKey = 'door_slate_d';
+    if (style === 'e') doorKey = 'door_slate_e';
+    else if (style === 'mix') {
+      doorKey = map.variants[map.idx(tx, ty)] < 50 ? 'door_slate_e' : 'door_slate_d';
+    }
     const doorImg = this.assets.get(doorKey);
 
     ctx.save();
@@ -657,12 +707,10 @@ export class Renderer {
       ctx.rotate(HALF_PI);
     }
 
-    // Draw 2x1 stone door frame straddling the left & right wall ends
     if (frameImg) {
       ctx.drawImage(frameImg, -size, -size / 2, size * 2, size);
     }
 
-    // Draw the iron-bound slate door leaf (pivoting open around its right hinge when opened)
     if (doorImg) {
       ctx.save();
       ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
@@ -670,7 +718,6 @@ export class Renderer {
       ctx.shadowOffsetY = 2;
 
       if (isOpen) {
-        // Hinge sits near the right (East) edge of the horizontal door sprite
         const hingeX = size * 0.42;
         ctx.translate(hingeX, 0);
         ctx.rotate(-Math.PI * 0.44);
@@ -762,7 +809,6 @@ export class Renderer {
 
     ctx.save();
 
-    // Target reticle ring
     if (isTargeted) {
       ctx.strokeStyle = 'rgba(232, 68, 60, 0.9)';
       ctx.lineWidth = 2;
@@ -771,7 +817,6 @@ export class Renderer {
       ctx.stroke();
     }
 
-    // Good Parent protective enrage halo on defending Skitterwidgets
     if (enemy.isEnraged) {
       ctx.strokeStyle = 'rgba(235, 118, 42, 0.85)';
       ctx.lineWidth = 2;
@@ -780,7 +825,6 @@ export class Renderer {
       ctx.stroke();
     }
 
-    // Subtle ground contact shadow
     ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
     ctx.beginPath();
     ctx.ellipse(px, py + r * 0.45, r * 0.95, r * 0.55, 0, 0, Math.PI * 2);
@@ -806,7 +850,6 @@ export class Renderer {
       ctx.fill();
     }
 
-    // Compact health bar when injured
     if (enemy.hp < enemy.maxHp) {
       const bw = enemy.kind === 'kiddywidget' ? 26 : 36;
       const bh = 4;
@@ -830,7 +873,6 @@ export class Renderer {
 
     ctx.save();
 
-    // Electric stun halo from Skitterwidget Tail jolt
     if (player.stunTimer > 0) {
       ctx.strokeStyle = 'rgba(116, 212, 255, 0.9)';
       ctx.lineWidth = 2.2;
@@ -845,7 +887,6 @@ export class Renderer {
       ctx.stroke();
     }
 
-    // Soft cast/muzzle flash halo when attacking
     if (player.castFlash > 0) {
       const fx = px + Math.cos(player.facingAngle) * (tileSize * 0.36);
       const fy = py + Math.sin(player.facingAngle) * (tileSize * 0.36);
@@ -862,7 +903,6 @@ export class Renderer {
       ctx.globalAlpha = 1;
     }
 
-    // Ground contact shadow scaled proportionally to hero size
     const shadowScale = (player.hero.drawScale || 0.9) * tileSize * 0.36;
     ctx.fillStyle = 'rgba(0, 0, 0, 0.52)';
     ctx.beginPath();
@@ -899,7 +939,6 @@ export class Renderer {
       const tailY = (p.y - p.vy * 0.045) * tileSize - cam.y;
 
       ctx.save();
-      // Glowing bolt trail
       ctx.strokeStyle = p.trailColor;
       ctx.lineWidth = 6;
       ctx.lineCap = 'round';
@@ -908,7 +947,6 @@ export class Renderer {
       ctx.lineTo(px, py);
       ctx.stroke();
 
-      // Outer glow
       const grad = ctx.createRadialGradient(px, py, 1, px, py, 12);
       grad.addColorStop(0, p.coreColor);
       grad.addColorStop(0.45, p.glowColor);
@@ -918,7 +956,6 @@ export class Renderer {
       ctx.arc(px, py, 12, 0, Math.PI * 2);
       ctx.fill();
 
-      // Bright core
       ctx.fillStyle = p.coreColor;
       ctx.beginPath();
       ctx.arc(px, py, 3.6, 0, Math.PI * 2);
@@ -949,7 +986,7 @@ export class Renderer {
         ctx.fill();
         ctx.restore();
       } else if (fx.kind === 'impact') {
-        const radius = (0.38 * tileSize) * (0.4 + t * 0.8);
+        const radius = 0.38 * tileSize * (0.4 + t * 0.8);
         ctx.save();
         ctx.globalAlpha = 1 - t;
         ctx.strokeStyle = fx.color || '#ffd68c';
@@ -1037,6 +1074,8 @@ export class Renderer {
           ctx.fillStyle = '#735634';
         } else if (tile === TILE.STAIRS_DOWN) {
           ctx.fillStyle = '#f2c85b';
+        } else if (tile === TILE.STAIRS_UP) {
+          ctx.fillStyle = '#7ec8e3';
         } else {
           ctx.fillStyle = map.visible[idx] ? '#2a2521' : '#181412';
         }

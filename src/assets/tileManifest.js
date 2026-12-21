@@ -1,16 +1,23 @@
 /**
- * Declarative manifest for Skitterwar's modular dungeon tileset, playable heroes,
- * and Candlekeep construct enemies (Skitterwidgets & Kiddywidgets).
+ * Declarative manifest for Skitterwar's modular dungeon tileset, grunge overlays,
+ * stair & broken-grate level transitions, playable heroes, and construct enemies.
  */
 
 export const TILE_MANIFEST = [
   // Seamless multi-tile floor sheets (1000x1000 = 5x5 grid of 200px tiles)
   {
     key: 'floor_stone_a',
-    label: 'Stone Floor (Slate)',
+    label: 'Stone Floor (Clean Slate)',
     path: './assets/tiles/Stone_Tiles_A_03.jpg',
     category: 'floor',
     fallbackKey: 'floor',
+  },
+  {
+    key: 'floor_rect_b1',
+    label: 'Stone Floor (Vault Cobbles)',
+    path: './assets/tiles/Rectangular_Tiles_01_B1.png',
+    category: 'floor',
+    fallbackKey: 'floor_alt_2',
   },
   {
     key: 'floor_stone_cracked',
@@ -20,45 +27,38 @@ export const TILE_MANIFEST = [
     fallbackKey: 'floor_alt_1',
   },
   {
-    key: 'floor_rect_b1',
-    label: 'Stone Floor (Cobbles)',
-    path: './assets/tiles/Rectangular_Tiles_01_B1.png',
-    category: 'floor',
-    fallbackKey: 'floor_alt_2',
-  },
-  {
     key: 'floor_stone_dark',
-    label: 'Stone Floor (Deep Vault)',
+    label: 'Stone Floor (Scorched Deep Vault)',
     path: './assets/tiles/Stone_Tiles_A_04.jpg',
     category: 'floor',
     fallbackKey: 'floor',
   },
   {
     key: 'floor_grunge_a',
-    label: 'Floor Grunge Overlay',
+    label: 'Grunge Overlay A (Soot & Scuffs)',
     path: './assets/tiles/Grunge_A.png',
     category: 'floor',
     optionalOverlay: true,
   },
   {
-    key: 'floor_broken_cell',
-    label: 'Broken Floor Grate (2x2)',
-    path: './assets/tiles/Torment_Floor_Cell_Broken_Stone_Earthy_Metal_Gray_A3_2x2.png',
-    category: 'prop',
+    key: 'floor_grunge_b',
+    label: 'Grunge Overlay B (Damp & Stains)',
+    path: './assets/tiles/Grunge_B.png',
+    category: 'floor',
     optionalOverlay: true,
   },
 
-  // Modular Slate Stone Walls (J1 crisp + J2 weathered, 200px per cell)
+  // Modular Slate Stone Walls (J1 clean + J2 cracked/broken, 200px per cell)
   {
     key: 'wall_straight_3x1_1',
-    label: 'Wall Straight 3x1 (J1)',
+    label: 'Wall Straight 3x1 (J1 Clean)',
     path: './assets/tiles/86939_Wall_Stone_Slate_J1_Straight_A_3x1_600x200.png',
     category: 'wall',
     fallbackKey: 'wall',
   },
   {
     key: 'wall_straight_3x1_2',
-    label: 'Wall Straight 3x1 (J2 Weathered)',
+    label: 'Wall Straight 3x1 (J2 Cracked)',
     path: './assets/tiles/86961_Wall_Stone_Slate_J2_Straight_A_3x1_600x200.png',
     category: 'wall',
     inheritFrom: 'wall_straight_3x1_1',
@@ -66,14 +66,14 @@ export const TILE_MANIFEST = [
   },
   {
     key: 'wall_straight_2x1_1',
-    label: 'Wall Straight 2x1 (J1)',
+    label: 'Wall Straight 2x1 (J1 Clean)',
     path: './assets/tiles/86940_Wall_Stone_Slate_J1_Straight_B_2x1_400x200.png',
     category: 'wall',
     fallbackKey: 'wall',
   },
   {
     key: 'wall_straight_2x1_2',
-    label: 'Wall Straight 2x1 (J2 Weathered)',
+    label: 'Wall Straight 2x1 (J2 Broken)',
     path: './assets/tiles/86962_Wall_Stone_Slate_J2_Straight_B_2x1_400x200.png',
     category: 'wall',
     inheritFrom: 'wall_straight_2x1_1',
@@ -81,14 +81,14 @@ export const TILE_MANIFEST = [
   },
   {
     key: 'wall_straight_1x1_1',
-    label: 'Wall Straight 1x1 (J1)',
+    label: 'Wall Straight 1x1 (J1 Clean)',
     path: './assets/tiles/86941_Wall_Stone_Slate_J1_Straight_C_1x1_200x200.png',
     category: 'wall',
     fallbackKey: 'wall',
   },
   {
     key: 'wall_straight_1x1_2',
-    label: 'Wall Straight 1x1 (J2 Weathered)',
+    label: 'Wall Straight 1x1 (J2 Broken)',
     path: './assets/tiles/86963_Wall_Stone_Slate_J2_Straight_C_1x1_200x200.png',
     category: 'wall',
     inheritFrom: 'wall_straight_1x1_1',
@@ -96,14 +96,14 @@ export const TILE_MANIFEST = [
   },
   {
     key: 'wall_end_1',
-    label: 'Wall Endcap 1x1 (J1)',
+    label: 'Wall Endcap 1x1 (J1 Clean)',
     path: './assets/tiles/86942_Wall_Stone_Slate_J1_Straight_D_1x1_200x200.png',
     category: 'wall',
     fallbackKey: 'wall',
   },
   {
     key: 'wall_end_2',
-    label: 'Wall Endcap 1x1 (J2 Weathered)',
+    label: 'Wall Endcap 1x1 (J2 Broken)',
     path: './assets/tiles/86964_Wall_Stone_Slate_J2_Straight_D_1x1_200x200.png',
     category: 'wall',
     inheritFrom: 'wall_end_1',
@@ -111,14 +111,14 @@ export const TILE_MANIFEST = [
   },
   {
     key: 'wall_corner_1',
-    label: 'Wall Corner (J1)',
+    label: 'Wall Corner (J1 Clean)',
     path: './assets/tiles/86928_Wall_Stone_Slate_J1_Corner_C_1x1_200x200.png',
     category: 'wall',
     fallbackKey: 'wall',
   },
   {
     key: 'wall_corner_2',
-    label: 'Wall Corner (J2 Weathered)',
+    label: 'Wall Corner (J2 Broken)',
     path: './assets/tiles/86946_Wall_Stone_Slate_J2_Corner_C_1x1_200x200.png',
     category: 'wall',
     inheritFrom: 'wall_corner_1',
@@ -126,14 +126,14 @@ export const TILE_MANIFEST = [
   },
   {
     key: 'wall_tee_1',
-    label: 'Wall T-Junction (J1)',
+    label: 'Wall T-Junction (J1 Clean)',
     path: './assets/tiles/86938_Wall_Stone_Slate_J1_Joint_D_1x1_200x200.png',
     category: 'wall',
     fallbackKey: 'wall',
   },
   {
     key: 'wall_tee_2',
-    label: 'Wall T-Junction (J2 Weathered)',
+    label: 'Wall T-Junction (J2 Broken)',
     path: './assets/tiles/86960_Wall_Stone_Slate_J2_Joint_D_1x1_200x200.png',
     category: 'wall',
     inheritFrom: 'wall_tee_1',
@@ -141,14 +141,14 @@ export const TILE_MANIFEST = [
   },
   {
     key: 'wall_cross_1',
-    label: 'Wall Cross Joint (J1)',
+    label: 'Wall Cross Joint (J1 Clean)',
     path: './assets/tiles/86937_Wall_Stone_Slate_J1_Joint_C_1x1_200x200.png',
     category: 'wall',
     fallbackKey: 'wall',
   },
   {
     key: 'wall_cross_2',
-    label: 'Wall Cross Joint (J2 Weathered)',
+    label: 'Wall Cross Joint (J2 Broken)',
     path: './assets/tiles/86959_Wall_Stone_Slate_J2_Joint_C_1x1_200x200.png',
     category: 'wall',
     inheritFrom: 'wall_cross_1',
@@ -157,18 +157,18 @@ export const TILE_MANIFEST = [
 
   // Doors & Stone Door Frames
   {
-    key: 'door_slate_e',
-    label: 'Slate Iron Door (Heavy)',
-    path: './assets/tiles/Door_Stone_Slate_E_1x1.png',
+    key: 'door_slate_d',
+    label: 'Slate Iron Door (Clean Riveted)',
+    path: './assets/tiles/Door_Stone_Slate_D_1x1.png',
     category: 'door',
     fallbackKey: 'door_closed_h',
   },
   {
-    key: 'door_slate_d',
-    label: 'Slate Iron Door (Riveted)',
-    path: './assets/tiles/Door_Stone_Slate_D_1x1.png',
+    key: 'door_slate_e',
+    label: 'Slate Iron Door (Heavy Barred)',
+    path: './assets/tiles/Door_Stone_Slate_E_1x1.png',
     category: 'door',
-    inheritFrom: 'door_slate_e',
+    inheritFrom: 'door_slate_d',
     fallbackKey: 'door_closed_h',
   },
   {
@@ -179,26 +179,57 @@ export const TILE_MANIFEST = [
     optionalOverlay: true,
   },
 
-  // Pillars & Stairs
+  // Pillars (clean brick -> solid slate -> weathered earthy)
   {
     key: 'pillar_brick',
-    label: 'Slate Brick Pillar',
+    label: 'Slate Brick Pillar (Clean)',
     path: './assets/tiles/Pillar_Brick_Slate_A1_1x1.png',
     category: 'prop',
     fallbackKey: 'wall',
   },
   {
     key: 'pillar_solid',
-    label: 'Solid Slate Pillar',
+    label: 'Solid Slate Pillar (Worn)',
     path: './assets/tiles/Pillar_Solid_Slate_B1_1x1.png',
     category: 'prop',
     fallbackKey: 'wall',
   },
   {
-    key: 'stairs_down',
-    label: 'Slate Stairs Down',
-    path: './assets/tiles/Stairs_Stone_Slate_C_1x1.png',
+    key: 'pillar_earthy',
+    label: 'Earthy Stone Pillar (Cracked)',
+    path: './assets/tiles/Pillar_Stone_Earthy_F2_1x1.png',
     category: 'prop',
+    inheritFrom: 'pillar_solid',
+    fallbackKey: 'wall',
+  },
+
+  // Level Transition Pieces (Stairs & Broken Floor Grate)
+  {
+    key: 'stairs_a',
+    label: 'Slate Stairs Long (1x3)',
+    path: './assets/tiles/Stairs_Stone_Slate_A_1x3.png',
+    category: 'transition',
+    fallbackKey: 'stairs_down',
+  },
+  {
+    key: 'stairs_b',
+    label: 'Slate Stairs Medium (1x2)',
+    path: './assets/tiles/Stairs_Stone_Slate_B_1x2.png',
+    category: 'transition',
+    fallbackKey: 'stairs_down',
+  },
+  {
+    key: 'stairs_c',
+    label: 'Slate Stairs Compact (1x1)',
+    path: './assets/tiles/Stairs_Stone_Slate_C_1x1.png',
+    category: 'transition',
+    fallbackKey: 'stairs_down',
+  },
+  {
+    key: 'transition_grate',
+    label: 'Broken Floor Grate Transition (2x2)',
+    path: './assets/tiles/Torment_Floor_Cell_Broken_Stone_Earthy_Metal_Gray_A3_2x2.png',
+    category: 'transition',
     fallbackKey: 'stairs_down',
   },
 ];
@@ -211,8 +242,8 @@ export const HERO_MANIFEST = [
     classTitle: 'Kenku Sorcerer',
     path: './assets/sprites/Corval Shaedmocker -Mini.png',
     crop: { x: 60, y: 150, w: 1940, h: 1940 },
-    facingOffset: Math.PI / 2, // Faces South (+90 deg)
-    drawScale: 0.94, // Medium creature proportional to 1-tile doorways
+    facingOffset: Math.PI / 2,
+    drawScale: 0.94,
     stats: {
       maxHp: 90,
       maxMp: 85,
@@ -246,8 +277,8 @@ export const HERO_MANIFEST = [
     classTitle: 'Autognome Artificer',
     path: './assets/sprites/Wizbang-Token2.png',
     crop: { x: 280, y: 470, w: 1500, h: 1500 },
-    facingOffset: Math.PI / 2, // Blaster aims South (+90 deg)
-    drawScale: 0.84, // Small creature proportional to 1-tile doorways
+    facingOffset: Math.PI / 2,
+    drawScale: 0.84,
     stats: {
       maxHp: 120,
       maxMp: 60,
@@ -281,14 +312,14 @@ export const ENEMY_MANIFEST = [
     kind: 'skitterwidget',
     label: 'Enemy: Skitterwidget (Medium Construct)',
     path: './assets/sprites/Skitterwidget.png',
-    facingOffset: Math.PI / 2, // Snout faces South, tail points North
+    facingOffset: Math.PI / 2,
     drawScale: 1.12,
   },
   {
     kind: 'kiddywidget',
     label: 'Enemy: Kiddywidget (Small Construct)',
     path: './assets/sprites/Kiddywidget.png',
-    facingOffset: Math.PI / 2, // Snout faces South, sparking tail points North
+    facingOffset: Math.PI / 2,
     drawScale: 1.04,
   },
 ];

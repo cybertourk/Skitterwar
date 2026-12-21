@@ -7,13 +7,24 @@ import { Enemy } from '../entities/Enemy.js';
 import { Player } from '../entities/Player.js';
 import { Renderer } from '../render/Renderer.js';
 import { HUD } from '../ui/HUD.js';
-import { generateDungeon } from '../world/DungeonGenerator.js';
+import { generateDungeon, getFloorDisplayName } from '../world/DungeonGenerator.js';
 import { findPath } from '../world/Pathfinding.js';
 import { TILE, isDoorTile, isSolidTile } from '../world/TileTypes.js';
 import { computeVisibility } from '../world/Visibility.js';
 
+function distToTransition(player, tr) {
+  if (!tr) return Infinity;
+  const clampedX = Math.max(tr.x, Math.min(player.x, tr.x + tr.w));
+  const clampedY = Math.max(tr.y, Math.min(player.y, tr.y + tr.h));
+  return Math.hypot(player.x - clampedX, player.y - clampedY);
+}
+
+function transitionNoun(tr) {
+  return tr && tr.kind === 'grate' ? 'Broken Grate' : 'Stairs';
+}
+
 /**
- * Top-level Skitterwar game coordinator & real-time loop.
+ * Top-level Skitterwar game coordinator & persistent multi-floor real-time loop.
  */
 export class Game {
   constructor() {
@@ -27,6 +38,7 @@ export class Game {
 
     this.selectedHeroId = 'corval';
     this.depth = 1;
+    this.floors = new Map(); // Persisted floors by depth so player can climb UP & DOWN
     this.map = null;
     this.player = null;
     this.enemies = [];
@@ -61,8 +73,6 @@ export class Game {
     this.input.onKeyAction = (code) => this.handleKeyAction(code);
 
     this.startNewRun(this.selectedHeroId);
-
-    // Show hero picker modal on first load so player can immediately pick Corval or Wizbang
     this.hud.toggleHeroModal(true);
 
     this._running = true;
@@ -79,10 +89,11 @@ export class Game {
   startNewRun(heroId = this.selectedHeroId) {
     this.selectedHeroId = heroId;
     this.depth = 1;
+    this.floors.clear();
     this.player = new Player(0, 0, heroId);
     this.hud.clearLog();
     this.hud.setActiveHero(this.player.hero, this.assets);
-    this._buildFloor(1);
+    this._enterFloor(1, 'fromAbove');
     this.hud.log(
       `Weeks after the Barn Door incident, the Great Readers dispatch ${this.player.hero.fullName} into Candlekeep's lower levels.`,
       'system'
@@ -93,15 +104,39 @@ export class Game {
     );
   }
 
-  _buildFloor(depth) {
-    this.depth = depth;
-    this.map = generateDungeon(depth);
-    this.player.resetForFloor(this.map.spawn.x, this.map.spawn.y);
+  _enterFloor(targetDepth, arrivalMode = 'fromAbove') {
+    // Save current floor state before transitioning
+    if (this.map) {
+      this.floors.set(this.depth, {
+        map: this.map,
+        enemies: this.enemies,
+        loot: this.loot,
+      });
+    }
 
-    this.enemies = this.map.enemySpawns.map(
-      (s) => new Enemy(s.x, s.y, s.kind, depth)
-    );
-    this.loot = this.map.lootSpawns.map((l) => ({ ...l }));
+    this.depth = targetDepth;
+    const saved = this.floors.get(targetDepth);
+
+    if (saved) {
+      this.map = saved.map;
+      this.enemies = saved.enemies;
+      this.loot = saved.loot;
+    } else {
+      this.map = generateDungeon(targetDepth);
+      this.enemies = this.map.enemySpawns.map(
+        (s) => new Enemy(s.x, s.y, s.kind, targetDepth)
+      );
+      this.loot = this.map.lootSpawns.map((l) => ({ ...l }));
+      this.floors.set(targetDepth, {
+        map: this.map,
+        enemies: this.enemies,
+        loot: this.loot,
+      });
+    }
+
+    const spawnPoint = arrivalMode === 'fromBelow' ? this.map.returnSpawn : this.map.spawn;
+    this.player.resetForFloor(spawnPoint.x, spawnPoint.y);
+
     this.projectiles = [];
     this.effects = [];
     this.floatingTexts = [];
@@ -159,7 +194,7 @@ export class Game {
     const clickWorldTileX = world.worldX / CONFIG.TILE_SIZE;
     const clickWorldTileY = world.worldY / CONFIG.TILE_SIZE;
 
-    // 1. Check if player clicked on a visible enemy
+    // 1. Clicked on a visible enemy
     const clickedEnemy = this.enemies.find((e) => {
       if (e.dead) return false;
       const ex = Math.floor(e.x);
@@ -201,13 +236,19 @@ export class Game {
       return;
     }
 
-    // 3. Stairs click
-    if (clickedTile === TILE.STAIRS_DOWN && tileDist <= 1.4) {
-      this._descendStairs();
+    // 3. Down transition (stairs or broken grate) click
+    if (clickedTile === TILE.STAIRS_DOWN && distToTransition(this.player, this.map.downTransition) <= 1.25) {
+      this._descendLevel();
       return;
     }
 
-    // 4. Click-to-move A* path
+    // 4. Up transition (stairs or broken grate) click
+    if (clickedTile === TILE.STAIRS_UP && distToTransition(this.player, this.map.upTransition) <= 1.25) {
+      this._ascendLevel();
+      return;
+    }
+
+    // 5. Click-to-move A* path
     this.player.targetEnemy = null;
     this.player.path = findPath(
       this.map,
@@ -282,11 +323,13 @@ export class Game {
   interactNearby() {
     if (this.player.dead) return;
 
-    if (
-      Math.hypot(this.map.stairs.x + 0.5 - this.player.x, this.map.stairs.y + 0.5 - this.player.y) <=
-      1.2
-    ) {
-      this._descendStairs();
+    if (distToTransition(this.player, this.map.downTransition) <= 1.15) {
+      this._descendLevel();
+      return;
+    }
+
+    if (distToTransition(this.player, this.map.upTransition) <= 1.15) {
+      this._ascendLevel();
       return;
     }
 
@@ -324,10 +367,35 @@ export class Game {
     }
   }
 
-  _descendStairs() {
+  _descendLevel() {
+    const usedGrate = this.map.downTransition && this.map.downTransition.kind === 'grate';
     const nextDepth = this.depth + 1;
-    this._buildFloor(nextDepth);
-    this.hud.log(`You descend deeper into ${this.map.displayName}.`, 'system');
+    this._enterFloor(nextDepth, 'fromAbove');
+    this.hud.log(
+      usedGrate
+        ? `You squeeze through the broken grate into ${this.map.displayName}.`
+        : `You descend the slate stairs into ${this.map.displayName}.`,
+      'system'
+    );
+  }
+
+  _ascendLevel() {
+    if (this.depth <= 1) {
+      this.hud.log(
+        "The stairs lead back up to Candlekeep's Inner Ward—the Great Readers need the infestation culled first.",
+        'system'
+      );
+      return;
+    }
+    const usedGrate = this.map.upTransition && this.map.upTransition.kind === 'grate';
+    const prevDepth = this.depth - 1;
+    this._enterFloor(prevDepth, 'fromBelow');
+    this.hud.log(
+      usedGrate
+        ? `You climb back up through the broken grate into ${this.map.displayName}.`
+        : `You ascend the stairs back to ${this.map.displayName}.`,
+      'system'
+    );
   }
 
   _hasClearShot(enemy) {
@@ -382,7 +450,6 @@ export class Game {
       crit
     );
 
-    // Good Parent trait: hurting a Kiddywidget causes it to squeal, enraging nearby Skitterwidgets
     if (enemy.kind === 'kiddywidget') {
       let alertedParents = 0;
       for (const other of this.enemies) {
@@ -710,12 +777,19 @@ export class Game {
   }
 
   _getInteractPrompt() {
-    const stairDist = Math.hypot(
-      this.map.stairs.x + 0.5 - this.player.x,
-      this.map.stairs.y + 0.5 - this.player.y
-    );
-    if (stairDist <= 1.2) {
-      return `Press E or Click Stairs — Descend to Level ${this.depth + 1}`;
+    if (distToTransition(this.player, this.map.downTransition) <= 1.15) {
+      const noun = transitionNoun(this.map.downTransition);
+      const verb = this.map.downTransition.kind === 'grate' ? 'Drop Down to' : 'Descend to';
+      return `Press E or Click ${noun} — ${verb} ${getFloorDisplayName(this.depth + 1)}`;
+    }
+
+    if (distToTransition(this.player, this.map.upTransition) <= 1.15) {
+      const noun = transitionNoun(this.map.upTransition);
+      if (this.depth <= 1) {
+        return `Press E or Click ${noun} — Way Back to Candlekeep Inner Ward`;
+      }
+      const verb = this.map.upTransition.kind === 'grate' ? 'Climb Up to' : 'Ascend to';
+      return `Press E or Click ${noun} — ${verb} ${getFloorDisplayName(this.depth - 1)}`;
     }
 
     const door = this._findNearestDoor(1.55);
