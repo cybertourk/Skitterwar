@@ -10,10 +10,12 @@ export class HUD {
       floorBadge: document.getElementById('hud-floor-badge'),
       gold: document.getElementById('hud-gold'),
       level: document.getElementById('hud-level'),
-      hpFill: document.getElementById('orb-hp-fill'),
-      hpText: document.getElementById('hud-hp-text'),
-      mpFill: document.getElementById('orb-mp-fill'),
-      mpText: document.getElementById('hud-mp-text'),
+      tomeHp: document.getElementById('tome-hp'),
+      hpCur: document.getElementById('hud-hp-cur'),
+      hpMax: document.getElementById('hud-hp-max'),
+      tomeMp: document.getElementById('tome-mp'),
+      mpCur: document.getElementById('hud-mp-cur'),
+      mpMax: document.getElementById('hud-mp-max'),
       xpFill: document.getElementById('hud-xp-fill'),
       xpText: document.getElementById('hud-xp-text'),
       hpCount: document.getElementById('belt-hp-count'),
@@ -136,8 +138,6 @@ export class HUD {
     if (!this._prev) this._prev = {};
     const prev = this._prev;
 
-    const hpPct = `${Math.max(0, Math.min(100, (player.hp / player.maxHp) * 100)).toFixed(1)}%`;
-    const mpPct = `${Math.max(0, Math.min(100, (player.mp / player.maxMp) * 100)).toFixed(1)}%`;
     const xpPct = `${Math.max(0, Math.min(100, (player.xp / player.xpToNext) * 100)).toFixed(1)}%`;
 
     const floorLabel = floorName || `Candlekeep Underlevel — Depth ${depth}`;
@@ -158,24 +158,31 @@ export class HUD {
       this.el.level.textContent = levelStr;
     }
 
-    if (prev.hpPct !== hpPct) {
-      prev.hpPct = hpPct;
-      this.el.hpFill.style.height = hpPct;
+    const hpCur = String(Math.ceil(player.hp));
+    if (prev.hpCur !== hpCur) {
+      prev.hpCur = hpCur;
+      this.el.hpCur.textContent = hpCur;
     }
-    const hpText = `${Math.ceil(player.hp)}/${player.maxHp}`;
-    if (prev.hpText !== hpText) {
-      prev.hpText = hpText;
-      this.el.hpText.textContent = hpText;
+    const hpMax = String(player.maxHp);
+    if (prev.hpMax !== hpMax) {
+      prev.hpMax = hpMax;
+      this.el.hpMax.textContent = hpMax;
+    }
+    const lowHp = player.hp / player.maxHp <= 0.3 && !player.dead;
+    if (prev.lowHp !== lowHp) {
+      prev.lowHp = lowHp;
+      this.el.tomeHp.classList.toggle('tome-meter--low', lowHp);
     }
 
-    if (prev.mpPct !== mpPct) {
-      prev.mpPct = mpPct;
-      this.el.mpFill.style.height = mpPct;
+    const mpCur = String(Math.floor(player.mp));
+    if (prev.mpCur !== mpCur) {
+      prev.mpCur = mpCur;
+      this.el.mpCur.textContent = mpCur;
     }
-    const mpText = `${Math.floor(player.mp)}/${player.maxMp}`;
-    if (prev.mpText !== mpText) {
-      prev.mpText = mpText;
-      this.el.mpText.textContent = mpText;
+    const mpMax = String(player.maxMp);
+    if (prev.mpMax !== mpMax) {
+      prev.mpMax = mpMax;
+      this.el.mpMax.textContent = mpMax;
     }
 
     if (prev.xpPct !== xpPct) {

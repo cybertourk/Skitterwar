@@ -124,17 +124,15 @@
       </div>
     </main>
 
-    <!-- Diablo 1 inspired gothic bottom HUD -->
+    <!-- Candlekeep gothic bottom HUD with open Health & Mana tomes -->
     <footer class="hud-bar" aria-label="Character HUD">
-      <!-- Health Orb -->
-      <div class="orb-container" title="Health">
-        <div class="orb orb--health" role="meter" aria-label="Health">
-          <div id="orb-hp-fill" class="orb-fill" style="height: 100%"></div>
-          <div class="orb-sheen"></div>
-          <div class="orb-text">
-            <span class="orb-label">HP</span>
-            <span id="hud-hp-text" class="orb-value">90/90</span>
-          </div>
+      <!-- Health Tome (Red Book) -->
+      <div class="tome-container" title="Health (Current / Max)">
+        <span class="tome-heading tome-heading--hp">HP</span>
+        <div id="tome-hp" class="tome-meter tome-meter--hp" role="meter" aria-label="Health">
+          <span id="hud-hp-cur" class="tome-page tome-page--left">90</span>
+          <span class="tome-divider" aria-hidden="true">/</span>
+          <span id="hud-hp-max" class="tome-page tome-page--right">90</span>
         </div>
       </div>
 
@@ -188,15 +186,13 @@
         </div>
       </div>
 
-      <!-- Mana Orb -->
-      <div class="orb-container" title="Mana">
-        <div class="orb orb--mana" role="meter" aria-label="Mana">
-          <div id="orb-mp-fill" class="orb-fill" style="height: 100%"></div>
-          <div class="orb-sheen"></div>
-          <div class="orb-text">
-            <span class="orb-label">MP</span>
-            <span id="hud-mp-text" class="orb-value">85/85</span>
-          </div>
+      <!-- Mana Tome (Blue Book) -->
+      <div class="tome-container" title="Mana (Current / Max)">
+        <span class="tome-heading tome-heading--mp">MP</span>
+        <div id="tome-mp" class="tome-meter tome-meter--mp" role="meter" aria-label="Mana">
+          <span id="hud-mp-cur" class="tome-page tome-page--left">85</span>
+          <span class="tome-divider" aria-hidden="true">/</span>
+          <span id="hud-mp-max" class="tome-page tome-page--right">85</span>
         </div>
       </div>
     </footer>
