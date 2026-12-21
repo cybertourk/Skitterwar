@@ -8,10 +8,16 @@ export const TILE = {
   DOOR_CLOSED: 3,
   DOOR_OPEN: 4,
   STAIRS_DOWN: 5,
+  PILLAR: 6,
 };
 
 export function isSolidTile(tile) {
-  return tile === TILE.VOID || tile === TILE.WALL || tile === TILE.DOOR_CLOSED;
+  return (
+    tile === TILE.VOID ||
+    tile === TILE.WALL ||
+    tile === TILE.DOOR_CLOSED ||
+    tile === TILE.PILLAR
+  );
 }
 
 export function blocksSightTile(tile) {

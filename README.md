@@ -24,32 +24,29 @@ python3 -m http.server 5173
 
 Then open `http://localhost:5173` in your browser.
 
+## Playable Heroes
+
+Switch between heroes at startup or anytime with **`H`**:
+- **Corval Shaedmocker — Kenku Sorcerer** (`assets/sprites/Corval Shaedmocker -Mini.png`): High mana (`85 MP`), fires **Shadow Bolts** from mid-range and unleashes **Shadowfire Nova** (`Q`).
+- **Wizbang — Autognome Artificer** (`assets/sprites/Wizbang-Token2.png`): High durability (`120 HP`), rapid-fire **Aether Shot** blaster and concussive **Clockwork Blast** (`Q`).
+
 ## Controls
 
 | Input | Action |
 | --- | --- |
 | `W A S D` / Arrow Keys | Move hero |
 | `Left Click` on floor | A* click-to-move navigation |
-| `Left Click` on enemy | Move into range & attack |
-| `E` / `Space` / `Left Click` on door | Open or close doors / descend stairs / melee strike |
-| `Q` or `3` | Cast **Flame Nova** (AoE fire ring, 20 Mana) |
+| `Left Click` on enemy | Move into line-of-sight & fire |
+| `E` / `Space` / `Left Click` on door | Open or close doors / descend stairs / fire at nearest foe |
+| `Q` or `3` | Cast **Shadowfire Nova** (Corval) / **Clockwork Blast** (Wizbang) |
+| `H` | Open **Choose Your Adventurer** hero picker |
 | `1` / `2` | Drink Health / Mana potion |
 | `M` | Toggle Automap |
-| `G` | Open **Tile Graphics Pipeline** inspector |
+| `G` | Open **Loaded Art Assets** inspector |
 
-## Adding & Hosting Your Dungeon Graphics in GitHub
+## Hosting Graphics in GitHub
 
-All image assets live directly inside this repository (`assets/tiles/` and `assets/sprites/`) and are served automatically by GitHub Pages using subpath-safe relative URLs.
-
-To publish your custom artwork:
-1. Upload or commit your PNGs into `assets/tiles/` on `main` (you can even use GitHub's **Add file → Upload files** button in the browser).
-2. GitHub Pages automatically redeploys within ~1 minute, and the game replaces the built-in stone fallback textures automatically.
-
-Supported filenames in `assets/tiles/` (configured in [`src/assets/tileManifest.js`](src/assets/tileManifest.js)):
-- `assets/tiles/floor.png` (optional variants: `floor_alt_1.png`, `floor_alt_2.png`)
-- `assets/tiles/wall.png` (optional south-facing wall face: `wall_front.png`)
-- `assets/tiles/door_closed.png` and `assets/tiles/door_open.png` (optional vertical doors: `door_closed_v.png`, `door_open_v.png` — otherwise auto-rotated 90°)
-- `assets/tiles/stairs_down.png`
+All modular dungeon tiles (`assets/tiles/`) and hero tokens (`assets/sprites/`) live directly inside this repository and are served automatically by GitHub Pages using subpath-safe URLs configured in [`src/assets/tileManifest.js`](src/assets/tileManifest.js).
 
 See [`assets/README.md`](assets/README.md) for dimensions and transparency tips, and press **`G`** in-game to verify which graphics loaded as custom PNGs vs. fallback.
 

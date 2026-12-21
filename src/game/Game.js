@@ -1,3 +1,4 @@
+import { HERO_MANIFEST } from '../assets/tileManifest.js';
 import { CONFIG } from '../config.js';
 import { AssetLoader } from '../engine/AssetLoader.js';
 import { Camera } from '../engine/Camera.js';
@@ -8,7 +9,7 @@ import { Renderer } from '../render/Renderer.js';
 import { HUD } from '../ui/HUD.js';
 import { generateDungeon } from '../world/DungeonGenerator.js';
 import { findPath } from '../world/Pathfinding.js';
-import { TILE, isDoorTile } from '../world/TileTypes.js';
+import { TILE, isDoorTile, isSolidTile } from '../world/TileTypes.js';
 import { computeVisibility } from '../world/Visibility.js';
 
 /**
@@ -23,22 +24,26 @@ export class Game {
     this.camera = new Camera();
     this.input = new Input(this.canvas);
     this.renderer = null;
-    this.hud = new HUD({
-      onNewRun: () => this.startNewRun(),
-      onUseHpPotion: () => this.useHealthPotion(),
-      onUseMpPotion: () => this.useManaPotion(),
-      onCastNova: () => this.castFlameNova(),
-      onInteract: () => this.interactNearby(),
-    });
 
+    this.selectedHeroId = 'corval';
     this.depth = 1;
     this.map = null;
     this.player = null;
     this.enemies = [];
     this.loot = [];
+    this.projectiles = [];
     this.effects = [];
     this.floatingTexts = [];
     this.hoverTile = null;
+
+    this.hud = new HUD({
+      onNewRun: () => this.startNewRun(),
+      onSelectHero: (heroId) => this.selectHero(heroId),
+      onUseHpPotion: () => this.useHealthPotion(),
+      onUseMpPotion: () => this.useManaPotion(),
+      onCastNova: () => this.castHeroNova(),
+      onInteract: () => this.interactNearby(),
+    });
 
     this._lastTime = 0;
     this._running = false;
@@ -48,26 +53,44 @@ export class Game {
     await this.assets.loadAll();
     this.renderer = new Renderer(this.canvas, this.minimapCanvas, this.assets);
     this.hud.renderAssetStatus(this.assets.status);
+    this.hud.renderHeroOptions(HERO_MANIFEST, this.assets, this.selectedHeroId);
 
     window.addEventListener('resize', () => this.renderer.resize());
 
     this.input.onCanvasClick = (sx, sy) => this.handleCanvasClick(sx, sy);
     this.input.onKeyAction = (code) => this.handleKeyAction(code);
 
-    this.startNewRun();
+    this.startNewRun(this.selectedHeroId);
+
+    // Show hero picker modal on first load so player can immediately pick Corval or Wizbang
+    this.hud.toggleHeroModal(true);
 
     this._running = true;
     this._lastTime = performance.now();
     requestAnimationFrame((ts) => this._loop(ts));
   }
 
-  startNewRun() {
+  selectHero(heroId) {
+    this.selectedHeroId = heroId;
+    this.hud.toggleHeroModal(false);
+    this.startNewRun(heroId);
+  }
+
+  startNewRun(heroId = this.selectedHeroId) {
+    this.selectedHeroId = heroId;
     this.depth = 1;
-    this.player = new Player(0, 0);
+    this.player = new Player(0, 0, heroId);
     this.hud.clearLog();
+    this.hud.setActiveHero(this.player.hero, this.assets);
     this._buildFloor(1);
-    this.hud.log('You descend into the Catacombs of Skitterwar.', 'system');
-    this.hud.log('Press E or click doors to open passages. Press G to inspect tile art slots.', 'default');
+    this.hud.log(
+      `${this.player.hero.fullName} (${this.player.hero.classTitle}) enters the Catacombs.`,
+      'system'
+    );
+    this.hud.log(
+      `Click foes to fire ${this.player.hero.attack.name}, press Q for ${this.player.hero.nova.name}, or H to switch heroes.`,
+      'default'
+    );
   }
 
   _buildFloor(depth) {
@@ -79,6 +102,7 @@ export class Game {
       (s) => new Enemy(s.x, s.y, s.kind, depth)
     );
     this.loot = this.map.lootSpawns.map((l) => ({ ...l }));
+    this.projectiles = [];
     this.effects = [];
     this.floatingTexts = [];
 
@@ -98,6 +122,17 @@ export class Game {
       this.hud.toggleAssetDrawer();
       return;
     }
+    if (code === 'KeyH') {
+      this.hud.toggleHeroModal();
+      return;
+    }
+    if (code === 'Escape') {
+      this.hud.toggleHeroModal(false);
+      this.hud.toggleAssetDrawer(false);
+      return;
+    }
+
+    if (this.hud.isHeroModalOpen()) return;
 
     if (this.player.dead) {
       if (code === 'Enter' || code === 'Space') {
@@ -108,12 +143,12 @@ export class Game {
 
     if (code === 'Digit1') this.useHealthPotion();
     else if (code === 'Digit2') this.useManaPotion();
-    else if (code === 'KeyQ' || code === 'Digit3') this.castFlameNova();
+    else if (code === 'KeyQ' || code === 'Digit3') this.castHeroNova();
     else if (code === 'KeyE' || code === 'Space') this.interactNearby();
   }
 
   handleCanvasClick(screenX, screenY) {
-    if (this.player.dead) return;
+    if (this.player.dead || this.hud.isHeroModalOpen()) return;
 
     const world = this.camera.screenToWorldTile(
       screenX,
@@ -130,15 +165,15 @@ export class Game {
       const ex = Math.floor(e.x);
       const ey = Math.floor(e.y);
       if (!this.map.inBounds(ex, ey) || !this.map.visible[this.map.idx(ex, ey)]) return false;
-      return Math.hypot(e.x - clickWorldTileX, e.y - clickWorldTileY) <= 0.65;
+      return Math.hypot(e.x - clickWorldTileX, e.y - clickWorldTileY) <= 0.72;
     });
 
     if (clickedEnemy) {
       this.player.targetEnemy = clickedEnemy;
       this.player.path = [];
       const dist = Math.hypot(clickedEnemy.x - this.player.x, clickedEnemy.y - this.player.y);
-      if (dist <= CONFIG.PLAYER_ATTACK_RANGE) {
-        this._performMeleeAttack(clickedEnemy);
+      if (dist <= this.player.attackRange && this._hasClearShot(clickedEnemy)) {
+        this._fireHeroAttack(clickedEnemy);
       } else {
         this.player.path = findPath(
           this.map,
@@ -154,7 +189,7 @@ export class Game {
 
     if (!this.map.inBounds(world.tx, world.ty)) return;
 
-    // 2. Check if player clicked an adjacent door directly
+    // 2. Adjacent door click
     const clickedTile = this.map.getTile(world.tx, world.ty);
     const tileDist = Math.hypot(
       world.tx + 0.5 - this.player.x,
@@ -166,13 +201,13 @@ export class Game {
       return;
     }
 
-    // 3. Check if player clicked the stairs right beneath/beside them
+    // 3. Stairs click
     if (clickedTile === TILE.STAIRS_DOWN && tileDist <= 1.4) {
       this._descendStairs();
       return;
     }
 
-    // 4. Otherwise compute A* click-to-move path
+    // 4. Click-to-move A* path
     this.player.targetEnemy = null;
     this.player.path = findPath(
       this.map,
@@ -200,24 +235,28 @@ export class Game {
     }
   }
 
-  castFlameNova() {
+  castHeroNova() {
     if (this.player.dead) return;
     if (this.player.novaCooldown > 0) return;
-    if (this.player.mp < CONFIG.PLAYER_NOVA_COST) {
-      this.hud.log('Not enough mana for Flame Nova.', 'danger');
+
+    const nova = this.player.hero.nova;
+    if (this.player.mp < nova.cost) {
+      this.hud.log(`Not enough mana for ${nova.name}.`, 'danger');
       return;
     }
 
-    this.player.mp -= CONFIG.PLAYER_NOVA_COST;
+    this.player.mp -= nova.cost;
     this.player.novaCooldown = CONFIG.PLAYER_NOVA_COOLDOWN;
 
     this.effects.push({
       kind: 'nova',
       x: this.player.x,
       y: this.player.y,
-      maxRadius: CONFIG.PLAYER_NOVA_RADIUS,
-      life: 0.34,
-      maxLife: 0.34,
+      maxRadius: nova.radius,
+      strokeColor: nova.strokeColor,
+      fillColor: nova.fillColor,
+      life: 0.36,
+      maxLife: 0.36,
     });
     this.camera.triggerShake(6, 0.16);
 
@@ -225,8 +264,8 @@ export class Game {
     for (const enemy of this.enemies) {
       if (enemy.dead) continue;
       const d = Math.hypot(enemy.x - this.player.x, enemy.y - this.player.y);
-      if (d <= CONFIG.PLAYER_NOVA_RADIUS) {
-        const dmg = Math.round(this.player.maxDamage * 1.45);
+      if (d <= nova.radius) {
+        const dmg = Math.round(this.player.maxDamage * nova.multiplier);
         this._damageEnemy(enemy, dmg, true);
         hits++;
       }
@@ -234,8 +273,8 @@ export class Game {
 
     this.hud.log(
       hits > 0
-        ? `Flame Nova scorches ${hits} foe${hits === 1 ? '' : 's'}!`
-        : 'Flame Nova erupts into the darkness.',
+        ? `${nova.name} blasts ${hits} foe${hits === 1 ? '' : 's'}!`
+        : `${nova.name} ripples through the stone halls.`,
       'combat'
     );
   }
@@ -243,7 +282,6 @@ export class Game {
   interactNearby() {
     if (this.player.dead) return;
 
-    // 1. Check stairs beneath or beside player
     if (
       Math.hypot(this.map.stairs.x + 0.5 - this.player.x, this.map.stairs.y + 0.5 - this.player.y) <=
       1.2
@@ -252,22 +290,19 @@ export class Game {
       return;
     }
 
-    // 2. Toggle nearest adjacent door
     const door = this._findNearestDoor(1.65);
     if (door) {
       this._toggleDoorAt(door.x, door.y);
       return;
     }
 
-    // 3. Otherwise melee swing at nearest enemy in range
-    const foe = this._findNearestEnemy(CONFIG.PLAYER_ATTACK_RANGE);
-    if (foe) {
-      this._performMeleeAttack(foe);
+    const foe = this._findNearestVisibleEnemy(this.player.attackRange);
+    if (foe && this._hasClearShot(foe)) {
+      this._fireHeroAttack(foe);
     }
   }
 
   _toggleDoorAt(tx, ty) {
-    // Do not slam a door shut while the player or an enemy is standing in the frame
     if (this.map.getTile(tx, ty) === TILE.DOOR_OPEN) {
       const playerInside = this.player.tileX === tx && this.player.tileY === ty;
       const enemyInside = this.enemies.some(
@@ -283,7 +318,7 @@ export class Game {
     if (result) {
       computeVisibility(this.map, this.player.x, this.player.y);
       this.hud.log(
-        result === 'opened' ? 'The heavy oak door creaks open.' : 'You pull the oak door shut.',
+        result === 'opened' ? 'The heavy slate door swings open.' : 'You pull the slate door shut.',
         'default'
       );
     }
@@ -295,16 +330,46 @@ export class Game {
     this.hud.log(`You descend deeper into Catacombs — Level ${nextDepth}.`, 'system');
   }
 
-  _performMeleeAttack(enemy) {
+  _hasClearShot(enemy) {
+    const steps = Math.ceil(Math.hypot(enemy.x - this.player.x, enemy.y - this.player.y) * 4);
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps;
+      const px = this.player.x + (enemy.x - this.player.x) * t;
+      const py = this.player.y + (enemy.y - this.player.y) * t;
+      if (isSolidTile(this.map.getTile(Math.floor(px), Math.floor(py)))) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  _fireHeroAttack(enemy) {
     if (this.player.attackCooldown > 0 || enemy.dead) return;
 
-    this.player.attackCooldown = CONFIG.PLAYER_ATTACK_COOLDOWN;
-    this.player.swingAngle = Math.atan2(enemy.y - this.player.y, enemy.x - this.player.x);
-    this.player.facingAngle = this.player.swingAngle;
-    this.player.swingTimer = 0.16;
+    const dx = enemy.x - this.player.x;
+    const dy = enemy.y - this.player.y;
+    const dist = Math.max(0.001, Math.hypot(dx, dy));
+    const angle = Math.atan2(dy, dx);
+
+    this.player.attackCooldown = this.player.attackCooldownMax;
+    this.player.facingAngle = angle;
+    this.player.castFlash = 0.14;
 
     const { amount, crit } = this.player.rollDamage();
-    this._damageEnemy(enemy, amount, crit);
+    const spec = this.player.hero.attack;
+
+    this.projectiles.push({
+      x: this.player.x + Math.cos(angle) * 0.36,
+      y: this.player.y + Math.sin(angle) * 0.36,
+      vx: (dx / dist) * spec.speed,
+      vy: (dy / dist) * spec.speed,
+      damage: amount,
+      crit,
+      coreColor: spec.coreColor,
+      glowColor: spec.glowColor,
+      trailColor: spec.trailColor,
+      life: 0.75,
+    });
   }
 
   _damageEnemy(enemy, amount, crit) {
@@ -324,7 +389,6 @@ export class Game {
       const goldDrop = 5 + Math.floor(Math.random() * 12) * this.depth;
       this.loot.push({ x: enemy.x, y: enemy.y, kind: 'gold', amount: goldDrop });
 
-      // Chance to drop a potion
       if (Math.random() < 0.22) {
         this.loot.push({
           x: enemy.x + 0.18,
@@ -346,7 +410,7 @@ export class Game {
           true
         );
         this.hud.log(
-          `Level Up! You reached Hero Level ${this.player.level}. Health & Mana restored.`,
+          `Level Up! ${this.player.hero.name} reached Level ${this.player.level}. Health & Mana restored.`,
           'loot'
         );
       }
@@ -374,11 +438,14 @@ export class Game {
     return best;
   }
 
-  _findNearestEnemy(maxDist) {
+  _findNearestVisibleEnemy(maxDist) {
     let best = null;
     let bestDist = maxDist;
     for (const enemy of this.enemies) {
       if (enemy.dead) continue;
+      const ex = Math.floor(enemy.x);
+      const ey = Math.floor(enemy.y);
+      if (!this.map.inBounds(ex, ey) || !this.map.visible[this.map.idx(ex, ey)]) continue;
       const d = Math.hypot(enemy.x - this.player.x, enemy.y - this.player.y);
       if (d < bestDist) {
         bestDist = d;
@@ -412,6 +479,7 @@ export class Game {
         player: this.player,
         enemies: this.enemies,
         loot: this.loot,
+        projectiles: this.projectiles,
         effects: this.effects,
         floatingTexts: this.floatingTexts,
         camera: this.camera,
@@ -437,28 +505,29 @@ export class Game {
       this.hoverTile = null;
     }
 
-    if (!this.player.dead) {
+    if (!this.player.dead && !this.hud.isHeroModalOpen()) {
       this._updatePlayerMovement(dt);
       this._collectNearbyLoot();
     }
 
-    // Update enemies
-    for (const enemy of this.enemies) {
-      enemy.update(dt, this.player, this.map, (attacker, dmg) => {
-        this.player.takeDamage(dmg);
-        this.camera.triggerShake(4.5, 0.12);
-        this._spawnFloatingText(this.player.x, this.player.y - 0.5, `-${dmg}`, '#ee5252', true);
-        this.hud.log(`${attacker.name} strikes you for ${dmg} damage.`, 'danger');
-        if (this.player.dead) {
-          this.hud.log('You have succumbed to the darkness.', 'danger');
-        }
-      });
+    this._updateProjectiles(dt);
+
+    if (!this.hud.isHeroModalOpen()) {
+      for (const enemy of this.enemies) {
+        enemy.update(dt, this.player, this.map, (attacker, dmg) => {
+          this.player.takeDamage(dmg);
+          this.camera.triggerShake(4.5, 0.12);
+          this._spawnFloatingText(this.player.x, this.player.y - 0.5, `-${dmg}`, '#ee5252', true);
+          this.hud.log(`${attacker.name} strikes you for ${dmg} damage.`, 'danger');
+          if (this.player.dead) {
+            this.hud.log(`${this.player.hero.name} has succumbed to the darkness.`, 'danger');
+          }
+        });
+      }
     }
 
-    // Recompute visibility & lighting
     computeVisibility(this.map, this.player.x, this.player.y);
 
-    // Update spell VFX & floating combat numbers
     for (let i = this.effects.length - 1; i >= 0; i--) {
       this.effects[i].life -= dt;
       if (this.effects[i].life <= 0) this.effects.splice(i, 1);
@@ -471,30 +540,55 @@ export class Game {
       if (ft.life <= 0) this.floatingTexts.splice(i, 1);
     }
 
-    // Camera follow
     this.camera.update(
       this.player.x * CONFIG.TILE_SIZE,
       this.player.y * CONFIG.TILE_SIZE,
       dt
     );
 
-    // Build contextual interaction prompt
     const interactPrompt = this._getInteractPrompt();
     this.hud.update(this.player, this.depth, interactPrompt);
+  }
+
+  _updateProjectiles(dt) {
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const p = this.projectiles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.life -= dt;
+
+      if (p.life <= 0 || isSolidTile(this.map.getTile(Math.floor(p.x), Math.floor(p.y)))) {
+        this.effects.push({ kind: 'impact', x: p.x, y: p.y, color: p.glowColor, life: 0.16, maxLife: 0.16 });
+        this.projectiles.splice(i, 1);
+        continue;
+      }
+
+      let hit = false;
+      for (const enemy of this.enemies) {
+        if (enemy.dead) continue;
+        if (Math.hypot(enemy.x - p.x, enemy.y - p.y) <= enemy.radius + 0.24) {
+          this._damageEnemy(enemy, p.damage, p.crit);
+          this.effects.push({ kind: 'impact', x: enemy.x, y: enemy.y, color: p.glowColor, life: 0.18, maxLife: 0.18 });
+          hit = true;
+          break;
+        }
+      }
+      if (hit) {
+        this.projectiles.splice(i, 1);
+      }
+    }
   }
 
   _updatePlayerMovement(dt) {
     const move = this.input.getMovementVector();
 
     if (move.dx !== 0 || move.dy !== 0) {
-      // Manual keyboard input cancels click-to-move path
       this.player.path = [];
       this.player.targetEnemy = null;
       this.player.moveBy(move.dx, move.dy, dt, this.map);
       return;
     }
 
-    // Chase & auto-attack clicked target enemy
     if (this.player.targetEnemy) {
       const target = this.player.targetEnemy;
       if (target.dead) {
@@ -502,9 +596,9 @@ export class Game {
         this.player.path = [];
       } else {
         const dist = Math.hypot(target.x - this.player.x, target.y - this.player.y);
-        if (dist <= CONFIG.PLAYER_ATTACK_RANGE) {
+        if (dist <= this.player.attackRange && this._hasClearShot(target)) {
           this.player.path = [];
-          this._performMeleeAttack(target);
+          this._fireHeroAttack(target);
           return;
         }
         if (this.player.path.length === 0) {
@@ -520,13 +614,11 @@ export class Game {
       }
     }
 
-    // Follow click-to-move waypoints
     if (this.player.path.length > 0) {
       const next = this.player.path[0];
       const ntx = Math.floor(next.x);
       const nty = Math.floor(next.y);
 
-      // Automatically swing open closed doors when walking up to them
       if (this.map.getTile(ntx, nty) === TILE.DOOR_CLOSED) {
         const distToDoor = Math.hypot(next.x - this.player.x, next.y - this.player.y);
         if (distToDoor <= 1.25) {

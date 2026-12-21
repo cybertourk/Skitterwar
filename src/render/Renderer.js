@@ -1,9 +1,48 @@
 import { CONFIG } from '../config.js';
 import { TILE, isDoorTile } from '../world/TileTypes.js';
 
+const HALF_PI = Math.PI / 2;
+
+// 4-bit cardinal wall mask: N=1, E=2, S=4, W=8
+// Verified against actual 200x200 Forgotten Adventures Slate wall sprites:
+//   Straight_C = W+E (0 deg)
+//   Straight_D = W dead-end (0 deg)
+//   Corner_C   = E+S (0 deg)
+//   Joint_D    = E+S+W (0 deg)
+//   Joint_C    = N+E+S+W (0 deg)
+const WALL_MASK_LUT = [
+  { kind: 'pillar', rot: 0 },            // 0:  isolated
+  { kind: 'end', rot: HALF_PI },         // 1:  N
+  { kind: 'end', rot: Math.PI },         // 2:  E
+  { kind: 'corner', rot: -HALF_PI },     // 3:  N+E
+  { kind: 'end', rot: -HALF_PI },        // 4:  S
+  { kind: 'straight', rot: HALF_PI },    // 5:  N+S
+  { kind: 'corner', rot: 0 },            // 6:  E+S
+  { kind: 'tee', rot: -HALF_PI },        // 7:  N+E+S
+  { kind: 'end', rot: 0 },               // 8:  W
+  { kind: 'corner', rot: Math.PI },      // 9:  N+W
+  { kind: 'straight', rot: 0 },          // 10: E+W
+  { kind: 'tee', rot: Math.PI },         // 11: N+E+W
+  { kind: 'corner', rot: HALF_PI },      // 12: S+W
+  { kind: 'tee', rot: HALF_PI },         // 13: N+S+W
+  { kind: 'tee', rot: 0 },               // 14: E+S+W
+  { kind: 'cross', rot: 0 },             // 15: N+E+S+W
+];
+
+function isInteriorTile(tile) {
+  return (
+    tile === TILE.FLOOR ||
+    tile === TILE.DOOR_OPEN ||
+    tile === TILE.DOOR_CLOSED ||
+    tile === TILE.STAIRS_DOWN ||
+    tile === TILE.PILLAR
+  );
+}
+
 /**
- * Top-down 2D Canvas renderer for dungeon tiles, walls, doors, entities,
- * torchlight atmosphere, combat VFX, and corner automap.
+ * High-resolution top-down 2D Canvas renderer for Skitterwar's modular slate
+ * walls, seamless stone floor textures, swinging doors, pillars, hero tokens,
+ * ranged projectiles, torchlight atmosphere, and automap.
  */
 export class Renderer {
   constructor(canvas, minimapCanvas, assets) {
@@ -30,13 +69,24 @@ export class Renderer {
   }
 
   render(state, timeSec) {
-    const { map, player, enemies, loot, effects, floatingTexts, camera, hoverTile } = state;
+    const {
+      map,
+      player,
+      enemies,
+      loot,
+      projectiles,
+      effects,
+      floatingTexts,
+      camera,
+      hoverTile,
+    } = state;
     const ctx = this.ctx;
     const tileSize = CONFIG.TILE_SIZE;
 
     ctx.save();
     ctx.scale(this.dpr, this.dpr);
-    ctx.imageSmoothingEnabled = false;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
 
     // Abyssal dungeon void clear
     ctx.fillStyle = '#070606';
@@ -44,7 +94,6 @@ export class Renderer {
 
     const cam = camera.getOffset(this.width, this.height);
 
-    // Determine visible tile bounds for culling
     const startX = Math.max(0, Math.floor(cam.x / tileSize) - 1);
     const endX = Math.min(map.width - 1, Math.ceil((cam.x + this.width) / tileSize) + 1);
     const startY = Math.max(0, Math.floor(cam.y / tileSize) - 1);
@@ -54,7 +103,10 @@ export class Renderer {
       Math.sin(timeSec * CONFIG.TORCH_FLICKER_SPEED) * CONFIG.TORCH_FLICKER_AMOUNT +
       Math.sin(timeSec * 14.3) * (CONFIG.TORCH_FLICKER_AMOUNT * 0.45);
 
-    // 1. Draw visible & explored dungeon grid tiles
+    const floorSheet = this._getFloorSheetForDepth(map.depth);
+    const grungeSheet = this.assets.get('floor_grunge_a');
+
+    // Pass 1: Floor tiles & interior-masked floor quadrants beneath walls
     for (let ty = startY; ty <= endY; ty++) {
       for (let tx = startX; tx <= endX; tx++) {
         const idx = map.idx(tx, ty);
@@ -66,24 +118,84 @@ export class Renderer {
         const sx = tx * tileSize - cam.x;
         const sy = ty * tileSize - cam.y;
 
-        this._drawTile(ctx, map, tx, ty, tile, sx, sy, tileSize);
-
-        // Subtle south-edge drop shadow cast by walls onto floor tiles
-        if (
-          (tile === TILE.FLOOR || tile === TILE.DOOR_OPEN || tile === TILE.STAIRS_DOWN) &&
-          map.getTile(tx, ty - 1) === TILE.WALL
-        ) {
-          ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
-          ctx.fillRect(sx, sy, tileSize, Math.round(tileSize * 0.22));
+        if (tile === TILE.WALL) {
+          this._drawFloorQuadrantsUnderWall(ctx, map, tx, ty, sx, sy, tileSize, floorSheet);
+        } else {
+          this._drawFloorTile(ctx, floorSheet, grungeSheet, tx, ty, sx, sy, tileSize);
         }
+      }
+    }
 
-        // Fog of war / torchlight darkness tint
+    // Pass 2: 2x2 Broken Floor Cell Grates & Stairs
+    this._drawFloorDecals(ctx, map, cam, tileSize);
+
+    for (let ty = startY; ty <= endY; ty++) {
+      for (let tx = startX; tx <= endX; tx++) {
+        const idx = map.idx(tx, ty);
+        if (!map.explored[idx]) continue;
+        if (map.tiles[idx] === TILE.STAIRS_DOWN) {
+          const sx = tx * tileSize - cam.x;
+          const sy = ty * tileSize - cam.y;
+          const stairsImg = this.assets.get('stairs_down');
+          if (stairsImg) {
+            ctx.drawImage(stairsImg, sx, sy, tileSize, tileSize);
+          }
+          // Subtle warm golden rim so descending stairs stand out
+          ctx.strokeStyle = 'rgba(223, 179, 86, 0.55)';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(sx + 2, sy + 2, tileSize - 4, tileSize - 4);
+        }
+      }
+    }
+
+    // Pass 3: Modular Auto-Tiled Slate Walls, Pillars, and Doors (with door frames)
+    for (let ty = startY; ty <= endY; ty++) {
+      for (let tx = startX; tx <= endX; tx++) {
+        const idx = map.idx(tx, ty);
+        if (!map.explored[idx]) continue;
+
+        const tile = map.tiles[idx];
+        const sx = tx * tileSize - cam.x;
+        const sy = ty * tileSize - cam.y;
+
+        if (tile === TILE.WALL) {
+          this._drawAutoWall(ctx, map, tx, ty, sx, sy, tileSize);
+        } else if (tile === TILE.PILLAR) {
+          this._drawPillar(ctx, map, tx, ty, sx, sy, tileSize);
+        }
+      }
+    }
+
+    // Doors drawn after walls so their 2x1 stone door frames sit cleanly over wall jambs
+    for (let ty = startY; ty <= endY; ty++) {
+      for (let tx = startX; tx <= endX; tx++) {
+        const idx = map.idx(tx, ty);
+        if (!map.explored[idx]) continue;
+        const tile = map.tiles[idx];
+        if (tile === TILE.DOOR_CLOSED || tile === TILE.DOOR_OPEN) {
+          const sx = tx * tileSize - cam.x;
+          const sy = ty * tileSize - cam.y;
+          this._drawDoor(ctx, map, tx, ty, tile, sx, sy, tileSize);
+        }
+      }
+    }
+
+    // Pass 4: Fog-of-war & dynamic torchlight darkness per tile
+    for (let ty = startY; ty <= endY; ty++) {
+      for (let tx = startX; tx <= endX; tx++) {
+        const idx = map.idx(tx, ty);
+        if (!map.explored[idx]) continue;
+        if (map.tiles[idx] === TILE.VOID) continue;
+
+        const sx = tx * tileSize - cam.x;
+        const sy = ty * tileSize - cam.y;
+
         if (!map.visible[idx]) {
           ctx.fillStyle = 'rgba(6, 5, 5, 0.72)';
           ctx.fillRect(sx, sy, tileSize, tileSize);
         } else {
-          const light = Math.max(0.16, Math.min(1, map.lightLevel[idx] + flicker));
-          const darkness = (1 - light) * 0.74;
+          const light = Math.max(0.2, Math.min(1, map.lightLevel[idx] + flicker));
+          const darkness = (1 - light) * 0.72;
           if (darkness > 0.01) {
             ctx.fillStyle = `rgba(9, 6, 5, ${darkness.toFixed(3)})`;
             ctx.fillRect(sx, sy, tileSize, tileSize);
@@ -92,13 +204,13 @@ export class Renderer {
       }
     }
 
-    // 2. Draw wall torches
+    // Pass 5: Flickering wall torches
     this._drawTorches(ctx, map, cam, tileSize, timeSec);
 
-    // 3. Draw click-to-move path breadcrumbs
+    // Pass 6: Click-to-move waypoints & hovered tile highlight
     if (player.path.length > 0) {
       ctx.save();
-      ctx.fillStyle = 'rgba(223, 179, 86, 0.35)';
+      ctx.fillStyle = 'rgba(223, 179, 86, 0.38)';
       for (const node of player.path) {
         const px = node.x * tileSize - cam.x;
         const py = node.y * tileSize - cam.y;
@@ -109,23 +221,27 @@ export class Renderer {
       ctx.restore();
     }
 
-    // 4. Draw hovered tile highlight (especially useful for doors & stairs)
     if (hoverTile && map.inBounds(hoverTile.tx, hoverTile.ty)) {
       const hIdx = map.idx(hoverTile.tx, hoverTile.ty);
       const hTile = map.tiles[hIdx];
-      if (map.explored[hIdx] && hTile !== TILE.VOID && hTile !== TILE.WALL) {
+      if (
+        map.explored[hIdx] &&
+        hTile !== TILE.VOID &&
+        hTile !== TILE.WALL &&
+        hTile !== TILE.PILLAR
+      ) {
         const hx = hoverTile.tx * tileSize - cam.x;
         const hy = hoverTile.ty * tileSize - cam.y;
         const isSpecial = isDoorTile(hTile) || hTile === TILE.STAIRS_DOWN;
         ctx.strokeStyle = isSpecial
-          ? 'rgba(235, 185, 86, 0.78)'
+          ? 'rgba(235, 185, 86, 0.82)'
           : 'rgba(231, 220, 200, 0.28)';
         ctx.lineWidth = isSpecial ? 2 : 1;
         ctx.strokeRect(hx + 1, hy + 1, tileSize - 2, tileSize - 2);
       }
     }
 
-    // 5. Draw loot pickups in visible tiles
+    // Pass 7: Visible loot pickups
     for (const item of loot) {
       const ix = Math.floor(item.x);
       const iy = Math.floor(item.y);
@@ -133,7 +249,7 @@ export class Renderer {
       this._drawLoot(ctx, item, cam, tileSize, timeSec);
     }
 
-    // 6. Draw enemies in visible tiles
+    // Pass 8: Visible enemies
     for (const enemy of enemies) {
       if (enemy.dead) continue;
       const ex = Math.floor(enemy.x);
@@ -142,69 +258,251 @@ export class Renderer {
       this._drawEnemy(ctx, enemy, cam, tileSize, player.targetEnemy === enemy);
     }
 
-    // 7. Draw player hero
+    // Pass 9: Playable Hero Token (Corval or Wizbang)
     this._drawPlayer(ctx, player, cam, tileSize);
 
-    // 8. Draw active spell / shockwave VFX
+    // Pass 10: Active projectiles & nova shockwaves
+    this._drawProjectiles(ctx, projectiles, cam, tileSize);
     this._drawEffects(ctx, effects, cam, tileSize);
 
-    // 9. Warm radial torch glow centered on player + subtle gothic vignette
+    // Pass 11: Warm radial torchlight aura & cathedral vignette
     this._drawAtmosphere(ctx, player, cam, tileSize, flicker);
 
-    // 10. Floating combat numbers
+    // Pass 12: Floating combat text
     this._drawFloatingTexts(ctx, floatingTexts, cam, tileSize);
 
     ctx.restore();
 
-    // 11. Automap minimap
+    // Automap
     if (this.minimapCtx) {
       this._drawMinimap(map, player, enemies);
     }
   }
 
-  _drawTile(ctx, map, tx, ty, tile, sx, sy, size) {
-    const floorKey = this._getFloorKey(map, tx, ty);
+  _getFloorSheetForDepth(depth) {
+    const cycle = (depth - 1) % 4;
+    if (cycle === 1) return this.assets.get('floor_stone_cracked') || this.assets.get('floor_stone_a');
+    if (cycle === 2) return this.assets.get('floor_rect_b1') || this.assets.get('floor_stone_a');
+    if (cycle === 3) return this.assets.get('floor_stone_dark') || this.assets.get('floor_stone_a');
+    return this.assets.get('floor_stone_a');
+  }
 
-    if (tile === TILE.FLOOR) {
-      ctx.drawImage(this.assets.get(floorKey), sx, sy, size, size);
-      return;
+  _drawFloorTile(ctx, floorSheet, grungeSheet, tx, ty, sx, sy, size) {
+    if (!floorSheet) return;
+    const iw = floorSheet.naturalWidth || floorSheet.width;
+    const ih = floorSheet.naturalHeight || floorSheet.height;
+
+    // 1000x1000 sheets represent a seamless 5x5 grid of 200x200 tiles
+    if (iw >= 800 && ih >= 800) {
+      const cellsX = Math.max(1, Math.round(iw / 200));
+      const cellsY = Math.max(1, Math.round(ih / 200));
+      const cellW = iw / cellsX;
+      const cellH = ih / cellsY;
+      const srcX = (tx % cellsX) * cellW;
+      const srcY = (ty % cellsY) * cellH;
+      ctx.drawImage(floorSheet, srcX, srcY, cellW, cellH, sx, sy, size, size);
+    } else {
+      ctx.drawImage(floorSheet, sx, sy, size, size);
     }
 
-    if (tile === TILE.WALL) {
-      const southTile = map.getTile(tx, ty + 1);
-      const isSouthOpen = southTile !== TILE.WALL && southTile !== TILE.VOID;
-      const wallSprite = this.assets.get(isSouthOpen ? 'wall_front' : 'wall');
-      ctx.drawImage(wallSprite, sx, sy, size, size);
-      return;
-    }
+    // Subtle tiled grunge overlay for Diablo-style atmospheric wear
+    if (grungeSheet) {
+      const gw = grungeSheet.naturalWidth || grungeSheet.width;
+      const gh = grungeSheet.naturalHeight || grungeSheet.height;
+      const gCellsX = Math.max(1, Math.round(gw / 200));
+      const gCellsY = Math.max(1, Math.round(gh / 200));
+      const gCellW = gw / gCellsX;
+      const gCellH = gh / gCellsY;
 
-    if (tile === TILE.DOOR_CLOSED || tile === TILE.DOOR_OPEN) {
-      // Draw floor underneath so transparent custom door PNGs blend seamlessly
-      ctx.drawImage(this.assets.get(floorKey), sx, sy, size, size);
-      const orient = map.getDoorOrientation(tx, ty);
-      const key =
-        tile === TILE.DOOR_CLOSED
-          ? orient === 'v'
-            ? 'door_closed_v'
-            : 'door_closed_h'
-          : orient === 'v'
-            ? 'door_open_v'
-            : 'door_open_h';
-      ctx.drawImage(this.assets.get(key), sx, sy, size, size);
-      return;
-    }
-
-    if (tile === TILE.STAIRS_DOWN) {
-      ctx.drawImage(this.assets.get(floorKey), sx, sy, size, size);
-      ctx.drawImage(this.assets.get('stairs_down'), sx, sy, size, size);
+      ctx.save();
+      ctx.globalAlpha = 0.28;
+      ctx.drawImage(
+        grungeSheet,
+        (tx % gCellsX) * gCellW,
+        (ty % gCellsY) * gCellH,
+        gCellW,
+        gCellH,
+        sx,
+        sy,
+        size,
+        size
+      );
+      ctx.restore();
     }
   }
 
-  _getFloorKey(map, tx, ty) {
-    const variant = map.variants[map.idx(tx, ty)];
-    if (variant === 1) return 'floor_alt_1';
-    if (variant === 2) return 'floor_alt_2';
-    return 'floor';
+  /**
+   * Draws floor texture ONLY in the wall tile quadrants that face interior
+   * rooms/corridors, keeping the outside perimeter pure abyssal void.
+   */
+  _drawFloorQuadrantsUnderWall(ctx, map, tx, ty, sx, sy, size, floorSheet) {
+    if (!floorSheet) return;
+    const half = size / 2;
+    const iw = floorSheet.naturalWidth || floorSheet.width;
+    const ih = floorSheet.naturalHeight || floorSheet.height;
+    const isMulti = iw >= 800 && ih >= 800;
+    const cellsX = isMulti ? Math.max(1, Math.round(iw / 200)) : 1;
+    const cellsY = isMulti ? Math.max(1, Math.round(ih / 200)) : 1;
+    const cellW = iw / cellsX;
+    const cellH = ih / cellsY;
+    const baseSrcX = isMulti ? (tx % cellsX) * cellW : 0;
+    const baseSrcY = isMulti ? (ty % cellsY) * cellH : 0;
+
+    const quadrants = [
+      { qx: 0, qy: 0, dx: -1, dy: -1 }, // NW
+      { qx: 1, qy: 0, dx: 1, dy: -1 },  // NE
+      { qx: 0, qy: 1, dx: -1, dy: 1 },  // SW
+      { qx: 1, qy: 1, dx: 1, dy: 1 },   // SE
+    ];
+
+    for (const q of quadrants) {
+      const touchesInterior =
+        isInteriorTile(map.getTile(tx + q.dx, ty)) ||
+        isInteriorTile(map.getTile(tx, ty + q.dy)) ||
+        isInteriorTile(map.getTile(tx + q.dx, ty + q.dy));
+
+      if (!touchesInterior) continue;
+
+      ctx.drawImage(
+        floorSheet,
+        baseSrcX + q.qx * (cellW / 2),
+        baseSrcY + q.qy * (cellH / 2),
+        cellW / 2,
+        cellH / 2,
+        sx + q.qx * half,
+        sy + q.qy * half,
+        half,
+        half
+      );
+    }
+  }
+
+  _drawFloorDecals(ctx, map, cam, tileSize) {
+    for (const decal of map.floorDecals) {
+      const img = this.assets.get(decal.key);
+      if (!img) continue;
+
+      let anyExplored = false;
+      for (let dy = 0; dy < decal.h; dy++) {
+        for (let dx = 0; dx < decal.w; dx++) {
+          const tx = decal.x + dx;
+          const ty = decal.y + dy;
+          if (map.inBounds(tx, ty) && map.explored[map.idx(tx, ty)]) {
+            anyExplored = true;
+          }
+        }
+      }
+      if (!anyExplored) continue;
+
+      const sx = decal.x * tileSize - cam.x;
+      const sy = decal.y * tileSize - cam.y;
+      ctx.drawImage(img, sx, sy, decal.w * tileSize, decal.h * tileSize);
+    }
+  }
+
+  _connectsWall(map, nx, ny, dirFromWall) {
+    const t = map.getTile(nx, ny);
+    if (t === TILE.WALL) return true;
+    if (t === TILE.DOOR_CLOSED || t === TILE.DOOR_OPEN) {
+      const orient = map.getDoorOrientation(nx, ny);
+      // Horizontal door spans E-W, so walls connect to it on E/W sides only
+      if (orient === 'h' && (dirFromWall === 'E' || dirFromWall === 'W')) return true;
+      // Vertical door spans N-S, so walls connect to it on N/S sides only
+      if (orient === 'v' && (dirFromWall === 'N' || dirFromWall === 'S')) return true;
+    }
+    return false;
+  }
+
+  _drawAutoWall(ctx, map, tx, ty, sx, sy, size) {
+    let mask = 0;
+    if (this._connectsWall(map, tx, ty - 1, 'N')) mask |= 1;
+    if (this._connectsWall(map, tx + 1, ty, 'E')) mask |= 2;
+    if (this._connectsWall(map, tx, ty + 1, 'S')) mask |= 4;
+    if (this._connectsWall(map, tx - 1, ty, 'W')) mask |= 8;
+
+    const spec = WALL_MASK_LUT[mask];
+    const cracked = map.variants[map.idx(tx, ty)] < 34;
+
+    let spriteKey = 'wall_straight_1';
+    if (spec.kind === 'pillar') spriteKey = 'pillar_solid';
+    else if (spec.kind === 'end') spriteKey = cracked ? 'wall_end_2' : 'wall_end_1';
+    else if (spec.kind === 'straight') spriteKey = cracked ? 'wall_straight_2' : 'wall_straight_1';
+    else if (spec.kind === 'corner') spriteKey = cracked ? 'wall_corner_2' : 'wall_corner_1';
+    else if (spec.kind === 'tee') spriteKey = cracked ? 'wall_tee_2' : 'wall_tee_1';
+    else if (spec.kind === 'cross') spriteKey = cracked ? 'wall_cross_2' : 'wall_cross_1';
+
+    const img = this.assets.get(spriteKey);
+    if (!img) return;
+
+    ctx.save();
+    // Subtle drop shadow beneath modular walls for crisp depth
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.52)';
+    ctx.shadowBlur = 7;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 3;
+
+    ctx.translate(sx + size / 2, sy + size / 2);
+    if (spec.rot !== 0) {
+      ctx.rotate(spec.rot);
+    }
+    // Slight +0.5px overlap prevents hairline anti-aliasing seams between tiles
+    ctx.drawImage(img, -size / 2 - 0.5, -size / 2 - 0.5, size + 1, size + 1);
+    ctx.restore();
+  }
+
+  _drawPillar(ctx, map, tx, ty, sx, sy, size) {
+    const key = map.variants[map.idx(tx, ty)] < 55 ? 'pillar_brick' : 'pillar_solid';
+    const img = this.assets.get(key);
+    if (!img) return;
+
+    ctx.save();
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
+    ctx.shadowBlur = 9;
+    ctx.shadowOffsetY = 4;
+    ctx.drawImage(img, sx, sy, size, size);
+    ctx.restore();
+  }
+
+  _drawDoor(ctx, map, tx, ty, tile, sx, sy, size) {
+    const orient = map.getDoorOrientation(tx, ty);
+    const isVertical = orient === 'v';
+    const isOpen = tile === TILE.DOOR_OPEN;
+
+    const frameImg = this.assets.get('door_frame_a');
+    const doorKey = map.variants[map.idx(tx, ty)] < 50 ? 'door_slate_e' : 'door_slate_d';
+    const doorImg = this.assets.get(doorKey);
+
+    ctx.save();
+    ctx.translate(sx + size / 2, sy + size / 2);
+    if (isVertical) {
+      ctx.rotate(HALF_PI);
+    }
+
+    // Draw 2x1 stone door frame straddling the left & right wall ends
+    if (frameImg) {
+      ctx.drawImage(frameImg, -size, -size / 2, size * 2, size);
+    }
+
+    // Draw the iron-bound slate door leaf (pivoting open around its right hinge when opened)
+    if (doorImg) {
+      ctx.save();
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+      ctx.shadowBlur = 5;
+      ctx.shadowOffsetY = 2;
+
+      if (isOpen) {
+        // Hinge sits near the right (East) edge of the horizontal door sprite
+        const hingeX = size * 0.42;
+        ctx.translate(hingeX, 0);
+        ctx.rotate(-Math.PI * 0.44);
+        ctx.drawImage(doorImg, -size / 2 - hingeX, -size / 2, size, size);
+      } else {
+        ctx.drawImage(doorImg, -size / 2, -size / 2, size, size);
+      }
+      ctx.restore();
+    }
+
+    ctx.restore();
   }
 
   _drawTorches(ctx, map, cam, tileSize, timeSec) {
@@ -215,25 +513,23 @@ export class Renderer {
 
       const px = torch.x * tileSize - cam.x;
       const py = torch.y * tileSize - cam.y;
-      const pulse = 0.85 + Math.sin(timeSec * 10 + torch.phase) * 0.15;
+      const pulse = 0.86 + Math.sin(timeSec * 10 + torch.phase) * 0.14;
 
-      // Soft warm glow halo
-      const grad = ctx.createRadialGradient(px, py, 2, px, py, tileSize * 1.45 * pulse);
-      grad.addColorStop(0, 'rgba(255, 178, 72, 0.34)');
+      const grad = ctx.createRadialGradient(px, py, 2, px, py, tileSize * 1.55 * pulse);
+      grad.addColorStop(0, 'rgba(255, 178, 72, 0.36)');
       grad.addColorStop(0.5, 'rgba(216, 114, 34, 0.12)');
       grad.addColorStop(1, 'rgba(216, 114, 34, 0)');
       ctx.fillStyle = grad;
       ctx.beginPath();
-      ctx.arc(px, py, tileSize * 1.45 * pulse, 0, Math.PI * 2);
+      ctx.arc(px, py, tileSize * 1.55 * pulse, 0, Math.PI * 2);
       ctx.fill();
 
-      // Iron sconce + flickering flame core
       ctx.fillStyle = '#3b2e26';
       ctx.fillRect(px - 2, py, 4, 7);
 
       ctx.fillStyle = '#e87a24';
       ctx.beginPath();
-      ctx.arc(px, py - 2, 4.2 * pulse, 0, Math.PI * 2);
+      ctx.arc(px, py - 2, 4.4 * pulse, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.fillStyle = '#ffe59c';
@@ -248,7 +544,6 @@ export class Renderer {
     const py = item.y * tileSize - cam.y + Math.sin(timeSec * 4 + item.x) * 1.6;
 
     ctx.save();
-    // Ground shadow
     ctx.fillStyle = 'rgba(0,0,0,0.45)';
     ctx.beginPath();
     ctx.ellipse(px, py + 7, 8, 4, 0, 0, Math.PI * 2);
@@ -286,16 +581,14 @@ export class Renderer {
 
     ctx.save();
 
-    // Target ring
     if (isTargeted) {
-      ctx.strokeStyle = 'rgba(232, 68, 60, 0.85)';
+      ctx.strokeStyle = 'rgba(232, 68, 60, 0.88)';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.ellipse(px, py + r * 0.45, r + 5, r * 0.72, 0, 0, Math.PI * 2);
+      ctx.ellipse(px, py + r * 0.4, r + 5, r * 0.72, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
 
-    // Contact shadow
     ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
     ctx.beginPath();
     ctx.ellipse(px, py + r * 0.55, r * 0.95, r * 0.48, 0, 0, Math.PI * 2);
@@ -304,7 +597,6 @@ export class Renderer {
     const bodyColor = enemy.hitFlash > 0 ? '#fff2dc' : enemy.color;
 
     if (enemy.kind === 'skitterer') {
-      // Top-down chitinous dungeon skitterer with animated legs
       ctx.strokeStyle = enemy.hitFlash > 0 ? '#ffffff' : '#3a1a14';
       ctx.lineWidth = 2;
       for (let side = -1; side <= 1; side += 2) {
@@ -325,7 +617,6 @@ export class Renderer {
       ctx.lineWidth = 1.5;
       ctx.stroke();
 
-      // Glowing ember eyes
       const ex = Math.cos(enemy.facingAngle) * (r * 0.45);
       const ey = Math.sin(enemy.facingAngle) * (r * 0.45);
       ctx.fillStyle = enemy.accent;
@@ -334,13 +625,11 @@ export class Renderer {
       ctx.arc(px + ex + 2, py + ey + 1, 2, 0, Math.PI * 2);
       ctx.fill();
     } else if (enemy.kind === 'skeleton') {
-      // Top-down bony shoulders, skull, and rusted blade
       ctx.fillStyle = bodyColor;
       ctx.beginPath();
       ctx.ellipse(px, py + bob, r * 0.85, r * 0.65, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Skull crown
       ctx.fillStyle = enemy.hitFlash > 0 ? '#ffffff' : '#e6decb';
       ctx.beginPath();
       ctx.arc(px, py - 3 + bob, r * 0.54, 0, Math.PI * 2);
@@ -349,12 +638,10 @@ export class Renderer {
       ctx.lineWidth = 1.5;
       ctx.stroke();
 
-      // Eye sockets
       ctx.fillStyle = enemy.accent;
       ctx.fillRect(px - 4, py - 4 + bob, 2.5, 2.5);
       ctx.fillRect(px + 1.5, py - 4 + bob, 2.5, 2.5);
     } else {
-      // Ash Cultist in crimson hooded mantle
       ctx.fillStyle = bodyColor;
       ctx.beginPath();
       ctx.arc(px, py + bob, r * 0.92, 0, Math.PI * 2);
@@ -363,16 +650,14 @@ export class Renderer {
       ctx.lineWidth = 1.6;
       ctx.stroke();
 
-      // Deep cowl hood
       ctx.fillStyle = enemy.hitFlash > 0 ? '#ffffff' : '#2a0c10';
       ctx.beginPath();
       ctx.arc(px, py - 2 + bob, r * 0.5, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Compact health bar when injured
     if (enemy.hp < enemy.maxHp) {
-      const bw = 30;
+      const bw = 34;
       const bh = 4;
       const bx = px - bw / 2;
       const by = py - r - 12;
@@ -389,79 +674,91 @@ export class Renderer {
     const px = player.x * tileSize - cam.x;
     const py = player.y * tileSize - cam.y;
     const r = player.radius * tileSize;
-    const bob = Math.sin(player.walkCycle) * 1.2;
+    const bob = Math.sin(player.walkCycle) * 1.3;
+    const heroToken = this.assets.getHero(player.heroId);
 
     ctx.save();
 
-    // Melee slash arc VFX
-    if (player.swingTimer > 0) {
-      const progress = 1 - player.swingTimer / 0.16;
-      const arcRadius = CONFIG.PLAYER_ATTACK_RANGE * tileSize * 0.72;
-      const startA = player.swingAngle - 0.85;
-      const endA = player.swingAngle + 0.85;
-
-      ctx.strokeStyle = `rgba(244, 214, 152, ${(1 - progress) * 0.85})`;
-      ctx.lineWidth = 7 * (1 - progress * 0.5);
+    // Soft cast/muzzle flash halo when attacking
+    if (player.castFlash > 0) {
+      const fx = px + Math.cos(player.facingAngle) * (tileSize * 0.45);
+      const fy = py + Math.sin(player.facingAngle) * (tileSize * 0.45);
+      const alpha = player.castFlash / 0.14;
+      const grad = ctx.createRadialGradient(fx, fy, 2, fx, fy, 22);
+      grad.addColorStop(0, player.hero.attack.coreColor);
+      grad.addColorStop(0.5, player.hero.attack.glowColor);
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.globalAlpha = alpha * 0.9;
+      ctx.fillStyle = grad;
       ctx.beginPath();
-      ctx.arc(px, py, arcRadius, startA, endA);
-      ctx.stroke();
+      ctx.arc(fx, fy, 22, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
     }
 
-    // Contact shadow
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+    // Ground contact shadow
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.58)';
     ctx.beginPath();
-    ctx.ellipse(px, py + r * 0.62, r * 1.05, r * 0.52, 0, 0, Math.PI * 2);
+    ctx.ellipse(px, py + r * 0.55, r * 1.15, r * 0.65, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Cloak & armored shoulders rotated gently toward facing direction
-    ctx.translate(px, py + bob);
-    ctx.rotate(player.facingAngle);
+    if (heroToken) {
+      const drawSize = tileSize * (player.hero.drawScale || 1.4);
+      ctx.translate(px, py + bob);
+      ctx.rotate(player.facingAngle - (player.hero.facingOffset || 0));
 
-    // Dark crimson adventurer cloak
-    ctx.fillStyle = player.hitFlash > 0 ? '#ffffff' : '#6c1b1d';
-    ctx.beginPath();
-    ctx.ellipse(-3, 0, r * 0.9, r * 0.98, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Steel breastplate / pauldrons
-    ctx.fillStyle = player.hitFlash > 0 ? '#ffffff' : '#6e737b';
-    ctx.beginPath();
-    ctx.ellipse(1, 0, r * 0.68, r * 0.84, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#1b1d20';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-
-    // Buckler shield on left hand
-    ctx.fillStyle = '#8b683b';
-    ctx.beginPath();
-    ctx.ellipse(r * 0.45, -r * 0.68, 4.5, 7, 0.25, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#2c2015';
-    ctx.stroke();
-
-    // Steel sword on right hand
-    ctx.strokeStyle = '#d7dde4';
-    ctx.lineWidth = 2.6;
-    ctx.beginPath();
-    ctx.moveTo(r * 0.3, r * 0.55);
-    ctx.lineTo(r * 1.45, r * 0.42);
-    ctx.stroke();
-
-    // Steel helm
-    ctx.fillStyle = player.hitFlash > 0 ? '#ffffff' : '#a9afb8';
-    ctx.beginPath();
-    ctx.arc(2, 0, r * 0.48, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#25272b';
-    ctx.lineWidth = 1.4;
-    ctx.stroke();
-
-    // Helm crest gleam
-    ctx.fillStyle = '#e5ebf2';
-    ctx.fillRect(0, -2, 5, 2);
+      if (player.hitFlash > 0) {
+        ctx.filter = 'brightness(1.85) saturate(1.4)';
+      }
+      ctx.drawImage(heroToken, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
+      ctx.filter = 'none';
+    } else {
+      // Fallback vector hero if token fails to load
+      ctx.translate(px, py + bob);
+      ctx.rotate(player.facingAngle);
+      ctx.fillStyle = player.hitFlash > 0 ? '#ffffff' : '#6c1b1d';
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     ctx.restore();
+  }
+
+  _drawProjectiles(ctx, projectiles, cam, tileSize) {
+    for (const p of projectiles) {
+      const px = p.x * tileSize - cam.x;
+      const py = p.y * tileSize - cam.y;
+      const tailX = (p.x - p.vx * 0.045) * tileSize - cam.x;
+      const tailY = (p.y - p.vy * 0.045) * tileSize - cam.y;
+
+      ctx.save();
+      // Glowing bolt trail
+      ctx.strokeStyle = p.trailColor;
+      ctx.lineWidth = 6;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(tailX, tailY);
+      ctx.lineTo(px, py);
+      ctx.stroke();
+
+      // Outer glow
+      const grad = ctx.createRadialGradient(px, py, 1, px, py, 12);
+      grad.addColorStop(0, p.coreColor);
+      grad.addColorStop(0.45, p.glowColor);
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(px, py, 12, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Bright core
+      ctx.fillStyle = p.coreColor;
+      ctx.beginPath();
+      ctx.arc(px, py, 3.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
   }
 
   _drawEffects(ctx, effects, cam, tileSize) {
@@ -473,16 +770,27 @@ export class Renderer {
       if (fx.kind === 'nova') {
         const radius = fx.maxRadius * tileSize * t;
         ctx.save();
-        ctx.strokeStyle = `rgba(255, 162, 58, ${(1 - t) * 0.9})`;
+        ctx.globalAlpha = 1 - t;
+        ctx.strokeStyle = fx.strokeColor || 'rgba(255, 162, 58, 0.9)';
         ctx.lineWidth = 6 * (1 - t) + 1.5;
         ctx.beginPath();
         ctx.arc(px, py, radius, 0, Math.PI * 2);
         ctx.stroke();
 
-        ctx.fillStyle = `rgba(235, 96, 30, ${(1 - t) * 0.22})`;
+        ctx.fillStyle = fx.fillColor || 'rgba(235, 96, 30, 0.22)';
         ctx.beginPath();
         ctx.arc(px, py, radius, 0, Math.PI * 2);
         ctx.fill();
+        ctx.restore();
+      } else if (fx.kind === 'impact') {
+        const radius = (0.38 * tileSize) * (0.4 + t * 0.8);
+        ctx.save();
+        ctx.globalAlpha = 1 - t;
+        ctx.strokeStyle = fx.color || '#ffd68c';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(px, py, radius, 0, Math.PI * 2);
+        ctx.stroke();
         ctx.restore();
       }
     }
@@ -492,7 +800,6 @@ export class Renderer {
     const px = player.x * tileSize - cam.x;
     const py = player.y * tileSize - cam.y;
 
-    // Warm subtle torchlight aura around the player
     const torchR = CONFIG.FOV_RADIUS * tileSize * (0.95 + flicker * 0.5);
     const warmGrad = ctx.createRadialGradient(px, py, tileSize * 0.4, px, py, torchR);
     warmGrad.addColorStop(0, 'rgba(255, 186, 98, 0.08)');
@@ -501,7 +808,6 @@ export class Renderer {
     ctx.fillStyle = warmGrad;
     ctx.fillRect(0, 0, this.width, this.height);
 
-    // Classic dark cathedral viewport vignette
     const vig = ctx.createRadialGradient(
       this.width / 2,
       this.height / 2,
@@ -556,7 +862,9 @@ export class Renderer {
         if (tile === TILE.VOID) continue;
 
         if (tile === TILE.WALL) {
-          ctx.fillStyle = map.visible[idx] ? '#5b5046' : '#312b26';
+          ctx.fillStyle = map.visible[idx] ? '#685f57' : '#35302c';
+        } else if (tile === TILE.PILLAR) {
+          ctx.fillStyle = '#8b7f72';
         } else if (tile === TILE.DOOR_CLOSED) {
           ctx.fillStyle = '#c9883a';
         } else if (tile === TILE.DOOR_OPEN) {
@@ -564,7 +872,7 @@ export class Renderer {
         } else if (tile === TILE.STAIRS_DOWN) {
           ctx.fillStyle = '#f2c85b';
         } else {
-          ctx.fillStyle = map.visible[idx] ? '#2a241f' : '#181412';
+          ctx.fillStyle = map.visible[idx] ? '#2a2521' : '#181412';
         }
 
         ctx.fillRect(
@@ -576,7 +884,6 @@ export class Renderer {
       }
     }
 
-    // Visible enemies on automap
     ctx.fillStyle = '#e03c3c';
     for (const enemy of enemies) {
       if (enemy.dead) continue;
@@ -592,7 +899,6 @@ export class Renderer {
       }
     }
 
-    // Player dot
     ctx.fillStyle = '#fff2d2';
     ctx.fillRect(
       offX + Math.floor(player.x * scale) - 1.5,

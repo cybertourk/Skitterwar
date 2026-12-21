@@ -1,30 +1,37 @@
+import { getHeroSpec } from '../assets/tileManifest.js';
 import { CONFIG } from '../config.js';
 import { isSolidTile } from '../world/TileTypes.js';
 
 /**
- * Player hero state, smooth top-down movement with wall sliding,
- * melee slash, Flame Nova skill, potions, and RPG progression.
+ * Playable hero state parameterized by hero spec (Corval the Kenku Sorcerer
+ * or Wizbang the Autognome Artificer).
  */
 export class Player {
-  constructor(x, y) {
+  constructor(x, y, heroId = 'corval') {
+    this.hero = getHeroSpec(heroId);
+    this.heroId = this.hero.id;
+
     this.x = x;
     this.y = y;
     this.radius = CONFIG.PLAYER_RADIUS;
-    this.facingAngle = 0;
+    this.facingAngle = Math.PI / 2; // face South initially to match natural token pose
 
-    // Core Diablo-style RPG stats
+    // Core Diablo-style RPG stats initialized from hero archetype
     this.level = 1;
     this.xp = 0;
     this.xpToNext = 50;
     this.gold = 0;
 
-    this.maxHp = 100;
-    this.hp = 100;
-    this.maxMp = 60;
-    this.mp = 60;
+    this.maxHp = this.hero.stats.maxHp;
+    this.hp = this.maxHp;
+    this.maxMp = this.hero.stats.maxMp;
+    this.mp = this.maxMp;
 
-    this.minDamage = 12;
-    this.maxDamage = 19;
+    this.minDamage = this.hero.stats.minDamage;
+    this.maxDamage = this.hero.stats.maxDamage;
+    this.attackRange = this.hero.stats.attackRange;
+    this.attackCooldownMax = this.hero.stats.attackCooldown;
+    this.speed = this.hero.stats.speed;
 
     this.hpPotions = 3;
     this.mpPotions = 2;
@@ -32,8 +39,7 @@ export class Player {
     // Combat & animation timers
     this.attackCooldown = 0;
     this.novaCooldown = 0;
-    this.swingTimer = 0;
-    this.swingAngle = 0;
+    this.castFlash = 0;
     this.hitFlash = 0;
     this.walkCycle = 0;
     this.dead = false;
@@ -61,20 +67,20 @@ export class Player {
   updateTimers(dt) {
     if (this.attackCooldown > 0) this.attackCooldown = Math.max(0, this.attackCooldown - dt);
     if (this.novaCooldown > 0) this.novaCooldown = Math.max(0, this.novaCooldown - dt);
-    if (this.swingTimer > 0) this.swingTimer = Math.max(0, this.swingTimer - dt);
+    if (this.castFlash > 0) this.castFlash = Math.max(0, this.castFlash - dt);
     if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt);
 
-    // Gentle passive mana regeneration
+    // Gentle passive mana regeneration (slightly faster for Sorcerer)
     if (!this.dead && this.mp < this.maxMp) {
-      this.mp = Math.min(this.maxMp, this.mp + 2.2 * dt);
+      const regen = this.heroId === 'corval' ? 3.2 : 2.3;
+      this.mp = Math.min(this.maxMp, this.mp + regen * dt);
     }
   }
 
   moveBy(dx, dy, dt, map) {
     if (dx === 0 && dy === 0) return false;
-    const speed = CONFIG.PLAYER_SPEED;
-    const stepX = dx * speed * dt;
-    const stepY = dy * speed * dt;
+    const stepX = dx * this.speed * dt;
+    const stepY = dy * this.speed * dt;
 
     this.facingAngle = Math.atan2(dy, dx);
     this.walkCycle += dt * 10;
@@ -112,7 +118,7 @@ export class Player {
   rollDamage() {
     const base =
       this.minDamage + Math.floor(Math.random() * (this.maxDamage - this.minDamage + 1));
-    const crit = Math.random() < 0.16;
+    const crit = Math.random() < 0.18;
     return {
       amount: crit ? Math.round(base * 1.6) : base,
       crit,
@@ -154,8 +160,8 @@ export class Player {
       this.xp -= this.xpToNext;
       this.level += 1;
       this.xpToNext = Math.round(this.xpToNext * 1.45);
-      this.maxHp += 18;
-      this.maxMp += 10;
+      this.maxHp += this.heroId === 'wizbang' ? 22 : 14;
+      this.maxMp += this.heroId === 'corval' ? 14 : 9;
       this.hp = this.maxHp;
       this.mp = this.maxMp;
       this.minDamage += 3;

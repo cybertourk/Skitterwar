@@ -12,8 +12,8 @@ function tileHash(x, y) {
 }
 
 /**
- * Generates a procedural top-down 2D dungeon floor with rooms, stone corridors,
- * walls, correctly oriented doorways, descending stairs, wall torches, and spawn data.
+ * Procedural top-down 2D dungeon floor with rooms, corridors, modular walls,
+ * stone pillars, auto-oriented doors, broken floor grates, torches, and stairs.
  */
 export class DungeonMap {
   constructor(width = CONFIG.MAP_WIDTH, height = CONFIG.MAP_HEIGHT, depth = 1) {
@@ -22,14 +22,15 @@ export class DungeonMap {
     this.depth = depth;
 
     this.tiles = new Uint8Array(width * height); // defaults to TILE.VOID
-    this.variants = new Uint8Array(width * height); // deterministic floor variant 0..2
-    this.doorOrientations = new Map(); // key "x,y" -> 'h' | 'v'
+    this.variants = new Uint8Array(width * height); // deterministic weathering hash
+    this.doorOrientations = new Map(); // "x,y" -> 'h' | 'v'
     this.explored = new Uint8Array(width * height);
     this.visible = new Uint8Array(width * height);
     this.lightLevel = new Float32Array(width * height);
 
     this.rooms = [];
     this.torches = [];
+    this.floorDecals = []; // e.g. 2x2 broken cell grates
     this.spawn = { x: 2, y: 2 };
     this.stairs = { x: 4, y: 4 };
     this.enemySpawns = [];
@@ -75,7 +76,7 @@ export class DungeonMap {
 export function generateDungeon(depth = 1) {
   const map = new DungeonMap(CONFIG.MAP_WIDTH, CONFIG.MAP_HEIGHT, depth);
   const targetRooms = randInt(CONFIG.MIN_ROOMS, CONFIG.MAX_ROOMS);
-  const attempts = 90;
+  const attempts = 95;
 
   // 1. Carve non-overlapping rooms
   for (let i = 0; i < attempts && map.rooms.length < targetRooms; i++) {
@@ -111,7 +112,6 @@ export function generateDungeon(depth = 1) {
     }
   }
 
-  // Fallback guarantee if RNG ever produces fewer than 2 rooms
   if (map.rooms.length < 2) {
     const fallbackRoom = { x: 4, y: 4, w: 8, h: 8, cx: 8, cy: 8 };
     map.rooms.push(fallbackRoom);
@@ -129,7 +129,7 @@ export function generateDungeon(depth = 1) {
     carveCorridor(map, prev.cx, prev.cy, curr.cx, curr.cy);
   }
 
-  // Add 1-2 extra loop corridors for richer Diablo-style exploration
+  // Add 1-2 extra loop corridors
   if (map.rooms.length >= 4) {
     const extraCount = Math.min(2, Math.floor(map.rooms.length / 4));
     for (let e = 0; e < extraCount; e++) {
@@ -163,14 +163,10 @@ export function generateDungeon(depth = 1) {
   // 4. Detect clean doorways at room entrances and place closed doors
   placeRoomDoors(map);
 
-  // 5. Assign deterministic floor tile variants (mostly base floor, ~28% weathered variants)
+  // 5. Assign deterministic weathering variants (0..99)
   for (let y = 0; y < map.height; y++) {
     for (let x = 0; x < map.width; x++) {
-      const h = tileHash(x, y) % 100;
-      let variant = 0;
-      if (h < 16) variant = 1;
-      else if (h < 28) variant = 2;
-      map.variants[map.idx(x, y)] = variant;
+      map.variants[map.idx(x, y)] = tileHash(x, y) % 100;
     }
   }
 
@@ -191,25 +187,71 @@ export function generateDungeon(depth = 1) {
   map.stairs = { x: farthestRoom.cx, y: farthestRoom.cy };
   map.setTile(farthestRoom.cx, farthestRoom.cy, TILE.STAIRS_DOWN);
 
-  // 7. Place flickering wall torches inside rooms & spawn enemies / loot in non-start rooms
+  // 7. Place symmetrical pillars, broken floor grates, torches, enemies, and loot
+  let grateCount = 0;
   map.rooms.forEach((room, roomIdx) => {
-    // Find a solid wall along the north edge for a flickering torch sconce
+    // Wall torch along north wall
     const ty = room.y - 1;
     for (let offset = 0; offset < room.w; offset++) {
-      const candidateX = room.cx + (offset % 2 === 0 ? Math.floor(offset / 2) : -Math.ceil(offset / 2));
-      if (candidateX >= room.x && candidateX < room.x + room.w && map.getTile(candidateX, ty) === TILE.WALL) {
-        map.torches.push({ x: candidateX + 0.5, y: ty + 0.72, phase: Math.random() * Math.PI * 2 });
+      const candidateX =
+        room.cx + (offset % 2 === 0 ? Math.floor(offset / 2) : -Math.ceil(offset / 2));
+      if (
+        candidateX >= room.x &&
+        candidateX < room.x + room.w &&
+        map.getTile(candidateX, ty) === TILE.WALL
+      ) {
+        map.torches.push({
+          x: candidateX + 0.5,
+          y: ty + 0.72,
+          phase: Math.random() * Math.PI * 2,
+        });
         break;
       }
     }
 
-    if (roomIdx === 0) return; // keep starting room safe
+    // Symmetrical pillars in spacious rooms (w >= 7 and h >= 7)
+    if (room.w >= 7 && room.h >= 7) {
+      const pillarSpots = [
+        [room.x + 1, room.y + 1],
+        [room.x + room.w - 2, room.y + 1],
+        [room.x + 1, room.y + room.h - 2],
+        [room.x + room.w - 2, room.y + room.h - 2],
+      ];
+      for (const [px, py] of pillarSpots) {
+        if (px === room.cx && py === room.cy) continue;
+        if (px === map.stairs.x && py === map.stairs.y) continue;
+        if (map.getTile(px, py) === TILE.FLOOR) {
+          map.setTile(px, py, TILE.PILLAR);
+        }
+      }
+    }
+
+    // Occasional 2x2 broken floor cell grate in medium/large non-start, non-stairs rooms
+    if (
+      roomIdx > 0 &&
+      room !== farthestRoom &&
+      grateCount < 2 &&
+      room.w >= 6 &&
+      room.h >= 6 &&
+      Math.random() < 0.45
+    ) {
+      map.floorDecals.push({
+        key: 'floor_broken_cell',
+        x: room.cx - 1,
+        y: room.cy - 1,
+        w: 2,
+        h: 2,
+      });
+      grateCount++;
+    }
+
+    if (roomIdx === 0) return; // keep starting chamber safe
 
     const enemyCount = randInt(1, Math.min(3, 1 + Math.floor(depth * 0.7)));
     for (let i = 0; i < enemyCount; i++) {
       const ex = randInt(room.x + 1, room.x + room.w - 2);
       const ey = randInt(room.y + 1, room.y + room.h - 2);
-      if (ex === map.stairs.x && ey === map.stairs.y) continue;
+      if (map.getTile(ex, ey) !== TILE.FLOOR) continue;
       map.enemySpawns.push({
         x: ex + 0.5,
         y: ey + 0.5,
@@ -217,15 +259,15 @@ export function generateDungeon(depth = 1) {
       });
     }
 
-    // Occasional gold pile or potion drop
     if (Math.random() < 0.65) {
       const lx = randInt(room.x + 1, room.x + room.w - 2);
       const ly = randInt(room.y + 1, room.y + room.h - 2);
-      if (lx !== map.stairs.x || ly !== map.stairs.y) {
+      if (map.getTile(lx, ly) === TILE.FLOOR) {
         map.lootSpawns.push({
           x: lx + 0.5,
           y: ly + 0.5,
-          kind: Math.random() < 0.72 ? 'gold' : Math.random() < 0.6 ? 'hp_potion' : 'mp_potion',
+          kind:
+            Math.random() < 0.72 ? 'gold' : Math.random() < 0.6 ? 'hp_potion' : 'mp_potion',
           amount: randInt(8, 22) * depth,
         });
       }
@@ -266,15 +308,12 @@ function placeRoomDoors(map) {
   const placed = new Set();
 
   for (const room of map.rooms) {
-    // Check perimeter just outside each room edge for 1-tile corridor throats
     const candidates = [];
 
-    // North & south edges (horizontal doors)
     for (let x = room.x; x < room.x + room.w; x++) {
       candidates.push({ x, y: room.y - 1, orient: 'h' });
       candidates.push({ x, y: room.y + room.h, orient: 'h' });
     }
-    // West & east edges (vertical doors)
     for (let y = room.y; y < room.y + room.h; y++) {
       candidates.push({ x: room.x - 1, y, orient: 'v' });
       candidates.push({ x: room.x + room.w, y, orient: 'v' });
@@ -283,7 +322,6 @@ function placeRoomDoors(map) {
     for (const c of candidates) {
       if (map.getTile(c.x, c.y) !== TILE.FLOOR) continue;
 
-      // Avoid adjacent double doors
       const nearExisting =
         placed.has(`${c.x - 1},${c.y}`) ||
         placed.has(`${c.x + 1},${c.y}`) ||

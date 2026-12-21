@@ -1,10 +1,12 @@
 /**
  * Synchronizes the Diablo-inspired gothic DOM HUD, automap toggle,
- * combat log, and Tile Graphics Inspector drawer with live game state.
+ * combat log, Loaded Art Assets drawer, and Hero Selection modal.
  */
 export class HUD {
   constructor(callbacks) {
+    this.callbacks = callbacks;
     this.el = {
+      heroBadge: document.getElementById('hud-hero-badge'),
       floorBadge: document.getElementById('hud-floor-badge'),
       gold: document.getElementById('hud-gold'),
       level: document.getElementById('hud-level'),
@@ -16,28 +18,84 @@ export class HUD {
       xpText: document.getElementById('hud-xp-text'),
       hpCount: document.getElementById('belt-hp-count'),
       mpCount: document.getElementById('belt-mp-count'),
+      novaSlot: document.getElementById('belt-slot-3'),
+      novaTag: document.getElementById('belt-nova-tag'),
       logList: document.getElementById('combat-log'),
       interactHint: document.getElementById('interact-hint'),
       minimapPanel: document.getElementById('minimap-panel'),
       minimapCoords: document.getElementById('minimap-coords'),
       assetDrawer: document.getElementById('asset-drawer'),
       assetSlotList: document.getElementById('asset-slot-list'),
+      heroModal: document.getElementById('hero-modal'),
+      heroGrid: document.getElementById('hero-grid'),
       gameoverOverlay: document.getElementById('gameover-overlay'),
       gameoverSummary: document.getElementById('gameover-summary'),
     };
 
-    this.maxLogEntries = 24;
+    this.maxLogEntries = 26;
 
+    document.getElementById('btn-hero').addEventListener('click', () => this.toggleHeroModal());
+    document.getElementById('btn-close-hero').addEventListener('click', () => this.toggleHeroModal(false));
     document.getElementById('btn-minimap').addEventListener('click', () => this.toggleMinimap());
     document.getElementById('btn-assets').addEventListener('click', () => this.toggleAssetDrawer());
     document.getElementById('btn-close-assets').addEventListener('click', () => this.toggleAssetDrawer(false));
     document.getElementById('btn-new-run').addEventListener('click', () => callbacks.onNewRun());
     document.getElementById('btn-respawn').addEventListener('click', () => callbacks.onNewRun());
+    document.getElementById('btn-switch-hero-dead').addEventListener('click', () => {
+      this.el.gameoverOverlay.classList.add('hidden');
+      this.toggleHeroModal(true);
+    });
 
     document.getElementById('belt-slot-1').addEventListener('click', () => callbacks.onUseHpPotion());
     document.getElementById('belt-slot-2').addEventListener('click', () => callbacks.onUseMpPotion());
     document.getElementById('belt-slot-3').addEventListener('click', () => callbacks.onCastNova());
     document.getElementById('belt-slot-4').addEventListener('click', () => callbacks.onInteract());
+  }
+
+  renderHeroOptions(heroes, assets, activeHeroId) {
+    this.el.heroGrid.innerHTML = '';
+    for (const hero of heroes) {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = `hero-card ${hero.id === activeHeroId ? 'hero-card--active' : ''}`;
+      card.dataset.heroId = hero.id;
+
+      const previewUrl = assets.getHeroPreviewDataUrl(hero.id);
+
+      card.innerHTML = `
+        <div class="hero-token-frame">
+          <img src="${previewUrl}" alt="${hero.fullName} top-down token" class="hero-token-img" />
+        </div>
+        <div class="hero-info">
+          <div class="hero-name">${hero.fullName}</div>
+          <div class="hero-class">${hero.classTitle}</div>
+          <p class="hero-bio">${hero.bio}</p>
+          <div class="hero-stats-row">
+            <span class="hero-stat hero-stat--hp">HP ${hero.stats.maxHp}</span>
+            <span class="hero-stat hero-stat--mp">MP ${hero.stats.maxMp}</span>
+            <span class="hero-stat">${hero.attack.name}</span>
+          </div>
+          <span class="hero-choose-cta">Play as ${hero.name}</span>
+        </div>
+      `;
+
+      card.addEventListener('click', () => {
+        this.callbacks.onSelectHero(hero.id);
+      });
+
+      this.el.heroGrid.appendChild(card);
+    }
+  }
+
+  setActiveHero(hero) {
+    this.el.heroBadge.textContent = `${hero.name} — ${hero.classTitle}`;
+    this.el.novaSlot.title = `${hero.nova.name} — Costs ${hero.nova.cost} Mana (Q / 3)`;
+    this.el.novaTag.textContent = hero.id === 'corval' ? 'Nova' : 'Blast';
+
+    // Highlight active card in hero modal
+    this.el.heroGrid.querySelectorAll('.hero-card').forEach((card) => {
+      card.classList.toggle('hero-card--active', card.dataset.heroId === hero.id);
+    });
   }
 
   renderAssetStatus(statusList) {
@@ -65,7 +123,7 @@ export class HUD {
         item.source === 'custom'
           ? 'asset-badge asset-badge--custom'
           : 'asset-badge asset-badge--fallback';
-      badge.textContent = item.source === 'custom' ? 'PNG' : 'Fallback';
+      badge.textContent = item.source === 'custom' ? 'Loaded' : 'Fallback';
       badge.title = item.note;
 
       li.appendChild(meta);
@@ -96,15 +154,15 @@ export class HUD {
     this.el.mpCount.textContent = String(player.mpPotions);
     this.el.minimapCoords.textContent = `${player.tileX}, ${player.tileY}`;
 
-    if (interactPrompt && !player.dead) {
+    if (interactPrompt && !player.dead && !this.isHeroModalOpen()) {
       this.el.interactHint.textContent = interactPrompt;
       this.el.interactHint.classList.remove('hidden');
     } else {
       this.el.interactHint.classList.add('hidden');
     }
 
-    if (player.dead) {
-      this.el.gameoverSummary.textContent = `Slain in the Catacombs on Level ${depth} with ${player.gold} gold (Hero Level ${player.level}).`;
+    if (player.dead && !this.isHeroModalOpen()) {
+      this.el.gameoverSummary.textContent = `${player.hero.fullName} fell in the Catacombs on Level ${depth} with ${player.gold} gold (Level ${player.level}).`;
       this.el.gameoverOverlay.classList.remove('hidden');
     } else {
       this.el.gameoverOverlay.classList.add('hidden');
@@ -137,5 +195,17 @@ export class HUD {
     } else {
       this.el.assetDrawer.classList.toggle('hidden');
     }
+  }
+
+  toggleHeroModal(force) {
+    if (typeof force === 'boolean') {
+      this.el.heroModal.classList.toggle('hidden', !force);
+    } else {
+      this.el.heroModal.classList.toggle('hidden');
+    }
+  }
+
+  isHeroModalOpen() {
+    return !this.el.heroModal.classList.contains('hidden');
   }
 }

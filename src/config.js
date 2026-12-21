@@ -1,10 +1,9 @@
 /**
  * Central game configuration for Skitterwar.
- * Adjust TILE_SIZE or dungeon dimensions here as your custom art evolves.
  */
 export const CONFIG = {
-  // Top-down 2D square tile size in screen pixels (crisp nearest-neighbor scaling)
-  TILE_SIZE: 48,
+  // Top-down 2D square tile size in screen pixels (sized to showcase 200px painted tiles)
+  TILE_SIZE: 56,
 
   // Dungeon grid dimensions (in tiles)
   MAP_WIDTH: 56,
@@ -17,15 +16,15 @@ export const CONFIG = {
   // Vision & Diablo-style torchlight atmosphere
   FOV_RADIUS: 8,
   TORCH_FLICKER_SPEED: 6.5,
-  TORCH_FLICKER_AMOUNT: 0.06,
+  TORCH_FLICKER_AMOUNT: 0.055,
 
-  // Player defaults
-  PLAYER_SPEED: 4.9, // tiles per second
-  PLAYER_RADIUS: 0.32, // collision radius in tile units
-  PLAYER_ATTACK_RANGE: 1.55, // tiles
-  PLAYER_ATTACK_COOLDOWN: 0.42, // seconds
+  // Player defaults (overridden per-hero in HERO_MANIFEST)
+  PLAYER_SPEED: 4.9,
+  PLAYER_RADIUS: 0.32,
+  PLAYER_ATTACK_RANGE: 4.4,
+  PLAYER_ATTACK_COOLDOWN: 0.44,
   PLAYER_NOVA_COST: 20,
-  PLAYER_NOVA_RADIUS: 2.8, // tiles
+  PLAYER_NOVA_RADIUS: 3.0,
   PLAYER_NOVA_COOLDOWN: 1.6,
 
   // Camera

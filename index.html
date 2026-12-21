@@ -27,6 +27,7 @@
     <header class="top-bar" aria-label="Dungeon status">
       <div class="brand-block">
         <h1 class="game-title">SKITTERWAR</h1>
+        <span id="hud-hero-badge" class="hero-badge">Corval — Kenku Sorcerer</span>
         <span id="hud-floor-badge" class="floor-badge">Catacombs — Level 1</span>
       </div>
 
@@ -39,11 +40,14 @@
           <span class="stat-label">Lvl</span>
           <span id="hud-level" class="stat-value">1</span>
         </div>
+        <button id="btn-hero" class="stone-btn" type="button" title="Choose Hero (H)">
+          Hero <kbd>H</kbd>
+        </button>
         <button id="btn-minimap" class="stone-btn" type="button" title="Toggle Minimap (M)">
           Map <kbd>M</kbd>
         </button>
-        <button id="btn-assets" class="stone-btn" type="button" title="View Tile Graphics Slots (G)">
-          Tiles <kbd>G</kbd>
+        <button id="btn-assets" class="stone-btn" type="button" title="View Loaded Tiles & Sprites (G)">
+          Assets <kbd>G</kbd>
         </button>
         <button id="btn-new-run" class="stone-btn stone-btn--accent" type="button" title="Generate a fresh dungeon">
           New Run
@@ -71,26 +75,45 @@
       </aside>
 
       <!-- Asset / Tile Slot Inspector Drawer (toggle with G) -->
-      <aside id="asset-drawer" class="asset-drawer hidden" aria-label="Tile graphics inspector">
+      <aside id="asset-drawer" class="asset-drawer hidden" aria-label="Loaded art assets inspector">
         <div class="drawer-header">
-          <h2>Tile Graphics Pipeline</h2>
+          <h2>Loaded Art Assets</h2>
           <button id="btn-close-assets" class="icon-close" type="button" aria-label="Close panel">&times;</button>
         </div>
         <p class="drawer-note">
-          Drop PNG files into <code>assets/tiles/</code> using the filenames below. The engine automatically
-          replaces the built-in stone fallback textures on reload.
+          Dungeon tiles and character tokens are loaded directly from <code>assets/tiles/</code> and
+          <code>assets/sprites/</code> in this GitHub repository.
         </p>
         <ul id="asset-slot-list" class="asset-slot-list"></ul>
       </aside>
 
-      <!-- Death / Victory Overlay -->
+      <!-- Hero Selection Modal (Corval vs Wizbang) -->
+      <div id="hero-modal" class="hero-modal hidden" role="dialog" aria-modal="true" aria-labelledby="hero-modal-title">
+        <div class="hero-modal-card">
+          <div class="hero-modal-header">
+            <div>
+              <h2 id="hero-modal-title">Choose Your Adventurer</h2>
+              <p class="hero-modal-subtitle">Select a hero to descend into the Catacombs of Skitterwar.</p>
+            </div>
+            <button id="btn-close-hero" class="icon-close" type="button" aria-label="Close hero selector">&times;</button>
+          </div>
+          <div id="hero-grid" class="hero-grid"></div>
+        </div>
+      </div>
+
+      <!-- Death / Respawn Overlay -->
       <div id="gameover-overlay" class="gameover-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="gameover-title">
         <div class="gameover-card">
           <h2 id="gameover-title">You Have Fallen</h2>
           <p id="gameover-summary">Slain in the Catacombs on Level 1.</p>
-          <button id="btn-respawn" class="stone-btn stone-btn--accent stone-btn--lg" type="button">
-            Descend Again
-          </button>
+          <div class="gameover-actions">
+            <button id="btn-respawn" class="stone-btn stone-btn--accent stone-btn--lg" type="button">
+              Descend Again
+            </button>
+            <button id="btn-switch-hero-dead" class="stone-btn stone-btn--lg" type="button">
+              Switch Hero
+            </button>
+          </div>
         </div>
       </div>
     </main>
@@ -104,7 +127,7 @@
           <div class="orb-sheen"></div>
           <div class="orb-text">
             <span class="orb-label">HP</span>
-            <span id="hud-hp-text" class="orb-value">100/100</span>
+            <span id="hud-hp-text" class="orb-value">90/90</span>
           </div>
         </div>
       </div>
@@ -132,12 +155,12 @@
               <span class="potion-icon potion-icon--mp"></span>
               <span id="belt-mp-count" class="slot-count">2</span>
             </button>
-            <button id="belt-slot-3" class="belt-slot" type="button" title="Arcane Nova — Costs 20 Mana (Q / 3)">
+            <button id="belt-slot-3" class="belt-slot" type="button" title="Hero Nova Skill — Costs 20 Mana (Q / 3)">
               <span class="slot-key">Q</span>
               <span class="skill-icon skill-icon--nova"></span>
-              <span class="slot-tag">Nova</span>
+              <span id="belt-nova-tag" class="slot-tag">Nova</span>
             </button>
-            <button id="belt-slot-4" class="belt-slot" type="button" title="Open/Close Door or Descend Stairs (E / Space)">
+            <button id="belt-slot-4" class="belt-slot" type="button" title="Open/Close Door, Descend Stairs, or Fire (E / Space)">
               <span class="slot-key">E</span>
               <span class="skill-icon skill-icon--interact"></span>
               <span class="slot-tag">Use</span>
@@ -151,9 +174,10 @@
         </div>
 
         <div class="controls-strip">
-          <span><kbd>WASD</kbd> / <kbd>Click</kbd> Move &amp; Attack</span>
+          <span><kbd>WASD</kbd> / <kbd>Click</kbd> Move &amp; Fire</span>
           <span><kbd>E</kbd> / <kbd>Click Door</kbd> Open &amp; Close Doors</span>
-          <span><kbd>Q</kbd> Flame Nova</span>
+          <span><kbd>Q</kbd> Nova Skill</span>
+          <span><kbd>H</kbd> Switch Hero</span>
           <span><kbd>1</kbd> <kbd>2</kbd> Potions</span>
         </div>
       </div>
@@ -165,7 +189,7 @@
           <div class="orb-sheen"></div>
           <div class="orb-text">
             <span class="orb-label">MP</span>
-            <span id="hud-mp-text" class="orb-value">60/60</span>
+            <span id="hud-mp-text" class="orb-value">85/85</span>
           </div>
         </div>
       </div>
