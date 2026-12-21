@@ -2,7 +2,13 @@
 
 A browser-based **top-down 2D dark-fantasy roguelike** inspired by *Diablo 1*, built with zero-dependency HTML5 Canvas and ES Modules.
 
-## Quick Start
+## Play Online (GitHub Pages)
+
+Live site: **https://cybertourk.github.io/Skitterwar/**
+
+All game files and images are hosted directly in this GitHub repository and published automatically from the `main` branch via GitHub Pages (no build step required).
+
+## Quick Start (Local Development)
 
 Serve the repository over HTTP (ES modules require a local static server rather than `file://`):
 
@@ -31,11 +37,15 @@ Then open `http://localhost:5173` in your browser.
 | `M` | Toggle Automap |
 | `G` | Open **Tile Graphics Pipeline** inspector |
 
-## Adding Your Dungeon Tile, Wall & Door Graphics
+## Adding & Hosting Your Dungeon Graphics in GitHub
 
-The engine is pre-wired to load custom PNG tiles from `assets/tiles/` via [`src/assets/tileManifest.js`](src/assets/tileManifest.js). Until your artwork is placed there, procedural stone textures are generated automatically as fallbacks.
+All image assets live directly inside this repository (`assets/tiles/` and `assets/sprites/`) and are served automatically by GitHub Pages using subpath-safe relative URLs.
 
-Drop these files into `assets/tiles/` to immediately reskin the dungeon:
+To publish your custom artwork:
+1. Upload or commit your PNGs into `assets/tiles/` on `main` (you can even use GitHub's **Add file → Upload files** button in the browser).
+2. GitHub Pages automatically redeploys within ~1 minute, and the game replaces the built-in stone fallback textures automatically.
+
+Supported filenames in `assets/tiles/` (configured in [`src/assets/tileManifest.js`](src/assets/tileManifest.js)):
 - `assets/tiles/floor.png` (optional variants: `floor_alt_1.png`, `floor_alt_2.png`)
 - `assets/tiles/wall.png` (optional south-facing wall face: `wall_front.png`)
 - `assets/tiles/door_closed.png` and `assets/tiles/door_open.png` (optional vertical doors: `door_closed_v.png`, `door_open_v.png` — otherwise auto-rotated 90°)

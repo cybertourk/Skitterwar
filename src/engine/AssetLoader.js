@@ -25,10 +25,13 @@ export class AssetLoader {
     const fallbacks = buildFallbackTileSet(this.tileSize);
     const customLoaded = new Map();
 
-    // Attempt to fetch all declared PNGs in parallel
+    // Attempt to fetch all declared PNGs in parallel, resolved relative to repo root
+    // so images hosted in the GitHub repository load cleanly on GitHub Pages subpaths.
     await Promise.all(
       TILE_MANIFEST.map(async (entry) => {
-        const img = await loadImage(entry.path);
+        const cleanPath = entry.path.replace(/^\.\//, '');
+        const resolvedUrl = new URL(`../../${cleanPath}`, import.meta.url).href;
+        const img = await loadImage(resolvedUrl);
         if (img) {
           customLoaded.set(entry.key, img);
         }
