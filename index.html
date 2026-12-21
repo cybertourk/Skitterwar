@@ -44,6 +44,9 @@
           <span class="stat-label">Lvl</span>
           <span id="hud-level" class="stat-value">1</span>
         </div>
+        <button id="btn-sheet" class="stone-btn" type="button" title="Open Character Sheet & Unlocked Abilities (C)">
+          Sheet <kbd>C</kbd>
+        </button>
         <button id="btn-hero" class="stone-btn" type="button" title="Choose Hero (H)">
           Hero <kbd>H</kbd>
         </button>
@@ -114,6 +117,36 @@
             <button id="btn-close-hero" class="icon-close" type="button" aria-label="Close hero selector">&times;</button>
           </div>
           <div id="hero-grid" class="hero-grid"></div>
+        </div>
+      </div>
+
+      <!-- Character Sheet Modal (toggle with C) -->
+      <div id="sheet-modal" class="sheet-modal hidden" role="dialog" aria-modal="true" aria-labelledby="sheet-hero-name">
+        <div class="sheet-card">
+          <div class="sheet-header">
+            <div class="sheet-identity">
+              <div class="sheet-portrait-wrap">
+                <img id="sheet-portrait" class="sheet-portrait" alt="Character portrait" />
+              </div>
+              <div>
+                <h2 id="sheet-hero-name">Corval Shaedmokker</h2>
+                <div id="sheet-hero-class" class="sheet-class">Kenku Aberrant Mind Sorcerer · Level 1</div>
+                <div id="sheet-hero-origin" class="sheet-origin"></div>
+              </div>
+            </div>
+            <button id="btn-close-sheet" class="icon-close" type="button" aria-label="Close character sheet">&times;</button>
+          </div>
+
+          <div id="sheet-stats-bar" class="sheet-stats-bar"></div>
+          <div id="sheet-scores-row" class="sheet-scores-row"></div>
+
+          <div class="sheet-section-title">Unlocked Abilities &amp; Spells</div>
+          <div id="sheet-abilities-grid" class="sheet-abilities-grid"></div>
+
+          <div id="sheet-passives-wrap" class="sheet-passives-wrap">
+            <div class="sheet-section-title">Features &amp; Attuned Items</div>
+            <div id="sheet-passives-list" class="sheet-passives-list"></div>
+          </div>
         </div>
       </div>
 

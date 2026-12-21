@@ -279,6 +279,82 @@ export const HERO_MANIFEST = [
       metamagic: { name: 'Twinned / Quickened Metamagic', key: '8', spCost: 2, cooldown: 14.0, duration: 6.0 },
     },
     bio: 'Snow-white Kenku Aberrant Mind Sorcerer bound to The Tenebris Devoratem. Channels dark purple smoky psionic magic: Mind Sliver, Wither and Bloom, Telekinetic Shove, Misty Step, Protective Wings, Enervation, and Metamagic.',
+    sheet: {
+      origin: 'Albino Kenku · Ebbondar Outcast · Bound to The Tenebris Devoratem',
+      scores: { STR: 8, DEX: 14, CON: 10, INT: 14, WIS: 12, CHA: 20 },
+      abilitiesList: [
+        {
+          key: 'Click',
+          iconClass: 'skill-icon--wither',
+          name: 'Mind Sliver',
+          source: 'Enchantment Cantrip',
+          meta: '0 MP · 0.42s CD · 5.4 tiles',
+          desc: 'Fires a dark purple smoky psychic lance from The Tenebris Devoratem that bypasses Skitterwidget lightning absorption. Applies Mind Sliver (4.5s), causing afflicted constructs to take +25% bonus damage from Corval’s spells.',
+        },
+        {
+          key: '3',
+          iconClass: 'skill-icon--wither',
+          name: 'Wither and Bloom',
+          source: '2nd-Level Necromancy',
+          meta: '28 MP · 9.0s CD · 3.2-tile radius',
+          desc: 'Unfurls billowing dark purple smoke and ink-violet tendrils around Corval, dealing heavy necrotic damage to all constructs in range. Siphons 4 + 4 HP per foe struck (max 18 HP) — only heals when at least one enemy is withered.',
+        },
+        {
+          key: '4',
+          iconClass: 'skill-icon--shove',
+          name: 'Telekinetic Shove',
+          source: 'Telekinetic Feat',
+          meta: '10 MP · 4.5s CD · 2.8-tile radius',
+          desc: 'Sends a rippling wave of dark violet smoke outward, shoving nearby constructs back 2.1 tiles (+0.85 tiles with Metamagic), briefly staggering them (0.6s), dealing force damage, and immediately breaking any active Grapple.',
+        },
+        {
+          key: '5',
+          iconClass: 'skill-icon--misty',
+          name: 'Misty Step',
+          source: '2nd-Level Conjuration',
+          meta: '18 MP · 6.0s CD · 4.2-tile blink',
+          desc: 'Dissolves Corval into a swirl of charred violet smoke and blinks toward your cursor (or facing direction), crossing enemies and low furniture while breaking Grapple. Blocked by solid walls and closed doors.',
+        },
+        {
+          key: '6',
+          iconClass: 'skill-icon--wings',
+          name: 'Protective Wings / Shield',
+          source: 'Gift of the Metallic Dragon',
+          meta: '20 MP · 12.0s CD · 4.5s (2 charges)',
+          desc: 'Manifests spectral dark-purple smoky wings around Corval (3 charges with Metamagic). Each charge deflects 80% of an incoming strike, blocks Stun and Grapple, and knocks the attacking construct back in a burst of smoke.',
+        },
+        {
+          key: '7',
+          iconClass: 'skill-icon--drain',
+          name: 'Enervation',
+          source: '5th-Level Necromancy',
+          meta: '34 MP · 11.0s CD · 5.8 tiles',
+          desc: 'Lashes a visible construct with an undulating dark purple smoky necrotic tether from The Tenebris Devoratem, dealing heavy necrotic damage and draining 35% of damage dealt as HP (up to 22 HP).',
+        },
+        {
+          key: '8',
+          iconClass: 'skill-icon--meta',
+          name: 'Twinned & Quickened Metamagic',
+          source: 'Font of Magic · Sorcerer',
+          meta: '2 SP · 14.0s CD · 6.0s surge',
+          desc: 'Ignites The Tenebris Devoratem with orbiting charred embers. Immediately cuts active spell cooldowns by 45%, twins Mind Sliver and Enervation onto a second construct, boosts spell damage, and speeds up casts while active.',
+        },
+      ],
+      passives: [
+        {
+          name: 'Bloodwell Vial +2',
+          desc: 'Drinking a Sapphire Mana Vial (2) also restores +2 Sorcery Points; every 3rd construct destroyed recovers +1 SP.',
+        },
+        {
+          name: 'The Tenebris Devoratem',
+          desc: 'Alabaster-bound tome with charred script and wafting purple smoke that channels Corval’s psionic and necrotic magic.',
+        },
+        {
+          name: 'Elemental Essence Shard (Air)',
+          desc: 'Empowering a spell with Metamagic adds an extra gust push (+0.85 tiles) to Telekinetic Shove.',
+        },
+      ],
+    },
   },
   {
     id: 'wizbang',
@@ -314,6 +390,34 @@ export const HERO_MANIFEST = [
       fillColor: 'rgba(220, 114, 34, 0.24)',
     },
     bio: 'Armored Autognome Artificer. Higher durability, rapid-fire Aether Pistol bolts, and concussive Clockwork Blasts.',
+    sheet: {
+      origin: 'Autognome Construct · Candlekeep Artificer',
+      scores: null,
+      abilitiesList: [
+        {
+          key: 'Click',
+          iconClass: 'skill-icon--nova',
+          name: 'Aether Shot',
+          source: 'Artificer Sidearm',
+          meta: '0 MP · 0.36s CD · 4.8 tiles',
+          desc: 'Fires rapid-fire amber aether bolts from Wizbang’s arcane sidearm with high projectile speed.',
+        },
+        {
+          key: '3',
+          iconClass: 'skill-icon--nova',
+          name: 'Clockwork Blast',
+          source: 'Artificer Infused Charge',
+          meta: '20 MP · 2.9-tile radius',
+          desc: 'Detonates a concussive arcane shockwave around Wizbang, blasting all nearby Skitterwidgets and Kiddywidgets.',
+        },
+      ],
+      passives: [
+        {
+          name: 'Armored Chassis',
+          desc: 'Sturdy Autognome plating provides higher starting health and larger HP gains per level.',
+        },
+      ],
+    },
   },
 ];
 

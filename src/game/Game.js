@@ -62,6 +62,7 @@ export class Game {
     this.hud = new HUD({
       onNewRun: () => this.startNewRun(),
       onSelectHero: (heroId) => this.selectHero(heroId),
+      onToggleSheet: () => this.toggleCharacterSheet(),
       onUseHpPotion: () => this.useHealthPotion(),
       onUseMpPotion: () => this.useManaPotion(),
       onCastNova: () => this.castHeroNova(),
@@ -184,6 +185,15 @@ export class Game {
     );
   }
 
+  toggleCharacterSheet(force) {
+    const willOpen =
+      typeof force === 'boolean' ? force : !this.hud.isSheetModalOpen();
+    if (willOpen && this.player) {
+      this.hud.renderCharacterSheet(this.player, this.assets);
+    }
+    this.hud.toggleSheetModal(willOpen);
+  }
+
   handleKeyAction(code) {
     if (code === 'KeyM') {
       this.hud.toggleMinimap();
@@ -191,6 +201,10 @@ export class Game {
     }
     if (code === 'KeyG') {
       this.hud.toggleAssetDrawer();
+      return;
+    }
+    if (code === 'KeyC') {
+      this.toggleCharacterSheet();
       return;
     }
     if (code === 'KeyH') {
@@ -206,11 +220,12 @@ export class Game {
     }
     if (code === 'Escape') {
       this.hud.toggleHeroModal(false);
+      this.hud.toggleSheetModal(false);
       this.hud.toggleAssetDrawer(false);
       return;
     }
 
-    if (this.hud.isHeroModalOpen()) return;
+    if (this.hud.isAnyModalOpen()) return;
 
     if (this.player.dead) {
       if (code === 'Enter' || code === 'Space') {
@@ -231,7 +246,7 @@ export class Game {
   }
 
   handleCanvasClick(screenX, screenY) {
-    if (this.player.dead || this.hud.isHeroModalOpen()) return;
+    if (this.player.dead || this.hud.isAnyModalOpen()) return;
 
     const world = this.camera.screenToWorldTile(
       screenX,
@@ -1161,14 +1176,14 @@ export class Game {
       this.hoverTile = null;
     }
 
-    if (!this.player.dead && !this.hud.isHeroModalOpen()) {
+    if (!this.player.dead && !this.hud.isAnyModalOpen()) {
       this._updatePlayerMovement(dt);
       this._collectNearbyLoot();
     }
 
     this._updateProjectiles(dt);
 
-    if (!this.hud.isHeroModalOpen()) {
+    if (!this.hud.isAnyModalOpen()) {
       for (const enemy of this.enemies) {
         enemy.update(dt, this.player, this.map, (attacker, hit) => {
           const result = this.player.takeDamage(hit.damage);

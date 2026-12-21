@@ -49,12 +49,24 @@ export class HUD {
       assetSlotList: document.getElementById('asset-slot-list'),
       heroModal: document.getElementById('hero-modal'),
       heroGrid: document.getElementById('hero-grid'),
+      sheetModal: document.getElementById('sheet-modal'),
+      sheetPortrait: document.getElementById('sheet-portrait'),
+      sheetHeroName: document.getElementById('sheet-hero-name'),
+      sheetHeroClass: document.getElementById('sheet-hero-class'),
+      sheetHeroOrigin: document.getElementById('sheet-hero-origin'),
+      sheetStatsBar: document.getElementById('sheet-stats-bar'),
+      sheetScoresRow: document.getElementById('sheet-scores-row'),
+      sheetAbilitiesGrid: document.getElementById('sheet-abilities-grid'),
+      sheetPassivesWrap: document.getElementById('sheet-passives-wrap'),
+      sheetPassivesList: document.getElementById('sheet-passives-list'),
       gameoverOverlay: document.getElementById('gameover-overlay'),
       gameoverSummary: document.getElementById('gameover-summary'),
     };
 
     this.maxLogEntries = 26;
 
+    document.getElementById('btn-sheet').addEventListener('click', () => callbacks.onToggleSheet());
+    document.getElementById('btn-close-sheet').addEventListener('click', () => this.toggleSheetModal(false));
     document.getElementById('btn-hero').addEventListener('click', () => this.toggleHeroModal());
     document.getElementById('btn-close-hero').addEventListener('click', () => this.toggleHeroModal(false));
     document.getElementById('btn-minimap').addEventListener('click', () => this.toggleMinimap());
@@ -65,6 +77,11 @@ export class HUD {
     document.getElementById('btn-switch-hero-dead').addEventListener('click', () => {
       this.el.gameoverOverlay.classList.add('hidden');
       this.toggleHeroModal(true);
+    });
+
+    // Click outside sheet card to dismiss cleanly
+    this.el.sheetModal.addEventListener('click', (e) => {
+      if (e.target === this.el.sheetModal) this.toggleSheetModal(false);
     });
 
     document.getElementById('belt-slot-1').addEventListener('click', () => callbacks.onUseHpPotion());
@@ -144,8 +161,8 @@ export class HUD {
     }
 
     this.el.controlsStrip.innerHTML = isCorval
-      ? '<span><kbd>WASD</kbd>/<kbd>Click</kbd> Move &amp; Mind Sliver</span><span><kbd>1</kbd>-<kbd>2</kbd> Potions</span><span><kbd>3</kbd>-<kbd>8</kbd> Spells &amp; Metamagic</span><span><kbd>E</kbd> Doors &amp; Stairs</span><span><kbd>H</kbd> Hero</span>'
-      : '<span><kbd>WASD</kbd> / <kbd>Click</kbd> Move &amp; Fire</span><span><kbd>1</kbd>-<kbd>2</kbd> Potions</span><span><kbd>3</kbd> Clockwork Blast</span><span><kbd>E</kbd> Doors &amp; Stairs</span><span><kbd>H</kbd> Hero</span>';
+      ? '<span><kbd>WASD</kbd>/<kbd>Click</kbd> Move &amp; Mind Sliver</span><span><kbd>1</kbd>-<kbd>2</kbd> Potions</span><span><kbd>3</kbd>-<kbd>8</kbd> Spells &amp; Metamagic</span><span><kbd>E</kbd> Doors &amp; Stairs</span><span><kbd>C</kbd> Sheet</span><span><kbd>H</kbd> Hero</span>'
+      : '<span><kbd>WASD</kbd> / <kbd>Click</kbd> Move &amp; Fire</span><span><kbd>1</kbd>-<kbd>2</kbd> Potions</span><span><kbd>3</kbd> Clockwork Blast</span><span><kbd>E</kbd> Doors &amp; Stairs</span><span><kbd>C</kbd> Sheet</span><span><kbd>H</kbd> Hero</span>';
 
     // Highlight active card in hero modal
     this.el.heroGrid.querySelectorAll('.hero-card').forEach((card) => {
@@ -222,7 +239,7 @@ export class HUD {
       }
     }
 
-    const modalOpen = this.isHeroModalOpen();
+    const modalOpen = this.isAnyModalOpen();
 
     if (currentZone) {
       const rName = currentZone.name;
@@ -377,15 +394,114 @@ export class HUD {
     }
   }
 
+  renderCharacterSheet(player, assets) {
+    const hero = player.hero;
+    const sheet = hero.sheet || { origin: hero.classTitle, scores: null, abilitiesList: [], passives: [] };
+
+    this.el.sheetPortrait.src = assets.getHeroPreviewDataUrl(hero.id);
+    this.el.sheetPortrait.alt = `${hero.fullName} portrait`;
+    this.el.sheetHeroName.textContent = hero.fullName;
+    this.el.sheetHeroClass.textContent = `${hero.classTitle} · Level ${player.level}`;
+    this.el.sheetHeroOrigin.textContent = sheet.origin || hero.bio;
+
+    const statChips = [
+      `<span class="sheet-stat-chip sheet-stat-chip--hp">HP <strong>${Math.ceil(player.hp)} / ${player.maxHp}</strong></span>`,
+      `<span class="sheet-stat-chip sheet-stat-chip--mp">MP <strong>${Math.floor(player.mp)} / ${player.maxMp}</strong></span>`,
+    ];
+    if (player.maxSp > 0) {
+      statChips.push(
+        `<span class="sheet-stat-chip sheet-stat-chip--sp">Sorcery Points <strong>${Math.floor(player.sp)} / ${player.maxSp}</strong></span>`
+      );
+    }
+    statChips.push(
+      `<span class="sheet-stat-chip">Attack <strong>${player.minDamage}–${player.maxDamage}</strong></span>`,
+      `<span class="sheet-stat-chip">Range <strong>${player.attackRange.toFixed(1)} tiles</strong></span>`,
+      `<span class="sheet-stat-chip">XP <strong>${player.xp} / ${player.xpToNext}</strong></span>`
+    );
+    this.el.sheetStatsBar.innerHTML = statChips.join('');
+
+    if (sheet.scores) {
+      this.el.sheetScoresRow.classList.remove('hidden');
+      this.el.sheetScoresRow.innerHTML = Object.entries(sheet.scores)
+        .map(([abbr, val]) => {
+          const mod = Math.floor((val - 10) / 2);
+          const modStr = mod >= 0 ? `+${mod}` : String(mod);
+          return `<div class="sheet-score-box"><span class="sheet-score-label">${abbr}</span><span class="sheet-score-val">${val}</span><span class="sheet-score-mod">${modStr}</span></div>`;
+        })
+        .join('');
+    } else {
+      this.el.sheetScoresRow.classList.add('hidden');
+      this.el.sheetScoresRow.innerHTML = '';
+    }
+
+    this.el.sheetAbilitiesGrid.innerHTML = (sheet.abilitiesList || [])
+      .map(
+        (ab) => `
+          <div class="sheet-ability-card">
+            <div class="sheet-ability-top">
+              <div class="sheet-ability-title-wrap">
+                <span class="skill-icon ${ab.iconClass} sheet-ability-icon" aria-hidden="true"></span>
+                <span class="sheet-ability-name">${ab.name}</span>
+              </div>
+              <span class="sheet-ability-key">${ab.key}</span>
+            </div>
+            <div class="sheet-ability-sub">
+              <span>${ab.source}</span>
+              <span>${ab.meta}</span>
+            </div>
+            <p class="sheet-ability-desc">${ab.desc}</p>
+          </div>
+        `
+      )
+      .join('');
+
+    const passives = sheet.passives || [];
+    this.el.sheetPassivesWrap.classList.toggle('hidden', passives.length === 0);
+    this.el.sheetPassivesList.innerHTML = passives
+      .map(
+        (p) => `
+          <div class="sheet-passive-card">
+            <div class="sheet-passive-name">${p.name}</div>
+            <div class="sheet-passive-desc">${p.desc}</div>
+          </div>
+        `
+      )
+      .join('');
+  }
+
+  toggleSheetModal(force) {
+    if (typeof force === 'boolean') {
+      this.el.sheetModal.classList.toggle('hidden', !force);
+    } else {
+      this.el.sheetModal.classList.toggle('hidden');
+    }
+    if (this.isSheetModalOpen()) {
+      this.toggleHeroModal(false);
+      const card = this.el.sheetModal.querySelector('.sheet-card');
+      if (card) card.scrollTop = 0;
+    }
+  }
+
+  isSheetModalOpen() {
+    return !this.el.sheetModal.classList.contains('hidden');
+  }
+
   toggleHeroModal(force) {
     if (typeof force === 'boolean') {
       this.el.heroModal.classList.toggle('hidden', !force);
     } else {
       this.el.heroModal.classList.toggle('hidden');
     }
+    if (this.isHeroModalOpen()) {
+      this.toggleSheetModal(false);
+    }
   }
 
   isHeroModalOpen() {
     return !this.el.heroModal.classList.contains('hidden');
+  }
+
+  isAnyModalOpen() {
+    return this.isHeroModalOpen() || this.isSheetModalOpen();
   }
 }
