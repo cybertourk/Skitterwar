@@ -221,12 +221,12 @@ export class Game {
 
     if (code === 'Digit1') this.useHealthPotion();
     else if (code === 'Digit2') this.useManaPotion();
-    else if (code === 'KeyQ' || code === 'Digit3') this.castHeroNova();
-    else if (code === 'KeyR' || code === 'Digit4') this.castTelekineticShove();
-    else if (code === 'KeyC' || code === 'Digit5') this.castMistyStep();
-    else if (code === 'KeyV' || code === 'Digit6') this.castProtectiveWings();
-    else if (code === 'KeyX' || code === 'Digit7') this.castEnervation();
-    else if (code === 'KeyT' || code === 'Digit8') this.castMetamagic();
+    else if (code === 'Digit3') this.castHeroNova();
+    else if (code === 'Digit4') this.castTelekineticShove();
+    else if (code === 'Digit5') this.castMistyStep();
+    else if (code === 'Digit6') this.castProtectiveWings();
+    else if (code === 'Digit7') this.castEnervation();
+    else if (code === 'Digit8') this.castMetamagic();
     else if (code === 'KeyE' || code === 'Space') this.interactNearby();
   }
 
@@ -448,8 +448,10 @@ export class Game {
         }
       }
 
-      const healBase = 8 + hits * 5 + (meta ? 4 : 0);
-      const healed = this.player.heal(healBase);
+      const healed =
+        hits > 0
+          ? this.player.heal(Math.min(18, 4 + hits * 4 + (meta ? 3 : 0)))
+          : 0;
       if (healed > 0) {
         this._spawnFloatingText(this.player.x, this.player.y - 0.6, `+${healed} HP`, '#d59bff', true);
       }
@@ -457,7 +459,7 @@ export class Game {
       this.hud.log(
         hits > 0
           ? `Wither and Bloom erupts from The Tenebris Devoratem — ${hits} foe${hits === 1 ? '' : 's'} withered${healed > 0 ? ` (+${healed} HP)` : ''}!`
-          : `Dark purple smoke of Wither and Bloom unfurls from The Tenebris Devoratem${healed > 0 ? ` (+${healed} HP)` : ''}.`,
+          : 'Dark purple smoke of Wither and Bloom unfurls — no foes nearby to siphon.',
         'combat'
       );
       return;
@@ -737,7 +739,7 @@ export class Game {
       this._damageEnemy(foe, dmg, true, 'necrotic');
     }
 
-    const healed = this.player.heal(Math.round(totalDamage * 0.5));
+    const healed = this.player.heal(Math.min(22, Math.round(totalDamage * 0.35)));
     if (healed > 0) {
       this._spawnFloatingText(this.player.x, this.player.y - 0.65, `+${healed} HP`, '#df9eff', true);
     }
@@ -753,6 +755,7 @@ export class Game {
 
   castMetamagic() {
     if (this.player.dead || this.player.heroId !== 'corval') return;
+    if (this.player.metamagicCooldown > 0) return;
 
     const spec = this.player.hero.abilities.metamagic;
     if (this.player.sp < spec.spCost) {
@@ -762,6 +765,7 @@ export class Game {
 
     this.player.sp -= spec.spCost;
     this.player.metamagicTimer = spec.duration;
+    this.player.metamagicCooldown = spec.cooldown;
     // Quickened Spell immediately shaves 45% off any active spell cooldowns
     this.player.novaCooldown *= 0.55;
     this.player.shoveCooldown *= 0.55;

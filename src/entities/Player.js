@@ -47,6 +47,7 @@ export class Player {
     this.mistyStepCooldown = 0;
     this.shieldCooldown = 0;
     this.enervationCooldown = 0;
+    this.metamagicCooldown = 0;
 
     this.shieldTimer = 0;
     this.shieldCharges = 0;
@@ -96,6 +97,7 @@ export class Player {
     if (this.mistyStepCooldown > 0) this.mistyStepCooldown = Math.max(0, this.mistyStepCooldown - dt);
     if (this.shieldCooldown > 0) this.shieldCooldown = Math.max(0, this.shieldCooldown - dt);
     if (this.enervationCooldown > 0) this.enervationCooldown = Math.max(0, this.enervationCooldown - dt);
+    if (this.metamagicCooldown > 0) this.metamagicCooldown = Math.max(0, this.metamagicCooldown - dt);
     if (this.shieldTimer > 0) {
       this.shieldTimer = Math.max(0, this.shieldTimer - dt);
       if (this.shieldTimer === 0) this.shieldCharges = 0;
@@ -106,15 +108,15 @@ export class Player {
     if (this.grappleTimer > 0) this.grappleTimer = Math.max(0, this.grappleTimer - dt);
     if (this.stunTimer > 0) this.stunTimer = Math.max(0, this.stunTimer - dt);
 
-    // Gentle passive mana regeneration (faster for Aberrant Mind Sorcerer)
+    // Measured passive mana regeneration so spell costs & Sapphire Vials matter
     if (!this.dead && this.mp < this.maxMp) {
-      const regen = this.heroId === 'corval' ? 3.8 : 2.3;
+      const regen = this.heroId === 'corval' ? 1.8 : 1.5;
       this.mp = Math.min(this.maxMp, this.mp + regen * dt);
     }
 
-    // Gentle Sorcery Point recharge via Bloodwell Vial +2
+    // Slow Sorcery Point trickle via Bloodwell Vial +2 (main gains come from kills & Mana Vials)
     if (!this.dead && this.maxSp > 0 && this.sp < this.maxSp) {
-      this.sp = Math.min(this.maxSp, this.sp + 0.14 * dt);
+      this.sp = Math.min(this.maxSp, this.sp + 0.04 * dt);
     }
   }
 

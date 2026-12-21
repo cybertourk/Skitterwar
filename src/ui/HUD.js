@@ -125,8 +125,8 @@ export class HUD {
       : 'Drink Mana Potion (2)';
 
     this.el.novaSlot.title = isCorval
-      ? 'Wither and Bloom — 18 MP: Dark purple smoky AoE that withers foes & heals Corval (Q / 3)'
-      : `${hero.nova.name} — Costs ${hero.nova.cost} Mana (Q / 3)`;
+      ? 'Wither and Bloom — 28 MP · 9s CD: Smoky necrotic AoE that siphons HP from withered foes (3)'
+      : `${hero.nova.name} — Costs ${hero.nova.cost} Mana (3)`;
     this.el.novaTag.textContent = isCorval ? 'Wither' : 'Blast';
     this.el.novaIcon.className = isCorval
       ? 'skill-icon skill-icon--wither'
@@ -144,8 +144,8 @@ export class HUD {
     }
 
     this.el.controlsStrip.innerHTML = isCorval
-      ? '<span><kbd>WASD</kbd>/<kbd>Click</kbd> Move &amp; Mind Sliver</span><span><kbd>Q</kbd> Wither</span><span><kbd>R</kbd> Shove</span><span><kbd>C</kbd> Misty Step</span><span><kbd>V</kbd> Wings</span><span><kbd>X</kbd> Drain</span><span><kbd>T</kbd> Metamagic</span><span><kbd>E</kbd> Doors</span>'
-      : '<span><kbd>WASD</kbd> / <kbd>Click</kbd> Move &amp; Fire</span><span><kbd>E</kbd> / <kbd>Click Door</kbd> Open &amp; Close Doors</span><span><kbd>Q</kbd> Clockwork Blast</span><span><kbd>H</kbd> Switch Hero</span><span><kbd>1</kbd> <kbd>2</kbd> Potions</span>';
+      ? '<span><kbd>WASD</kbd>/<kbd>Click</kbd> Move &amp; Mind Sliver</span><span><kbd>1</kbd>-<kbd>2</kbd> Potions</span><span><kbd>3</kbd>-<kbd>8</kbd> Spells &amp; Metamagic</span><span><kbd>E</kbd> Doors &amp; Stairs</span><span><kbd>H</kbd> Hero</span>'
+      : '<span><kbd>WASD</kbd> / <kbd>Click</kbd> Move &amp; Fire</span><span><kbd>1</kbd>-<kbd>2</kbd> Potions</span><span><kbd>3</kbd> Clockwork Blast</span><span><kbd>E</kbd> Doors &amp; Stairs</span><span><kbd>H</kbd> Hero</span>';
 
     // Highlight active card in hero modal
     this.el.heroGrid.querySelectorAll('.hero-card').forEach((card) => {
@@ -316,7 +316,7 @@ export class HUD {
       this._syncCooldown('c', this.el.mistySlot, this.el.cdC, player.mistyStepCooldown, false);
       this._syncCooldown('v', this.el.wingsSlot, this.el.cdV, player.shieldCooldown, player.hasShieldWard);
       this._syncCooldown('x', this.el.drainSlot, this.el.cdX, player.enervationCooldown, false);
-      this._syncCooldown('t', this.el.metaSlot, this.el.cdT, 0, player.hasMetamagic);
+      this._syncCooldown('t', this.el.metaSlot, this.el.cdT, player.metamagicCooldown, player.hasMetamagic);
     }
 
     const coords = `${player.tileX}, ${player.tileY}`;
