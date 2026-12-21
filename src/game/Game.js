@@ -48,6 +48,16 @@ export class Game {
     this.floatingTexts = [];
     this.hoverTile = null;
 
+    this._lastVisTileX = -1;
+    this._lastVisTileY = -1;
+    this._visibilityVersion = 0;
+
+    this._perfEl = document.getElementById('perf-badge');
+    this._showPerf = false;
+    this._perfFrames = 0;
+    this._perfRenderMs = 0;
+    this._perfWindowStart = 0;
+
     this.hud = new HUD({
       onNewRun: () => this.startNewRun(),
       onSelectHero: (heroId) => this.selectHero(heroId),
@@ -77,6 +87,7 @@ export class Game {
 
     this._running = true;
     this._lastTime = performance.now();
+    this._perfWindowStart = this._lastTime;
     requestAnimationFrame((ts) => this._loop(ts));
   }
 
@@ -102,6 +113,18 @@ export class Game {
       `Unculled Skitterwidgets and Kiddywidgets have overrun the ${this.map.displayName}.`,
       'default'
     );
+  }
+
+  _refreshVisibility(force = false) {
+    const tx = this.player.tileX;
+    const ty = this.player.tileY;
+    if (!force && tx === this._lastVisTileX && ty === this._lastVisTileY) {
+      return;
+    }
+    this._lastVisTileX = tx;
+    this._lastVisTileY = ty;
+    computeVisibility(this.map, this.player.x, this.player.y);
+    this._visibilityVersion++;
   }
 
   _enterFloor(targetDepth, arrivalMode = 'fromAbove') {
@@ -141,7 +164,7 @@ export class Game {
     this.effects = [];
     this.floatingTexts = [];
 
-    computeVisibility(this.map, this.player.x, this.player.y);
+    this._refreshVisibility(true);
     this.camera.snapTo(
       this.player.x * CONFIG.TILE_SIZE,
       this.player.y * CONFIG.TILE_SIZE
@@ -159,6 +182,13 @@ export class Game {
     }
     if (code === 'KeyH') {
       this.hud.toggleHeroModal();
+      return;
+    }
+    if (code === 'KeyF') {
+      this._showPerf = !this._showPerf;
+      if (this._perfEl) {
+        this._perfEl.classList.toggle('hidden', !this._showPerf);
+      }
       return;
     }
     if (code === 'Escape') {
@@ -359,7 +389,7 @@ export class Game {
 
     const result = this.map.toggleDoor(tx, ty);
     if (result) {
-      computeVisibility(this.map, this.player.x, this.player.y);
+      this._refreshVisibility(true);
       this.hud.log(
         result === 'opened' ? 'The heavy slate door swings open.' : 'You pull the slate door shut.',
         'default'
@@ -559,6 +589,8 @@ export class Game {
     const dt = Math.min(0.05, (now - this._lastTime) / 1000);
     this._lastTime = now;
 
+    const frameStart = this._showPerf ? performance.now() : 0;
+
     this._update(dt);
     this.renderer.render(
       {
@@ -571,9 +603,24 @@ export class Game {
         floatingTexts: this.floatingTexts,
         camera: this.camera,
         hoverTile: this.hoverTile,
+        visibilityVersion: this._visibilityVersion,
       },
       now / 1000
     );
+
+    if (this._showPerf && this._perfEl) {
+      this._perfRenderMs += performance.now() - frameStart;
+      this._perfFrames++;
+      const elapsed = now - this._perfWindowStart;
+      if (elapsed >= 500) {
+        const fps = Math.round((this._perfFrames * 1000) / elapsed);
+        const avgMs = (this._perfRenderMs / this._perfFrames).toFixed(1);
+        this._perfEl.textContent = `${fps} FPS · ${avgMs} ms`;
+        this._perfFrames = 0;
+        this._perfRenderMs = 0;
+        this._perfWindowStart = now;
+      }
+    }
 
     requestAnimationFrame((ts) => this._loop(ts));
   }
@@ -642,7 +689,7 @@ export class Game {
       }
     }
 
-    computeVisibility(this.map, this.player.x, this.player.y);
+    this._refreshVisibility(false);
 
     for (let i = this.effects.length - 1; i >= 0; i--) {
       this.effects[i].life -= dt;

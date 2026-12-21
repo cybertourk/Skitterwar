@@ -43,14 +43,17 @@ function isInteriorTile(tile) {
 }
 
 /**
- * High-resolution top-down 2D Canvas renderer for Skitterwar's progressive-decay
- * Candlekeep floors, layered Grunge_A/B overlays, multi-tile J1/J2 slate walls,
- * stair & broken-grate transitions, hero tokens, construct sprites, and automap.
+ * High-performance top-down 2D Canvas renderer.
+ *
+ * Pre-bakes each floor's static geometry (seamless multi-tile floors, layered
+ * Grunge_A/B overlays, auto-tiled 3x1/2x1/1x1 walls with drop shadows, pillars,
+ * stone door frames, and stair/grate transitions) ONCE onto an offscreen canvas,
+ * blitting the entire dungeon background in a single drawImage call per frame.
  */
 export class Renderer {
   constructor(canvas, minimapCanvas, assets) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext('2d');
+    this.ctx = canvas.getContext('2d', { alpha: false });
     this.minimapCanvas = minimapCanvas;
     this.minimapCtx = minimapCanvas ? minimapCanvas.getContext('2d') : null;
     this.assets = assets;
@@ -58,8 +61,20 @@ export class Renderer {
     this.width = 800;
     this.height = 600;
     this.dpr = 1;
-    this._cachedWallMap = null;
+
+    // Offscreen caches for 60 FPS laptop performance
+    this._cachedMap = null;
     this._wallLayout = null;
+    this._staticCanvas = document.createElement('canvas');
+    this._staticCtx = this._staticCanvas.getContext('2d');
+
+    this._minimapStaticCanvas = document.createElement('canvas');
+    this._minimapStaticCtx = this._minimapStaticCanvas.getContext('2d');
+    this._minimapCacheMap = null;
+    this._minimapCacheVersion = -1;
+
+    this._vignetteCanvas = document.createElement('canvas');
+
     this.resize();
   }
 
@@ -71,6 +86,123 @@ export class Renderer {
 
     this.canvas.width = Math.floor(this.width * this.dpr);
     this.canvas.height = Math.floor(this.height * this.dpr);
+
+    this._rebuildVignetteCache();
+  }
+
+  _rebuildVignetteCache() {
+    this._vignetteCanvas.width = this.width;
+    this._vignetteCanvas.height = this.height;
+    const vctx = this._vignetteCanvas.getContext('2d');
+    vctx.clearRect(0, 0, this.width, this.height);
+
+    const vig = vctx.createRadialGradient(
+      this.width / 2,
+      this.height / 2,
+      Math.min(this.width, this.height) * 0.34,
+      this.width / 2,
+      this.height / 2,
+      Math.max(this.width, this.height) * 0.72
+    );
+    vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    vig.addColorStop(1, 'rgba(0, 0, 0, 0.56)');
+    vctx.fillStyle = vig;
+    vctx.fillRect(0, 0, this.width, this.height);
+  }
+
+  /**
+   * Bakes the entire floor's static tiles, grunge layers, wall shadows, walls,
+   * pillars, stone door frames, and up/down transition pieces once per floor.
+   */
+  _bakeStaticFloor(map) {
+    const tileSize = CONFIG.TILE_SIZE;
+    const w = map.width * tileSize;
+    const h = map.height * tileSize;
+
+    if (this._staticCanvas.width !== w || this._staticCanvas.height !== h) {
+      this._staticCanvas.width = w;
+      this._staticCanvas.height = h;
+    }
+
+    const sctx = this._staticCtx;
+    sctx.save();
+    sctx.imageSmoothingEnabled = true;
+    sctx.imageSmoothingQuality = 'high';
+
+    sctx.fillStyle = '#070606';
+    sctx.fillRect(0, 0, w, h);
+
+    const theme = map.theme;
+    const baseFloorSheet = this.assets.get(theme.floorKey) || this.assets.get('floor_stone_a');
+    const damagedFloorSheet = this.assets.get(theme.damagedFloorKey) || baseFloorSheet;
+    const grungeA = this.assets.get('floor_grunge_a');
+    const grungeB = this.assets.get('floor_grunge_b');
+
+    // 1. Bake floors + localized damaged zones + layered Grunge_A & Grunge_B
+    for (let ty = 0; ty < map.height; ty++) {
+      for (let tx = 0; tx < map.width; tx++) {
+        const idx = map.idx(tx, ty);
+        const tile = map.tiles[idx];
+        if (tile === TILE.VOID) continue;
+
+        const sx = tx * tileSize;
+        const sy = ty * tileSize;
+        const isDamaged = map.damagedMask[idx] === 1;
+        const sheet = isDamaged ? damagedFloorSheet : baseFloorSheet;
+
+        if (tile === TILE.WALL) {
+          this._drawFloorQuadrantsUnderWall(sctx, map, tx, ty, sx, sy, tileSize, sheet);
+        } else {
+          const alphaA = isDamaged ? theme.damagedGrungeA : theme.grungeAAlpha;
+          const alphaB = isDamaged ? theme.damagedGrungeB : theme.grungeBAlpha;
+          this._drawFloorTile(sctx, sheet, grungeA, grungeB, alphaA, alphaB, tx, ty, sx, sy, tileSize);
+        }
+      }
+    }
+
+    // 2. Bake up/down transition pieces (Slate stairs & 2x2 Broken Grates)
+    if (map.upTransition) {
+      this._drawTransitionBaked(sctx, map.upTransition, 'up', tileSize);
+    }
+    if (map.downTransition) {
+      this._drawTransitionBaked(sctx, map.downTransition, 'down', tileSize);
+    }
+
+    // 3. Bake modular walls & pillars WITH drop shadows (zero per-frame shadowBlur cost!)
+    for (let ty = 0; ty < map.height; ty++) {
+      for (let tx = 0; tx < map.width; tx++) {
+        const tile = map.tiles[map.idx(tx, ty)];
+        const sx = tx * tileSize;
+        const sy = ty * tileSize;
+        if (tile === TILE.WALL) {
+          this._drawAutoWall(sctx, map, tx, ty, sx, sy, tileSize);
+        } else if (tile === TILE.PILLAR) {
+          this._drawPillar(sctx, map, tx, ty, sx, sy, tileSize);
+        }
+      }
+    }
+
+    // 4. Bake static 2x1 stone door frames over flanking wall ends
+    const frameImg = this.assets.get('door_frame_a');
+    if (frameImg) {
+      for (let ty = 0; ty < map.height; ty++) {
+        for (let tx = 0; tx < map.width; tx++) {
+          const tile = map.tiles[map.idx(tx, ty)];
+          if (tile !== TILE.DOOR_CLOSED && tile !== TILE.DOOR_OPEN) continue;
+          const orient = map.getDoorOrientation(tx, ty);
+          const sx = tx * tileSize;
+          const sy = ty * tileSize;
+
+          sctx.save();
+          sctx.translate(sx + tileSize / 2, sy + tileSize / 2);
+          if (orient === 'v') sctx.rotate(HALF_PI);
+          sctx.drawImage(frameImg, -tileSize, -tileSize / 2, tileSize * 2, tileSize);
+          sctx.restore();
+        }
+      }
+    }
+
+    sctx.restore();
   }
 
   render(state, timeSec) {
@@ -84,24 +216,49 @@ export class Renderer {
       floatingTexts,
       camera,
       hoverTile,
+      visibilityVersion,
     } = state;
     const ctx = this.ctx;
     const tileSize = CONFIG.TILE_SIZE;
 
-    if (this._cachedWallMap !== map) {
-      this._cachedWallMap = map;
+    // Pre-bake static dungeon layer once whenever the floor changes
+    if (this._cachedMap !== map) {
+      this._cachedMap = map;
       this._wallLayout = this._buildWallLayout(map);
+      this._bakeStaticFloor(map);
+      this._minimapCacheMap = null;
     }
 
     ctx.save();
     ctx.scale(this.dpr, this.dpr);
     ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
+    ctx.imageSmoothingQuality = 'medium';
 
     ctx.fillStyle = '#070606';
     ctx.fillRect(0, 0, this.width, this.height);
 
     const cam = camera.getOffset(this.width, this.height);
+
+    // Pass 1: Blit the entire visible static dungeon in ONE drawImage call!
+    const srcX = Math.max(0, cam.x);
+    const srcY = Math.max(0, cam.y);
+    const srcRight = Math.min(this._staticCanvas.width, cam.x + this.width);
+    const srcBottom = Math.min(this._staticCanvas.height, cam.y + this.height);
+    const srcW = srcRight - srcX;
+    const srcH = srcBottom - srcY;
+    if (srcW > 0 && srcH > 0) {
+      ctx.drawImage(
+        this._staticCanvas,
+        srcX,
+        srcY,
+        srcW,
+        srcH,
+        srcX - cam.x,
+        srcY - cam.y,
+        srcW,
+        srcH
+      );
+    }
 
     const startX = Math.max(0, Math.floor(cam.x / tileSize) - 1);
     const endX = Math.min(map.width - 1, Math.ceil((cam.x + this.width) / tileSize) + 1);
@@ -112,106 +269,26 @@ export class Renderer {
       Math.sin(timeSec * CONFIG.TORCH_FLICKER_SPEED) * CONFIG.TORCH_FLICKER_AMOUNT +
       Math.sin(timeSec * 14.3) * (CONFIG.TORCH_FLICKER_AMOUNT * 0.45);
 
-    const theme = map.theme;
-    const baseFloorSheet = this.assets.get(theme.floorKey) || this.assets.get('floor_stone_a');
-    const damagedFloorSheet = this.assets.get(theme.damagedFloorKey) || baseFloorSheet;
-    const grungeA = this.assets.get('floor_grunge_a');
-    const grungeB = this.assets.get('floor_grunge_b');
-
-    // Pass 1: Floor tiles, localized damaged floor areas, and depth-scaled Grunge A/B overlays
-    for (let ty = startY; ty <= endY; ty++) {
-      for (let tx = startX; tx <= endX; tx++) {
-        const idx = map.idx(tx, ty);
-        if (!map.explored[idx]) continue;
-
-        const tile = map.tiles[idx];
-        if (tile === TILE.VOID) continue;
-
-        const sx = tx * tileSize - cam.x;
-        const sy = ty * tileSize - cam.y;
-        const isDamaged = map.damagedMask[idx] === 1;
-        const sheet = isDamaged ? damagedFloorSheet : baseFloorSheet;
-
-        if (tile === TILE.WALL) {
-          this._drawFloorQuadrantsUnderWall(ctx, map, tx, ty, sx, sy, tileSize, sheet);
-        } else {
-          const alphaA = isDamaged ? theme.damagedGrungeA : theme.grungeAAlpha;
-          const alphaB = isDamaged ? theme.damagedGrungeB : theme.grungeBAlpha;
-          this._drawFloorTile(ctx, sheet, grungeA, grungeB, alphaA, alphaB, tx, ty, sx, sy, tileSize);
-        }
-      }
-    }
-
-    // Pass 2: Level Transition Pieces (Slate Stairs & 2x2 Broken Floor Grates)
-    if (map.upTransition) {
-      this._drawTransition(ctx, map, map.upTransition, 'up', cam, tileSize);
-    }
-    if (map.downTransition) {
-      this._drawTransition(ctx, map, map.downTransition, 'down', cam, tileSize);
-    }
-
-    // Pass 3: Modular Auto-Tiled Slate Walls (3x1 / 2x1 / 1x1) & Pillars
-    for (let ty = startY; ty <= endY; ty++) {
-      for (let tx = startX; tx <= endX; tx++) {
-        const idx = map.idx(tx, ty);
-        if (!map.explored[idx]) continue;
-
-        const tile = map.tiles[idx];
-        const sx = tx * tileSize - cam.x;
-        const sy = ty * tileSize - cam.y;
-
-        if (tile === TILE.WALL) {
-          this._drawAutoWall(ctx, map, tx, ty, sx, sy, tileSize);
-        } else if (tile === TILE.PILLAR) {
-          this._drawPillar(ctx, map, tx, ty, sx, sy, tileSize);
-        }
-      }
-    }
-
-    // Doors drawn after walls so 2x1 stone door frames sit over flanking wall ends
+    // Pass 2: Dynamic door leaves (closed or swung open) for visible/explored doors only
     for (let ty = startY; ty <= endY; ty++) {
       for (let tx = startX; tx <= endX; tx++) {
         const idx = map.idx(tx, ty);
         if (!map.explored[idx]) continue;
         const tile = map.tiles[idx];
         if (tile === TILE.DOOR_CLOSED || tile === TILE.DOOR_OPEN) {
-          const sx = tx * tileSize - cam.x;
-          const sy = ty * tileSize - cam.y;
-          this._drawDoor(ctx, map, tx, ty, tile, sx, sy, tileSize);
+          this._drawDoorLeaf(ctx, map, tx, ty, tile, tx * tileSize - cam.x, ty * tileSize - cam.y, tileSize);
         }
       }
     }
 
-    // Pass 4: Fog-of-war & dynamic torchlight darkness per tile
-    for (let ty = startY; ty <= endY; ty++) {
-      for (let tx = startX; tx <= endX; tx++) {
-        const idx = map.idx(tx, ty);
-        if (!map.explored[idx]) continue;
-        if (map.tiles[idx] === TILE.VOID) continue;
+    // Pass 3: Batched fog-of-war & dynamic torchlight shading
+    this._drawLightingAndFog(ctx, map, startX, endX, startY, endY, cam, tileSize, flicker);
 
-        const sx = tx * tileSize - cam.x;
-        const sy = ty * tileSize - cam.y;
-
-        if (!map.visible[idx]) {
-          ctx.fillStyle = 'rgba(6, 5, 5, 0.72)';
-          ctx.fillRect(sx, sy, tileSize, tileSize);
-        } else {
-          const light = Math.max(0.2, Math.min(1, map.lightLevel[idx] + flicker));
-          const darkness = (1 - light) * 0.72;
-          if (darkness > 0.01) {
-            ctx.fillStyle = `rgba(9, 6, 5, ${darkness.toFixed(3)})`;
-            ctx.fillRect(sx, sy, tileSize, tileSize);
-          }
-        }
-      }
-    }
-
-    // Pass 5: Flickering wall torches
+    // Pass 4: Flickering wall torches
     this._drawTorches(ctx, map, cam, tileSize, timeSec);
 
-    // Pass 6: Click-to-move waypoints & hovered tile highlight
+    // Pass 5: Click-to-move waypoints & hovered tile highlight
     if (player.path.length > 0) {
-      ctx.save();
       ctx.fillStyle = 'rgba(223, 179, 86, 0.38)';
       for (const node of player.path) {
         const px = node.x * tileSize - cam.x;
@@ -220,7 +297,6 @@ export class Renderer {
         ctx.arc(px, py, 3, 0, Math.PI * 2);
         ctx.fill();
       }
-      ctx.restore();
     }
 
     if (hoverTile && map.inBounds(hoverTile.tx, hoverTile.ty)) {
@@ -243,7 +319,7 @@ export class Renderer {
       }
     }
 
-    // Pass 7: Visible loot pickups
+    // Pass 6: Visible loot pickups
     for (const item of loot) {
       const ix = Math.floor(item.x);
       const iy = Math.floor(item.y);
@@ -251,7 +327,7 @@ export class Renderer {
       this._drawLoot(ctx, item, cam, tileSize, timeSec);
     }
 
-    // Pass 8: Visible enemies
+    // Pass 7: Visible enemies
     for (const enemy of enemies) {
       if (enemy.dead) continue;
       const ex = Math.floor(enemy.x);
@@ -260,23 +336,69 @@ export class Renderer {
       this._drawEnemy(ctx, enemy, cam, tileSize, player.targetEnemy === enemy);
     }
 
-    // Pass 9: Playable Hero Token
+    // Pass 8: Playable Hero Token
     this._drawPlayer(ctx, player, cam, tileSize);
 
-    // Pass 10: Projectiles & spell VFX
+    // Pass 9: Projectiles & spell VFX
     this._drawProjectiles(ctx, projectiles, cam, tileSize);
     this._drawEffects(ctx, effects, cam, tileSize);
 
-    // Pass 11: Warm radial torchlight aura & vignette
+    // Pass 10: Warm radial torchlight aura + pre-baked viewport vignette
     this._drawAtmosphere(ctx, player, cam, tileSize, flicker);
 
-    // Pass 12: Floating combat text
+    // Pass 11: Floating combat text
     this._drawFloatingTexts(ctx, floatingTexts, cam, tileSize);
 
     ctx.restore();
 
+    // Cached automap (only rebuilds tile grid when visibility/doors change)
     if (this.minimapCtx) {
-      this._drawMinimap(map, player, enemies);
+      this._drawMinimap(map, player, enemies, visibilityVersion);
+    }
+  }
+
+  _drawLightingAndFog(ctx, map, startX, endX, startY, endY, cam, tileSize, flicker) {
+    // Batch consecutive unexplored or fogged tiles per row into single fillRect spans
+    for (let ty = startY; ty <= endY; ty++) {
+      const sy = ty * tileSize - cam.y;
+      let tx = startX;
+
+      while (tx <= endX) {
+        const idx = map.idx(tx, ty);
+
+        // Unexplored tiles: solid abyss black (hides baked static map cleanly)
+        if (!map.explored[idx]) {
+          const runStart = tx;
+          while (tx <= endX && !map.explored[map.idx(tx, ty)]) {
+            tx++;
+          }
+          ctx.fillStyle = '#070606';
+          ctx.fillRect(runStart * tileSize - cam.x, sy, (tx - runStart) * tileSize, tileSize);
+          continue;
+        }
+
+        // Explored but currently out of sight: dim fog-of-war
+        if (!map.visible[idx]) {
+          const runStart = tx;
+          while (tx <= endX && map.explored[map.idx(tx, ty)] && !map.visible[map.idx(tx, ty)]) {
+            tx++;
+          }
+          ctx.fillStyle = 'rgba(6, 5, 5, 0.72)';
+          ctx.fillRect(runStart * tileSize - cam.x, sy, (tx - runStart) * tileSize, tileSize);
+          continue;
+        }
+
+        // Currently visible tile: subtle torchlight distance falloff
+        if (map.tiles[idx] !== TILE.VOID) {
+          const light = Math.max(0.2, Math.min(1, map.lightLevel[idx] + flicker));
+          const darkness = (1 - light) * 0.72;
+          if (darkness > 0.015) {
+            ctx.fillStyle = `rgba(9, 6, 5, ${darkness.toFixed(2)})`;
+            ctx.fillRect(tx * tileSize - cam.x, sy, tileSize, tileSize);
+          }
+        }
+        tx++;
+      }
     }
   }
 
@@ -305,7 +427,6 @@ export class Renderer {
       ctx.drawImage(floorSheet, sx, sy, size, size);
     }
 
-    // Layered Grunge_B (damp water stains) and Grunge_A (scuffed soot/grime)
     if (grungeB && alphaB > 0.01) {
       this._drawGrungeSlice(ctx, grungeB, alphaB, tx, ty, sx, sy, size, 0);
     }
@@ -380,21 +501,9 @@ export class Renderer {
     }
   }
 
-  _drawTransition(ctx, map, tr, direction, cam, tileSize) {
-    let anyExplored = false;
-    for (let dy = 0; dy < tr.h; dy++) {
-      for (let dx = 0; dx < tr.w; dx++) {
-        const tx = tr.x + dx;
-        const ty = tr.y + dy;
-        if (map.inBounds(tx, ty) && map.explored[map.idx(tx, ty)]) {
-          anyExplored = true;
-        }
-      }
-    }
-    if (!anyExplored) return;
-
-    const sx = tr.x * tileSize - cam.x;
-    const sy = tr.y * tileSize - cam.y;
+  _drawTransitionBaked(ctx, tr, direction, tileSize) {
+    const sx = tr.x * tileSize;
+    const sy = tr.y * tileSize;
     const dw = tr.w * tileSize;
     const dh = tr.h * tileSize;
 
@@ -404,7 +513,6 @@ export class Renderer {
       if (img) {
         ctx.drawImage(img, sx, sy, dw, dh);
       }
-      // Subtle directional ring glow (gold = down into abyss, silver-cyan = climb up)
       ctx.strokeStyle =
         direction === 'down'
           ? 'rgba(232, 178, 76, 0.58)'
@@ -418,7 +526,6 @@ export class Renderer {
       const crop = STAIR_CROPS[tr.kind];
       if (img) {
         ctx.translate(sx + dw / 2, sy + dh / 2);
-        // Flip ascending stairs 180 deg so steps visually rise toward the upper level
         if (direction === 'up') {
           ctx.rotate(Math.PI);
         }
@@ -440,7 +547,6 @@ export class Renderer {
       }
       ctx.restore();
       ctx.save();
-      // Subtle directional rim framing the stairs
       ctx.strokeStyle =
         direction === 'down'
           ? 'rgba(232, 178, 76, 0.62)'
@@ -479,11 +585,6 @@ export class Renderer {
     );
   }
 
-  /**
-   * Precomputes modular wall placements for every TILE.WALL cell on the floor.
-   * Clean vs. cracked (J1 vs. J2) selection is governed by the level's decay
-   * theme and localized damaged rooms (`map.damagedMask`).
-   */
   _buildWallLayout(map) {
     const layout = new Array(map.width * map.height).fill(null);
     const masks = new Uint8Array(map.width * map.height);
@@ -637,6 +738,7 @@ export class Renderer {
     const ih = img.naturalHeight || img.height;
 
     ctx.save();
+    // Baked ONCE onto _staticCanvas so drop shadows have zero per-frame cost!
     ctx.shadowColor = 'rgba(0, 0, 0, 0.52)';
     ctx.shadowBlur = 7;
     ctx.shadowOffsetX = 0;
@@ -687,12 +789,11 @@ export class Renderer {
     ctx.restore();
   }
 
-  _drawDoor(ctx, map, tx, ty, tile, sx, sy, size) {
+  _drawDoorLeaf(ctx, map, tx, ty, tile, sx, sy, size) {
     const orient = map.getDoorOrientation(tx, ty);
     const isVertical = orient === 'v';
     const isOpen = tile === TILE.DOOR_OPEN;
 
-    const frameImg = this.assets.get('door_frame_a');
     const style = map.theme.doorStyle;
     let doorKey = 'door_slate_d';
     if (style === 'e') doorKey = 'door_slate_e';
@@ -700,6 +801,7 @@ export class Renderer {
       doorKey = map.variants[map.idx(tx, ty)] < 50 ? 'door_slate_e' : 'door_slate_d';
     }
     const doorImg = this.assets.get(doorKey);
+    if (!doorImg) return;
 
     ctx.save();
     ctx.translate(sx + size / 2, sy + size / 2);
@@ -707,27 +809,14 @@ export class Renderer {
       ctx.rotate(HALF_PI);
     }
 
-    if (frameImg) {
-      ctx.drawImage(frameImg, -size, -size / 2, size * 2, size);
+    if (isOpen) {
+      const hingeX = size * 0.42;
+      ctx.translate(hingeX, 0);
+      ctx.rotate(-Math.PI * 0.44);
+      ctx.drawImage(doorImg, -size / 2 - hingeX, -size / 2, size, size);
+    } else {
+      ctx.drawImage(doorImg, -size / 2, -size / 2, size, size);
     }
-
-    if (doorImg) {
-      ctx.save();
-      ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
-      ctx.shadowBlur = 5;
-      ctx.shadowOffsetY = 2;
-
-      if (isOpen) {
-        const hingeX = size * 0.42;
-        ctx.translate(hingeX, 0);
-        ctx.rotate(-Math.PI * 0.44);
-        ctx.drawImage(doorImg, -size / 2 - hingeX, -size / 2, size, size);
-      } else {
-        ctx.drawImage(doorImg, -size / 2, -size / 2, size, size);
-      }
-      ctx.restore();
-    }
-
     ctx.restore();
   }
 
@@ -739,15 +828,20 @@ export class Renderer {
 
       const px = torch.x * tileSize - cam.x;
       const py = torch.y * tileSize - cam.y;
-      const pulse = 0.86 + Math.sin(timeSec * 10 + torch.phase) * 0.14;
+      if (px < -tileSize * 2 || px > this.width + tileSize * 2 || py < -tileSize * 2 || py > this.height + tileSize * 2) {
+        continue;
+      }
 
-      const grad = ctx.createRadialGradient(px, py, 2, px, py, tileSize * 1.55 * pulse);
-      grad.addColorStop(0, 'rgba(255, 178, 72, 0.36)');
-      grad.addColorStop(0.5, 'rgba(216, 114, 34, 0.12)');
+      const pulse = 0.86 + Math.sin(timeSec * 10 + torch.phase) * 0.14;
+      const haloR = tileSize * 1.55 * pulse;
+
+      const grad = ctx.createRadialGradient(px, py, 2, px, py, haloR);
+      grad.addColorStop(0, 'rgba(255, 178, 72, 0.34)');
+      grad.addColorStop(0.5, 'rgba(216, 114, 34, 0.11)');
       grad.addColorStop(1, 'rgba(216, 114, 34, 0)');
       ctx.fillStyle = grad;
       ctx.beginPath();
-      ctx.arc(px, py, tileSize * 1.55 * pulse, 0, Math.PI * 2);
+      ctx.arc(px, py, haloR, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.fillStyle = '#3b2e26';
@@ -769,7 +863,6 @@ export class Renderer {
     const px = item.x * tileSize - cam.x;
     const py = item.y * tileSize - cam.y + Math.sin(timeSec * 4 + item.x) * 1.6;
 
-    ctx.save();
     ctx.fillStyle = 'rgba(0,0,0,0.45)';
     ctx.beginPath();
     ctx.ellipse(px, py + 7, 8, 4, 0, 0, Math.PI * 2);
@@ -796,7 +889,6 @@ export class Renderer {
       ctx.fillStyle = '#8b6f4e';
       ctx.fillRect(px - 2.5, py - 7, 5, 3);
     }
-    ctx.restore();
   }
 
   _drawEnemy(ctx, enemy, cam, tileSize, isTargeted) {
@@ -807,8 +899,6 @@ export class Renderer {
     const sprite = this.assets.getEnemy(enemy.kind);
     const spriteSpec = getEnemySpriteSpec(enemy.kind);
 
-    ctx.save();
-
     if (isTargeted) {
       ctx.strokeStyle = 'rgba(232, 68, 60, 0.9)';
       ctx.lineWidth = 2;
@@ -818,7 +908,7 @@ export class Renderer {
     }
 
     if (enemy.isEnraged) {
-      ctx.strokeStyle = 'rgba(235, 118, 42, 0.85)';
+      ctx.strokeStyle = 'rgba(235, 118, 42, 0.88)';
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.arc(px, py, r + 8, 0, Math.PI * 2);
@@ -835,14 +925,16 @@ export class Renderer {
       ctx.save();
       ctx.translate(px, py + bob);
       ctx.rotate(enemy.facingAngle - (spriteSpec.facingOffset || HALF_PI));
-      if (enemy.hitFlash > 0) {
-        ctx.filter = 'brightness(2.0) saturate(1.2)';
-      } else if (enemy.isEnraged) {
-        ctx.filter = 'brightness(1.15) saturate(1.25)';
-      }
       ctx.drawImage(sprite, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
-      ctx.filter = 'none';
       ctx.restore();
+
+      // Lightweight hit flash overlay (avoids slow ctx.filter software fallback)
+      if (enemy.hitFlash > 0) {
+        ctx.fillStyle = 'rgba(255, 240, 210, 0.55)';
+        ctx.beginPath();
+        ctx.arc(px, py + bob, r * 0.95, 0, Math.PI * 2);
+        ctx.fill();
+      }
     } else {
       ctx.fillStyle = enemy.hitFlash > 0 ? '#ffffff' : '#8c7442';
       ctx.beginPath();
@@ -860,8 +952,6 @@ export class Renderer {
       ctx.fillStyle = enemy.isEnraged ? '#f08a24' : '#c42428';
       ctx.fillRect(bx, by, Math.max(0, (enemy.hp / enemy.maxHp) * bw), bh);
     }
-
-    ctx.restore();
   }
 
   _drawPlayer(ctx, player, cam, tileSize) {
@@ -870,8 +960,6 @@ export class Renderer {
     const r = player.radius * tileSize;
     const bob = Math.sin(player.walkCycle) * 1.1;
     const heroToken = this.assets.getHero(player.heroId);
-
-    ctx.save();
 
     if (player.stunTimer > 0) {
       ctx.strokeStyle = 'rgba(116, 212, 255, 0.9)';
@@ -895,12 +983,13 @@ export class Renderer {
       grad.addColorStop(0, player.hero.attack.coreColor);
       grad.addColorStop(0.5, player.hero.attack.glowColor);
       grad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.save();
       ctx.globalAlpha = alpha * 0.9;
       ctx.fillStyle = grad;
       ctx.beginPath();
       ctx.arc(fx, fy, 20, 0, Math.PI * 2);
       ctx.fill();
-      ctx.globalAlpha = 1;
+      ctx.restore();
     }
 
     const shadowScale = (player.hero.drawScale || 0.9) * tileSize * 0.36;
@@ -911,24 +1000,28 @@ export class Renderer {
 
     if (heroToken) {
       const drawSize = tileSize * (player.hero.drawScale || 0.9);
+      ctx.save();
       ctx.translate(px, py + bob);
       ctx.rotate(player.facingAngle - (player.hero.facingOffset || 0));
+      ctx.drawImage(heroToken, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
+      ctx.restore();
 
       if (player.hitFlash > 0) {
-        ctx.filter = 'brightness(1.85) saturate(1.4)';
+        ctx.fillStyle = 'rgba(255, 110, 90, 0.45)';
+        ctx.beginPath();
+        ctx.arc(px, py + bob, r * 0.95, 0, Math.PI * 2);
+        ctx.fill();
       }
-      ctx.drawImage(heroToken, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
-      ctx.filter = 'none';
     } else {
+      ctx.save();
       ctx.translate(px, py + bob);
       ctx.rotate(player.facingAngle);
       ctx.fillStyle = player.hitFlash > 0 ? '#ffffff' : '#6c1b1d';
       ctx.beginPath();
       ctx.arc(0, 0, r, 0, Math.PI * 2);
       ctx.fill();
+      ctx.restore();
     }
-
-    ctx.restore();
   }
 
   _drawProjectiles(ctx, projectiles, cam, tileSize) {
@@ -938,7 +1031,6 @@ export class Renderer {
       const tailX = (p.x - p.vx * 0.045) * tileSize - cam.x;
       const tailY = (p.y - p.vy * 0.045) * tileSize - cam.y;
 
-      ctx.save();
       ctx.strokeStyle = p.trailColor;
       ctx.lineWidth = 6;
       ctx.lineCap = 'round';
@@ -960,7 +1052,6 @@ export class Renderer {
       ctx.beginPath();
       ctx.arc(px, py, 3.6, 0, Math.PI * 2);
       ctx.fill();
-      ctx.restore();
     }
   }
 
@@ -1009,23 +1100,16 @@ export class Renderer {
     warmGrad.addColorStop(0.55, 'rgba(205, 118, 42, 0.03)');
     warmGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = warmGrad;
-    ctx.fillRect(0, 0, this.width, this.height);
+    ctx.beginPath();
+    ctx.arc(px, py, torchR, 0, Math.PI * 2);
+    ctx.fill();
 
-    const vig = ctx.createRadialGradient(
-      this.width / 2,
-      this.height / 2,
-      Math.min(this.width, this.height) * 0.34,
-      this.width / 2,
-      this.height / 2,
-      Math.max(this.width, this.height) * 0.72
-    );
-    vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
-    vig.addColorStop(1, 'rgba(0, 0, 0, 0.56)');
-    ctx.fillStyle = vig;
-    ctx.fillRect(0, 0, this.width, this.height);
+    // Blit pre-baked dark cathedral vignette
+    ctx.drawImage(this._vignetteCanvas, 0, 0);
   }
 
   _drawFloatingTexts(ctx, floatingTexts, cam, tileSize) {
+    if (floatingTexts.length === 0) return;
     ctx.save();
     ctx.textAlign = 'center';
     for (const ft of floatingTexts) {
@@ -1044,50 +1128,65 @@ export class Renderer {
     ctx.restore();
   }
 
-  _drawMinimap(map, player, enemies) {
-    const ctx = this.minimapCtx;
+  _drawMinimap(map, player, enemies, visibilityVersion) {
     const cw = this.minimapCanvas.width;
     const ch = this.minimapCanvas.height;
-
-    ctx.fillStyle = '#080706';
-    ctx.fillRect(0, 0, cw, ch);
-
     const scale = Math.min(cw / map.width, ch / map.height);
     const offX = Math.floor((cw - map.width * scale) / 2);
     const offY = Math.floor((ch - map.height * scale) / 2);
 
-    for (let y = 0; y < map.height; y++) {
-      for (let x = 0; x < map.width; x++) {
-        const idx = map.idx(x, y);
-        if (!map.explored[idx]) continue;
+    // Only rebuild the static explored minimap when visibility or doors actually changed
+    if (this._minimapCacheMap !== map || this._minimapCacheVersion !== visibilityVersion) {
+      this._minimapCacheMap = map;
+      this._minimapCacheVersion = visibilityVersion;
 
-        const tile = map.tiles[idx];
-        if (tile === TILE.VOID) continue;
+      if (this._minimapStaticCanvas.width !== cw || this._minimapStaticCanvas.height !== ch) {
+        this._minimapStaticCanvas.width = cw;
+        this._minimapStaticCanvas.height = ch;
+      }
 
-        if (tile === TILE.WALL) {
-          ctx.fillStyle = map.visible[idx] ? '#685f57' : '#35302c';
-        } else if (tile === TILE.PILLAR) {
-          ctx.fillStyle = '#8b7f72';
-        } else if (tile === TILE.DOOR_CLOSED) {
-          ctx.fillStyle = '#c9883a';
-        } else if (tile === TILE.DOOR_OPEN) {
-          ctx.fillStyle = '#735634';
-        } else if (tile === TILE.STAIRS_DOWN) {
-          ctx.fillStyle = '#f2c85b';
-        } else if (tile === TILE.STAIRS_UP) {
-          ctx.fillStyle = '#7ec8e3';
-        } else {
-          ctx.fillStyle = map.visible[idx] ? '#2a2521' : '#181412';
+      const mctx = this._minimapStaticCtx;
+      mctx.fillStyle = '#080706';
+      mctx.fillRect(0, 0, cw, ch);
+
+      const cell = Math.ceil(scale);
+      for (let y = 0; y < map.height; y++) {
+        for (let x = 0; x < map.width; x++) {
+          const idx = map.idx(x, y);
+          if (!map.explored[idx]) continue;
+
+          const tile = map.tiles[idx];
+          if (tile === TILE.VOID) continue;
+
+          if (tile === TILE.WALL) {
+            mctx.fillStyle = map.visible[idx] ? '#685f57' : '#35302c';
+          } else if (tile === TILE.PILLAR) {
+            mctx.fillStyle = '#8b7f72';
+          } else if (tile === TILE.DOOR_CLOSED) {
+            mctx.fillStyle = '#c9883a';
+          } else if (tile === TILE.DOOR_OPEN) {
+            mctx.fillStyle = '#735634';
+          } else if (tile === TILE.STAIRS_DOWN) {
+            mctx.fillStyle = '#f2c85b';
+          } else if (tile === TILE.STAIRS_UP) {
+            mctx.fillStyle = '#7ec8e3';
+          } else {
+            mctx.fillStyle = map.visible[idx] ? '#2a2521' : '#181412';
+          }
+
+          mctx.fillRect(
+            offX + Math.floor(x * scale),
+            offY + Math.floor(y * scale),
+            cell,
+            cell
+          );
         }
-
-        ctx.fillRect(
-          offX + Math.floor(x * scale),
-          offY + Math.floor(y * scale),
-          Math.ceil(scale),
-          Math.ceil(scale)
-        );
       }
     }
+
+    // Blit cached minimap + draw moving entities only
+    const ctx = this.minimapCtx;
+    ctx.drawImage(this._minimapStaticCanvas, 0, 0);
 
     ctx.fillStyle = '#e03c3c';
     for (const enemy of enemies) {

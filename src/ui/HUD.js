@@ -133,39 +133,100 @@ export class HUD {
   }
 
   update(player, floorName, depth, interactPrompt) {
-    const hpPct = Math.max(0, Math.min(100, (player.hp / player.maxHp) * 100));
-    const mpPct = Math.max(0, Math.min(100, (player.mp / player.maxMp) * 100));
-    const xpPct = Math.max(0, Math.min(100, (player.xp / player.xpToNext) * 100));
+    if (!this._prev) this._prev = {};
+    const prev = this._prev;
 
-    this.el.floorBadge.textContent = floorName || `Candlekeep Underlevel — Depth ${depth}`;
-    this.el.gold.textContent = String(player.gold);
-    this.el.level.textContent = String(player.level);
+    const hpPct = `${Math.max(0, Math.min(100, (player.hp / player.maxHp) * 100)).toFixed(1)}%`;
+    const mpPct = `${Math.max(0, Math.min(100, (player.mp / player.maxMp) * 100)).toFixed(1)}%`;
+    const xpPct = `${Math.max(0, Math.min(100, (player.xp / player.xpToNext) * 100)).toFixed(1)}%`;
 
-    this.el.hpFill.style.height = `${hpPct.toFixed(1)}%`;
-    this.el.hpText.textContent = `${Math.ceil(player.hp)}/${player.maxHp}`;
-
-    this.el.mpFill.style.height = `${mpPct.toFixed(1)}%`;
-    this.el.mpText.textContent = `${Math.floor(player.mp)}/${player.maxMp}`;
-
-    this.el.xpFill.style.width = `${xpPct.toFixed(1)}%`;
-    this.el.xpText.textContent = `${player.xp} / ${player.xpToNext}`;
-
-    this.el.hpCount.textContent = String(player.hpPotions);
-    this.el.mpCount.textContent = String(player.mpPotions);
-    this.el.minimapCoords.textContent = `${player.tileX}, ${player.tileY}`;
-
-    if (interactPrompt && !player.dead && !this.isHeroModalOpen()) {
-      this.el.interactHint.textContent = interactPrompt;
-      this.el.interactHint.classList.remove('hidden');
-    } else {
-      this.el.interactHint.classList.add('hidden');
+    const floorLabel = floorName || `Candlekeep Underlevel — Depth ${depth}`;
+    if (prev.floorLabel !== floorLabel) {
+      prev.floorLabel = floorLabel;
+      this.el.floorBadge.textContent = floorLabel;
     }
 
-    if (player.dead && !this.isHeroModalOpen()) {
-      this.el.gameoverSummary.textContent = `${player.hero.fullName} fell in ${floorName} with ${player.gold} gold (Level ${player.level}).`;
-      this.el.gameoverOverlay.classList.remove('hidden');
-    } else {
-      this.el.gameoverOverlay.classList.add('hidden');
+    const goldStr = String(player.gold);
+    if (prev.gold !== goldStr) {
+      prev.gold = goldStr;
+      this.el.gold.textContent = goldStr;
+    }
+
+    const levelStr = String(player.level);
+    if (prev.level !== levelStr) {
+      prev.level = levelStr;
+      this.el.level.textContent = levelStr;
+    }
+
+    if (prev.hpPct !== hpPct) {
+      prev.hpPct = hpPct;
+      this.el.hpFill.style.height = hpPct;
+    }
+    const hpText = `${Math.ceil(player.hp)}/${player.maxHp}`;
+    if (prev.hpText !== hpText) {
+      prev.hpText = hpText;
+      this.el.hpText.textContent = hpText;
+    }
+
+    if (prev.mpPct !== mpPct) {
+      prev.mpPct = mpPct;
+      this.el.mpFill.style.height = mpPct;
+    }
+    const mpText = `${Math.floor(player.mp)}/${player.maxMp}`;
+    if (prev.mpText !== mpText) {
+      prev.mpText = mpText;
+      this.el.mpText.textContent = mpText;
+    }
+
+    if (prev.xpPct !== xpPct) {
+      prev.xpPct = xpPct;
+      this.el.xpFill.style.width = xpPct;
+    }
+    const xpText = `${player.xp} / ${player.xpToNext}`;
+    if (prev.xpText !== xpText) {
+      prev.xpText = xpText;
+      this.el.xpText.textContent = xpText;
+    }
+
+    const hpCount = String(player.hpPotions);
+    if (prev.hpCount !== hpCount) {
+      prev.hpCount = hpCount;
+      this.el.hpCount.textContent = hpCount;
+    }
+    const mpCount = String(player.mpPotions);
+    if (prev.mpCount !== mpCount) {
+      prev.mpCount = mpCount;
+      this.el.mpCount.textContent = mpCount;
+    }
+
+    const coords = `${player.tileX}, ${player.tileY}`;
+    if (prev.coords !== coords) {
+      prev.coords = coords;
+      this.el.minimapCoords.textContent = coords;
+    }
+
+    const modalOpen = this.isHeroModalOpen();
+    const showHint = Boolean(interactPrompt && !player.dead && !modalOpen);
+    const hintKey = showHint ? interactPrompt : '';
+    if (prev.hintKey !== hintKey) {
+      prev.hintKey = hintKey;
+      if (showHint) {
+        this.el.interactHint.textContent = interactPrompt;
+        this.el.interactHint.classList.remove('hidden');
+      } else {
+        this.el.interactHint.classList.add('hidden');
+      }
+    }
+
+    const showDead = Boolean(player.dead && !modalOpen);
+    if (prev.showDead !== showDead) {
+      prev.showDead = showDead;
+      if (showDead) {
+        this.el.gameoverSummary.textContent = `${player.hero.fullName} fell in ${floorName} with ${player.gold} gold (Level ${player.level}).`;
+        this.el.gameoverOverlay.classList.remove('hidden');
+      } else {
+        this.el.gameoverOverlay.classList.add('hidden');
+      }
     }
   }
 

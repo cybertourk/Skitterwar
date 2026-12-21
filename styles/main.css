@@ -236,6 +236,21 @@ kbd {
   z-index: 5;
 }
 
+.perf-badge {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  padding: 4px 9px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: #d7c7ad;
+  background: rgba(15, 12, 10, 0.84);
+  border: 1px solid var(--border-iron);
+  border-radius: 3px;
+  pointer-events: none;
+  z-index: 6;
+}
+
 .hidden {
   display: none !important;
 }
