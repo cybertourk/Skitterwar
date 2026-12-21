@@ -38,7 +38,8 @@ function isInteriorTile(tile) {
     tile === TILE.DOOR_CLOSED ||
     tile === TILE.STAIRS_DOWN ||
     tile === TILE.STAIRS_UP ||
-    tile === TILE.PILLAR
+    tile === TILE.PILLAR ||
+    tile === TILE.FURNITURE
   );
 }
 
@@ -166,6 +167,21 @@ export class Renderer {
     }
     if (map.downTransition) {
       this._drawTransitionBaked(sctx, map.downTransition, 'down', tileSize);
+    }
+
+    // 2b. Bake rugs directly on top of stone floors
+    if (map.furniture && map.furniture.length > 0) {
+      for (const item of map.furniture) {
+        if (item.layer === 'rug') {
+          this._drawFurniturePiece(sctx, item, tileSize, false);
+        }
+      }
+      // 2c. Bake solid furniture props (beds, bookcases, desks, tables, barrels, crates, rubble)
+      for (const item of map.furniture) {
+        if (item.layer !== 'rug') {
+          this._drawFurniturePiece(sctx, item, tileSize, true);
+        }
+      }
     }
 
     // 3. Bake modular walls & pillars WITH drop shadows (zero per-frame shadowBlur cost!)
@@ -306,7 +322,8 @@ export class Renderer {
         map.explored[hIdx] &&
         hTile !== TILE.VOID &&
         hTile !== TILE.WALL &&
-        hTile !== TILE.PILLAR
+        hTile !== TILE.PILLAR &&
+        hTile !== TILE.FURNITURE
       ) {
         const hx = hoverTile.tx * tileSize - cam.x;
         const hy = hoverTile.ty * tileSize - cam.y;
@@ -820,7 +837,35 @@ export class Renderer {
     ctx.restore();
   }
 
+  _drawFurniturePiece(ctx, item, tileSize, withShadow) {
+    const img = this.assets.getFurniture(item.key);
+    if (!img) return;
+
+    const cx = (item.x + item.w / 2) * tileSize;
+    const cy = (item.y + item.h / 2) * tileSize;
+    const isQuarterTurn = Math.abs(Math.abs(item.rot) - HALF_PI) < 0.05;
+    const drawW = (isQuarterTurn ? item.h : item.w) * tileSize;
+    const drawH = (isQuarterTurn ? item.w : item.h) * tileSize;
+
+    ctx.save();
+    if (withShadow) {
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.48)';
+      ctx.shadowBlur = 5;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 2;
+    }
+    ctx.translate(cx, cy);
+    if (item.rot) {
+      ctx.rotate(item.rot);
+    }
+    ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
+    ctx.restore();
+  }
+
   _drawTorches(ctx, map, cam, tileSize, timeSec) {
+    const spriteKey = map.depth <= 2 ? 'wall_sconce' : 'wall_torch';
+    const torchSprite = this.assets.getFurniture(spriteKey);
+
     for (const torch of map.torches) {
       const tx = Math.floor(torch.x);
       const ty = Math.floor(torch.y);
@@ -828,34 +873,43 @@ export class Renderer {
 
       const px = torch.x * tileSize - cam.x;
       const py = torch.y * tileSize - cam.y;
-      if (px < -tileSize * 2 || px > this.width + tileSize * 2 || py < -tileSize * 2 || py > this.height + tileSize * 2) {
+      if (
+        px < -tileSize * 2 ||
+        px > this.width + tileSize * 2 ||
+        py < -tileSize * 2 ||
+        py > this.height + tileSize * 2
+      ) {
         continue;
       }
 
       const pulse = 0.86 + Math.sin(timeSec * 10 + torch.phase) * 0.14;
       const haloR = tileSize * 1.55 * pulse;
 
-      const grad = ctx.createRadialGradient(px, py, 2, px, py, haloR);
+      const grad = ctx.createRadialGradient(px, py + 4, 2, px, py + 4, haloR);
       grad.addColorStop(0, 'rgba(255, 178, 72, 0.34)');
       grad.addColorStop(0.5, 'rgba(216, 114, 34, 0.11)');
       grad.addColorStop(1, 'rgba(216, 114, 34, 0)');
       ctx.fillStyle = grad;
       ctx.beginPath();
-      ctx.arc(px, py, haloR, 0, Math.PI * 2);
+      ctx.arc(px, py + 4, haloR, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.fillStyle = '#3b2e26';
-      ctx.fillRect(px - 2, py, 4, 7);
-
-      ctx.fillStyle = '#e87a24';
-      ctx.beginPath();
-      ctx.arc(px, py - 2, 4.4 * pulse, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = '#ffe59c';
-      ctx.beginPath();
-      ctx.arc(px, py - 3, 2.2 * pulse, 0, Math.PI * 2);
-      ctx.fill();
+      if (torchSprite) {
+        const tSize = tileSize * 0.72;
+        ctx.save();
+        ctx.translate(px, py + 2);
+        // Bracket is on East side of sprite -> rotate -90 deg so bracket mounts on North wall
+        ctx.rotate(-HALF_PI);
+        ctx.drawImage(torchSprite, -tSize / 2, -tSize / 2, tSize, tSize);
+        ctx.restore();
+      } else {
+        ctx.fillStyle = '#3b2e26';
+        ctx.fillRect(px - 2, py, 4, 7);
+        ctx.fillStyle = '#e87a24';
+        ctx.beginPath();
+        ctx.arc(px, py - 2, 4.4 * pulse, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
   }
 
@@ -1162,6 +1216,8 @@ export class Renderer {
             mctx.fillStyle = map.visible[idx] ? '#685f57' : '#35302c';
           } else if (tile === TILE.PILLAR) {
             mctx.fillStyle = '#8b7f72';
+          } else if (tile === TILE.FURNITURE) {
+            mctx.fillStyle = map.visible[idx] ? '#4c3c2e' : '#2a221b';
           } else if (tile === TILE.DOOR_CLOSED) {
             mctx.fillStyle = '#c9883a';
           } else if (tile === TILE.DOOR_OPEN) {

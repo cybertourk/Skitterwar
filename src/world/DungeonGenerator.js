@@ -1,4 +1,5 @@
 import { CONFIG } from '../config.js';
+import { populateDungeonFurniture } from './FurniturePlacer.js';
 import { getLevelTheme } from './LevelThemes.js';
 import { getFloorBlueprintSet } from './RoomBlueprints.js';
 import { TILE } from './TileTypes.js';
@@ -57,6 +58,7 @@ export class DungeonMap {
 
     this.zones = []; // Rooms & hallways with semantic names and furniture anchors
     this.rooms = []; // Room zones only (subset of zones)
+    this.furniture = []; // Placed rugs and solid room furniture props
     this.torches = [];
     this.spawn = { x: 2.5, y: 2.5 };
     this.returnSpawn = { x: 2.5, y: 2.5 };
@@ -451,8 +453,7 @@ export function generateDungeon(depth = 1) {
   map.spawn = findSafeStandSpot(map, startRoom, map.upTransition);
   map.returnSpawn = findSafeStandSpot(map, exitRoom, map.downTransition);
 
-  // 11. Place torches evenly along the main gallery & inside rooms, pillars in grand rooms,
-  // furniture anchor metadata for future furniture art, and widget brood spawns
+  // 11. Place torches along gallery & rooms, and symmetrical pillars in grand rooms
   for (let tx = mainHall.x + 3; tx < mainHall.x + mainHall.w - 2; tx += 7) {
     const ty = mainHall.y - 1;
     if (map.getTile(tx, ty) === TILE.WALL) {
@@ -461,7 +462,6 @@ export function generateDungeon(depth = 1) {
   }
 
   map.rooms.forEach((room) => {
-    // Wall torch along north wall of each room
     const ty = room.y - 1;
     for (let offset = 0; offset < room.w; offset++) {
       const candidateX =
@@ -480,7 +480,6 @@ export function generateDungeon(depth = 1) {
       }
     }
 
-    // Symmetrical pillars in large rooms (w >= 7 and h >= 6)
     if (room.kind === 'room' && room.w >= 7 && room.h >= 6) {
       const pillarSpots = [
         [room.x + 1, room.y + 1],
@@ -494,16 +493,17 @@ export function generateDungeon(depth = 1) {
         }
       }
     }
+  });
 
-    // Precompute safe interior furniture anchors (wall-edge & center tiles clear of doors/pillars)
-    room.furnitureAnchors = computeFurnitureAnchors(map, room);
+  // 12. Furnish every Candlekeep room according to its role BEFORE spawning enemies & loot
+  populateDungeonFurniture(map);
 
+  // 13. Spawn Skitterwidget & Kiddywidget broods and loot on remaining open floor tiles
+  map.rooms.forEach((room) => {
     if (room === startRoom) return; // keep entry landing safe
 
-    // Spawn Skitterwidget & Kiddywidget broods
     const packRoll = Math.random();
     if (room === exitRoom) {
-      // Guarded exit chamber
       spawnInRoom(map, room, 'skitterwidget');
       spawnInRoom(map, room, 'kiddywidget');
       if (depth >= 2) spawnInRoom(map, room, 'kiddywidget');
@@ -526,16 +526,19 @@ export function generateDungeon(depth = 1) {
     }
 
     if (Math.random() < 0.65) {
-      const lx = randInt(room.x + 1, room.x + room.w - 2);
-      const ly = randInt(room.y + 1, room.y + room.h - 2);
-      if (map.getTile(lx, ly) === TILE.FLOOR) {
-        map.lootSpawns.push({
-          x: lx + 0.5,
-          y: ly + 0.5,
-          kind:
-            Math.random() < 0.72 ? 'gold' : Math.random() < 0.6 ? 'hp_potion' : 'mp_potion',
-          amount: randInt(8, 22) * depth,
-        });
+      for (let tries = 0; tries < 8; tries++) {
+        const lx = randInt(room.x + 1, room.x + room.w - 2);
+        const ly = randInt(room.y + 1, room.y + room.h - 2);
+        if (map.getTile(lx, ly) === TILE.FLOOR) {
+          map.lootSpawns.push({
+            x: lx + 0.5,
+            y: ly + 0.5,
+            kind:
+              Math.random() < 0.72 ? 'gold' : Math.random() < 0.6 ? 'hp_potion' : 'mp_potion',
+            amount: randInt(8, 22) * depth,
+          });
+          break;
+        }
       }
     }
   });

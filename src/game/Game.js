@@ -9,7 +9,7 @@ import { Renderer } from '../render/Renderer.js';
 import { HUD } from '../ui/HUD.js';
 import { generateDungeon, getFloorDisplayName } from '../world/DungeonGenerator.js';
 import { findPath } from '../world/Pathfinding.js';
-import { TILE, isDoorTile, isSolidTile } from '../world/TileTypes.js';
+import { TILE, blocksSightTile, isDoorTile } from '../world/TileTypes.js';
 import { computeVisibility } from '../world/Visibility.js';
 
 function distToTransition(player, tr) {
@@ -439,7 +439,7 @@ export class Game {
       const t = i / steps;
       const px = this.player.x + (enemy.x - this.player.x) * t;
       const py = this.player.y + (enemy.y - this.player.y) * t;
-      if (isSolidTile(this.map.getTile(Math.floor(px), Math.floor(py)))) {
+      if (blocksSightTile(this.map.getTile(Math.floor(px), Math.floor(py)))) {
         return false;
       }
     }
@@ -748,7 +748,7 @@ export class Game {
       p.y += p.vy * dt;
       p.life -= dt;
 
-      if (p.life <= 0 || isSolidTile(this.map.getTile(Math.floor(p.x), Math.floor(p.y)))) {
+      if (p.life <= 0 || blocksSightTile(this.map.getTile(Math.floor(p.x), Math.floor(p.y)))) {
         this.effects.push({ kind: 'impact', x: p.x, y: p.y, color: p.glowColor, life: 0.16, maxLife: 0.16 });
         this.projectiles.splice(i, 1);
         continue;

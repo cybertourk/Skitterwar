@@ -9,7 +9,14 @@ export function findPath(map, startX, startY, goalX, goalY, allowClosedDoors = t
   if (startX === goalX && startY === goalY) return [];
 
   const goalTile = map.getTile(goalX, goalY);
-  if (goalTile === TILE.VOID || goalTile === TILE.WALL || goalTile === TILE.PILLAR) return [];
+  if (
+    goalTile === TILE.VOID ||
+    goalTile === TILE.WALL ||
+    goalTile === TILE.PILLAR ||
+    goalTile === TILE.FURNITURE
+  ) {
+    return [];
+  }
   if (goalTile === TILE.DOOR_CLOSED && !allowClosedDoors) return [];
 
   const key = (x, y) => y * map.width + x;
@@ -70,10 +77,17 @@ export function findPath(map, startX, startY, goalX, goalY, allowClosedDoors = t
       if (closed.has(nKey)) continue;
 
       const tile = map.getTile(nx, ny);
-      if (tile === TILE.VOID || tile === TILE.WALL || tile === TILE.PILLAR) continue;
+      if (
+        tile === TILE.VOID ||
+        tile === TILE.WALL ||
+        tile === TILE.PILLAR ||
+        tile === TILE.FURNITURE
+      ) {
+        continue;
+      }
       if (tile === TILE.DOOR_CLOSED && !allowClosedDoors) continue;
 
-      // Prevent diagonal corner cutting through walls, pillars, or closed doors
+      // Prevent diagonal corner cutting through walls, pillars, furniture, or closed doors
       if (dx !== 0 && dy !== 0) {
         const adj1 = map.getTile(cx + dx, cy);
         const adj2 = map.getTile(cx, cy + dy);
@@ -81,10 +95,12 @@ export function findPath(map, startX, startY, goalX, goalY, allowClosedDoors = t
           adj1 === TILE.WALL ||
           adj1 === TILE.VOID ||
           adj1 === TILE.PILLAR ||
+          adj1 === TILE.FURNITURE ||
           adj1 === TILE.DOOR_CLOSED ||
           adj2 === TILE.WALL ||
           adj2 === TILE.VOID ||
           adj2 === TILE.PILLAR ||
+          adj2 === TILE.FURNITURE ||
           adj2 === TILE.DOOR_CLOSED
         ) {
           continue;

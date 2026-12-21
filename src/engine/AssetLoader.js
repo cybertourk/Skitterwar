@@ -1,4 +1,9 @@
-import { ENEMY_MANIFEST, HERO_MANIFEST, TILE_MANIFEST } from '../assets/tileManifest.js';
+import {
+  ENEMY_MANIFEST,
+  FURNITURE_MANIFEST,
+  HERO_MANIFEST,
+  TILE_MANIFEST,
+} from '../assets/tileManifest.js';
 import { buildFallbackTileSet } from './FallbackTiles.js';
 
 function loadImage(src) {
@@ -19,10 +24,6 @@ function resolveRepoUrl(relPath) {
   return new URL(`../../${encodedPath}`, import.meta.url).href;
 }
 
-/**
- * Crops and downscales a high-res character token into a crisp 256x256
- * offscreen canvas once at startup for smooth 60 FPS canvas rendering.
- */
 function buildCachedTokenCanvas(img, crop, outSize = 256) {
   const canvas = document.createElement('canvas');
   canvas.width = outSize;
@@ -40,14 +41,27 @@ function buildCachedTokenCanvas(img, crop, outSize = 256) {
   return canvas;
 }
 
+function compositeBed(baseImg, blanketImg) {
+  const canvas = document.createElement('canvas');
+  canvas.width = baseImg.naturalWidth || baseImg.width;
+  canvas.height = baseImg.naturalHeight || baseImg.height;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(baseImg, 0, 0);
+  if (blanketImg) {
+    ctx.drawImage(blanketImg, 0, 0);
+  }
+  return canvas;
+}
+
 /**
- * Loads all modular dungeon tiles, playable hero tokens, and Skitterwidget /
- * Kiddywidget sprites from the repository with clean fallbacks.
+ * Loads all modular dungeon tiles, furniture & lighting props, playable hero
+ * tokens, and Skitterwidget/Kiddywidget sprites from the repository.
  */
 export class AssetLoader {
   constructor(tileSize = 56) {
     this.tileSize = tileSize;
     this.tiles = {};
+    this.furniture = {};
     this.heroes = {};
     this.heroUrls = {};
     this.enemies = {};
@@ -58,13 +72,11 @@ export class AssetLoader {
     const fallbacks = buildFallbackTileSet(this.tileSize);
     const customLoaded = new Map();
 
-    // 1. Load tile assets in parallel
+    // 1. Load dungeon tiles in parallel
     await Promise.all(
       TILE_MANIFEST.map(async (entry) => {
         const img = await loadImage(resolveRepoUrl(entry.path));
-        if (img) {
-          customLoaded.set(entry.key, img);
-        }
+        if (img) customLoaded.set(entry.key, img);
       })
     );
 
@@ -72,36 +84,49 @@ export class AssetLoader {
     for (const entry of TILE_MANIFEST) {
       if (customLoaded.has(entry.key)) {
         this.tiles[entry.key] = customLoaded.get(entry.key);
-        this.status.push({
-          ...entry,
-          source: 'custom',
-          note: 'Loaded from repository',
-        });
+        this.status.push({ ...entry, source: 'custom', note: 'Loaded from repository' });
       } else if (entry.inheritFrom && customLoaded.has(entry.inheritFrom)) {
         this.tiles[entry.key] = customLoaded.get(entry.inheritFrom);
-        this.status.push({
-          ...entry,
-          source: 'custom',
-          note: `Inherited from ${entry.inheritFrom}`,
-        });
+        this.status.push({ ...entry, source: 'custom', note: `Inherited from ${entry.inheritFrom}` });
       } else if (entry.optionalOverlay) {
         this.tiles[entry.key] = null;
-        this.status.push({
-          ...entry,
-          source: 'fallback',
-          note: 'Optional overlay not found',
-        });
+        this.status.push({ ...entry, source: 'fallback', note: 'Optional overlay not found' });
       } else {
         this.tiles[entry.key] = fallbacks[entry.fallbackKey] || fallbacks.floor;
-        this.status.push({
-          ...entry,
-          source: 'fallback',
-          note: 'Procedural stone fallback',
-        });
+        this.status.push({ ...entry, source: 'fallback', note: 'Procedural stone fallback' });
       }
     }
 
-    // 2. Load playable hero tokens
+    // 2. Load furniture, rugs, rubble, and wall torches/sconces in parallel
+    const loadedFurn = new Map();
+    await Promise.all(
+      FURNITURE_MANIFEST.map(async (entry) => {
+        const img = await loadImage(resolveRepoUrl(entry.path));
+        if (img) loadedFurn.set(entry.key, img);
+      })
+    );
+
+    for (const entry of FURNITURE_MANIFEST) {
+      const img = loadedFurn.get(entry.key) || null;
+      this.furniture[entry.key] = img;
+      this.status.push({
+        ...entry,
+        category: 'furniture',
+        source: img ? 'custom' : 'fallback',
+        note: img ? 'Loaded furniture PNG' : 'Missing furniture PNG',
+      });
+    }
+
+    // Pre-composite the 6 colored bed blankets cleanly onto the bed frame
+    const bedBase = this.furniture.bed_base;
+    if (bedBase) {
+      const colors = ['red', 'blue', 'brown', 'green', 'purple', 'black'];
+      for (const c of colors) {
+        this.furniture[`bed_${c}`] = compositeBed(bedBase, this.furniture[`blanket_${c}`]);
+      }
+    }
+
+    // 3. Load playable hero tokens
     await Promise.all(
       HERO_MANIFEST.map(async (hero) => {
         const url = resolveRepoUrl(hero.path);
@@ -131,7 +156,7 @@ export class AssetLoader {
       })
     );
 
-    // 3. Load construct enemy sprites (Skitterwidget & Kiddywidget)
+    // 4. Load construct enemy sprites
     await Promise.all(
       ENEMY_MANIFEST.map(async (enemy) => {
         const img = await loadImage(resolveRepoUrl(enemy.path));
@@ -164,6 +189,10 @@ export class AssetLoader {
 
   get(key) {
     return this.tiles[key] || null;
+  }
+
+  getFurniture(key) {
+    return this.furniture[key] || null;
   }
 
   getHero(heroId) {

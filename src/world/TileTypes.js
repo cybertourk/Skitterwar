@@ -10,6 +10,7 @@ export const TILE = {
   STAIRS_DOWN: 5,
   PILLAR: 6,
   STAIRS_UP: 7,
+  FURNITURE: 8,
 };
 
 export function isSolidTile(tile) {
@@ -17,7 +18,8 @@ export function isSolidTile(tile) {
     tile === TILE.VOID ||
     tile === TILE.WALL ||
     tile === TILE.DOOR_CLOSED ||
-    tile === TILE.PILLAR
+    tile === TILE.PILLAR ||
+    tile === TILE.FURNITURE
   );
 }
 

@@ -324,6 +324,59 @@ export const ENEMY_MANIFEST = [
   },
 ];
 
+export const FURNITURE_MANIFEST = [
+  // Beds (base frame + 6 blanket overlays composited in AssetLoader)
+  { key: 'bed_base', label: 'Single Bed Frame (1x2)', path: './assets/furniture/Single_Bed_Ashen_B_1x2.png' },
+  { key: 'blanket_red', label: 'Bed Blanket (Red)', path: './assets/furniture/Single_Bed_Red_Blanket_B_1x2.png' },
+  { key: 'blanket_blue', label: 'Bed Blanket (Blue)', path: './assets/furniture/Single_Bed_Blue_Blanket_B_1x2.png' },
+  { key: 'blanket_brown', label: 'Bed Blanket (Brown)', path: './assets/furniture/Single_Bed_Brown_Blanket_B_1x2.png' },
+  { key: 'blanket_green', label: 'Bed Blanket (Green)', path: './assets/furniture/Single_Bed_Green_Blanket_B_1x2.png' },
+  { key: 'blanket_purple', label: 'Bed Blanket (Purple)', path: './assets/furniture/Single_Bed_Purple_Blanket_B_1x2.png' },
+  { key: 'blanket_black', label: 'Bed Blanket (Black)', path: './assets/furniture/Single_Bed_Black_Blanket_B_1x2.png' },
+
+  // Bookcases, Bookshelves & Scroll Shelves
+  { key: 'bookcase_4x1', label: 'Dark Bookcase (4x1)', path: './assets/furniture/Bookcase_Wood_Dark_A1_4x1.png' },
+  { key: 'bookcase_2x1', label: 'Dark Bookcase (2x1)', path: './assets/furniture/Bookcase_Wood_Dark_B1_2x1.png' },
+  { key: 'bookcase_scrolls_4x1', label: 'Scroll Bookcase (4x1)', path: './assets/furniture/Bookcase_Wood_Dark_Scrolls_A1_4x1.png' },
+  { key: 'bookcase_scrolls_2x1', label: 'Scroll Bookcase (2x1)', path: './assets/furniture/Bookcase_Wood_Dark_Scrolls_B1_2x1.png' },
+  { key: 'bookshelf_4x1', label: 'Double Bookshelf (4x1)', path: './assets/furniture/Bookshelf_Wood_Dark_A1_4x1.png' },
+  { key: 'bookshelf_2x1', label: 'Double Bookshelf (2x1)', path: './assets/furniture/Bookshelf_Wood_Dark_B1_2x1.png' },
+  { key: 'scroll_shelf_1x1', label: 'Filled Scroll Shelf (1x1)', path: './assets/furniture/Scroll_Shelf_Wood_Ashen_Filled_A2_1x1.png' },
+  { key: 'scroll_shelf_2x1', label: 'Filled Scroll Shelf (2x1)', path: './assets/furniture/Scroll_Shelf_Wood_Ashen_Filled_A3_2x1.png' },
+
+  // Desks & Tables
+  { key: 'desk_curved_3x2', label: 'Curved Scribe Desk (3x2)', path: './assets/furniture/Desk_Curved_Wood_Dark_A_3x2.png' },
+  { key: 'desk_rect_2x1', label: 'Scribe Desk (2x1)', path: './assets/furniture/Desk_Rectangle_Wood_Dark_D1_2x1.png' },
+  { key: 'table_fancy_2x2', label: 'Fancy Oak Table (2x2)', path: './assets/furniture/Table_Fancy_Rectangle_Wood_Dark_A1_2x2.png' },
+  { key: 'table_rect_2x1', label: 'Work Table (2x1)', path: './assets/furniture/Table_Rectangle_Wood_Dark_F_2x1.png' },
+  { key: 'table_broken_2x1', label: 'Broken Table (2x1)', path: './assets/furniture/Table_Rectangle_Broken_Wood_Dark_C1_2x1.png' },
+
+  // Cupboards & Wardrobes
+  { key: 'wardrobe_2x1', label: 'Dark Wardrobe (2x1)', path: './assets/furniture/Wardrobe_Wood_Dark_A1_2x1.png' },
+  { key: 'cupboard_a_2x1', label: 'Dark Cupboard A (2x1)', path: './assets/furniture/Cupboard_Wood_Dark_A_2x1.png' },
+  { key: 'cupboard_a2_2x1', label: 'Dark Cupboard B (2x1)', path: './assets/furniture/Cupboard_Wood_Dark_A2_2x1.png' },
+
+  // Storage: Barrels, Crates, Chests, Sacks
+  { key: 'barrel_a', label: 'Dark Barrel A (1x1)', path: './assets/furniture/Barrel_Wood_Dark_A_1x1.png' },
+  { key: 'barrel_b', label: 'Dark Barrel B (1x1)', path: './assets/furniture/Barrel_Wood_Dark_B_1x1.png' },
+  { key: 'crate_a', label: 'Dark Crate A (1x1)', path: './assets/furniture/Crate_Wood_Dark_A_1x1.png' },
+  { key: 'crate_b', label: 'Dark Crate B (1x1)', path: './assets/furniture/Crate_Wood_Dark_B_1x1.png' },
+  { key: 'chest_a', label: 'Wood Chest A (1x1)', path: './assets/furniture/Chest_Wood_Dark_A_1x1.png' },
+  { key: 'chest_b', label: 'Wood Chest B (1x1)', path: './assets/furniture/Chest_Wood_Dark_B_1x1.png' },
+  { key: 'sack_f1', label: 'Supply Sack A (1x1)', path: './assets/furniture/Sack_Tan_F1_1x1.png' },
+  { key: 'sack_h1', label: 'Supply Sack B (1x1)', path: './assets/furniture/Sack_Tan_H1_1x1.png' },
+
+  // Rugs, Washing, Rubble & Wall Lighting
+  { key: 'rug_red_b1', label: 'Red Library Rug B (3x2)', path: './assets/furniture/Rug_Rectangle_Red_B1_3x2.png' },
+  { key: 'rug_red_c1', label: 'Red Library Rug C (3x2)', path: './assets/furniture/Rug_Rectangle_Red_C1_3x2.png' },
+  { key: 'basin_1x2', label: 'Stone Wash Basin (1x2)', path: './assets/furniture/Basin_Stone_01_A1_Full_1x2.png' },
+  { key: 'washtub_1x1', label: 'Wooden Wash Tub (1x1)', path: './assets/furniture/Wash_Tub_Wood_Dark_A_1x1.png' },
+  { key: 'rubble_1x1', label: 'Slate Rubble Pile (1x1)', path: './assets/furniture/Rubble_Pile_Stone_Slate_A1_1x1.png' },
+  { key: 'rubble_2x2', label: 'Slate Rubble Pile (2x2)', path: './assets/furniture/Rubble_Pile_Stone_Slate_A10_2x2.png' },
+  { key: 'wall_torch', label: 'Lit Wall Torch (1x1)', path: './assets/furniture/Wall_Torch_01_A_Lit_1x1.png' },
+  { key: 'wall_sconce', label: 'Lit Wall Sconce (1x1)', path: './assets/furniture/Sconce_Orange_A_Lit_1x1.png' },
+];
+
 export function getHeroSpec(heroId) {
   return HERO_MANIFEST.find((h) => h.id === heroId) || HERO_MANIFEST[0];
 }
