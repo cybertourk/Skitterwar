@@ -84,11 +84,11 @@ export class Game {
     this.hud.setActiveHero(this.player.hero, this.assets);
     this._buildFloor(1);
     this.hud.log(
-      `${this.player.hero.fullName} (${this.player.hero.classTitle}) enters the Catacombs.`,
+      `Weeks after the Barn Door incident, the Great Readers dispatch ${this.player.hero.fullName} into Candlekeep's lower levels.`,
       'system'
     );
     this.hud.log(
-      `Click foes to fire ${this.player.hero.attack.name}, press Q for ${this.player.hero.nova.name}, or H to switch heroes.`,
+      `Unculled Skitterwidgets and Kiddywidgets have overrun the ${this.map.displayName}.`,
       'default'
     );
   }
@@ -327,7 +327,7 @@ export class Game {
   _descendStairs() {
     const nextDepth = this.depth + 1;
     this._buildFloor(nextDepth);
-    this.hud.log(`You descend deeper into Catacombs — Level ${nextDepth}.`, 'system');
+    this.hud.log(`You descend deeper into ${this.map.displayName}.`, 'system');
   }
 
   _hasClearShot(enemy) {
@@ -344,7 +344,7 @@ export class Game {
   }
 
   _fireHeroAttack(enemy) {
-    if (this.player.attackCooldown > 0 || enemy.dead) return;
+    if (this.player.attackCooldown > 0 || this.player.stunTimer > 0 || enemy.dead) return;
 
     const dx = enemy.x - this.player.x;
     const dy = enemy.y - this.player.y;
@@ -382,6 +382,26 @@ export class Game {
       crit
     );
 
+    // Good Parent trait: hurting a Kiddywidget causes it to squeal, enraging nearby Skitterwidgets
+    if (enemy.kind === 'kiddywidget') {
+      let alertedParents = 0;
+      for (const other of this.enemies) {
+        if (other.dead || other.kind !== 'skitterwidget') continue;
+        if (Math.hypot(other.x - enemy.x, other.y - enemy.y) <= 6.0) {
+          if (other.triggerGoodParentEnrage()) {
+            alertedParents++;
+            this._spawnFloatingText(other.x, other.y - 0.6, 'PROTECTIVE!', '#f09436', true);
+          }
+        }
+      }
+      if (alertedParents > 0) {
+        this.hud.log(
+          'A Kiddywidget squeals! Nearby Skitterwidget rushes to protect its young!',
+          'danger'
+        );
+      }
+    }
+
     if (killed) {
       if (this.player.targetEnemy === enemy) {
         this.player.targetEnemy = null;
@@ -399,7 +419,7 @@ export class Game {
       }
 
       const leveledUp = this.player.gainXp(enemy.xpValue);
-      this.hud.log(`Slain ${enemy.name} (+${enemy.xpValue} XP).`, 'combat');
+      this.hud.log(`Destroyed ${enemy.name} (+${enemy.xpValue} XP).`, 'combat');
 
       if (leveledUp) {
         this._spawnFloatingText(
@@ -514,13 +534,42 @@ export class Game {
 
     if (!this.hud.isHeroModalOpen()) {
       for (const enemy of this.enemies) {
-        enemy.update(dt, this.player, this.map, (attacker, dmg) => {
-          this.player.takeDamage(dmg);
+        enemy.update(dt, this.player, this.map, (attacker, hit) => {
+          this.player.takeDamage(hit.damage);
           this.camera.triggerShake(4.5, 0.12);
-          this._spawnFloatingText(this.player.x, this.player.y - 0.5, `-${dmg}`, '#ee5252', true);
-          this.hud.log(`${attacker.name} strikes you for ${dmg} damage.`, 'danger');
+          this._spawnFloatingText(
+            this.player.x,
+            this.player.y - 0.5,
+            `-${hit.damage}`,
+            hit.attackType === 'tail' ? '#7fd6ff' : '#ee5252',
+            true
+          );
+
+          if (hit.stunDuration > 0) {
+            this.player.stunTimer = Math.max(this.player.stunTimer, hit.stunDuration);
+            this._spawnFloatingText(this.player.x, this.player.y - 0.85, 'STUNNED!', '#8be0ff', true);
+            this.hud.log(
+              `${attacker.name}'s lightning tail shocks you for ${hit.damage} damage (stunned)!`,
+              'danger'
+            );
+          } else if (hit.grappleDuration > 0) {
+            this.player.grappleTimer = Math.max(this.player.grappleTimer, hit.grappleDuration);
+            this.hud.log(
+              `${attacker.name} clamps down with a bite for ${hit.damage} damage!`,
+              'danger'
+            );
+          } else {
+            this.hud.log(
+              `${attacker.name} jolts you with its tail for ${hit.damage} damage.`,
+              'danger'
+            );
+          }
+
           if (this.player.dead) {
-            this.hud.log(`${this.player.hero.name} has succumbed to the darkness.`, 'danger');
+            this.hud.log(
+              `${this.player.hero.name} was overwhelmed by the Skitterwidget swarm.`,
+              'danger'
+            );
           }
         });
       }
@@ -547,7 +596,7 @@ export class Game {
     );
 
     const interactPrompt = this._getInteractPrompt();
-    this.hud.update(this.player, this.depth, interactPrompt);
+    this.hud.update(this.player, this.map.displayName, this.depth, interactPrompt);
   }
 
   _updateProjectiles(dt) {

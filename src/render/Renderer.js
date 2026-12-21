@@ -1,3 +1,4 @@
+import { getEnemySpriteSpec } from '../assets/tileManifest.js';
 import { CONFIG } from '../config.js';
 import { TILE, isDoorTile } from '../world/TileTypes.js';
 
@@ -400,28 +401,50 @@ export class Renderer {
     }
   }
 
-  _connectsWall(map, nx, ny, dirFromWall) {
+  _connectsWall(map, tx, ty, nx, ny, dirFromWall) {
     const t = map.getTile(nx, ny);
-    if (t === TILE.WALL) return true;
     if (t === TILE.DOOR_CLOSED || t === TILE.DOOR_OPEN) {
       const orient = map.getDoorOrientation(nx, ny);
       // Horizontal door spans E-W, so walls connect to it on E/W sides only
       if (orient === 'h' && (dirFromWall === 'E' || dirFromWall === 'W')) return true;
       // Vertical door spans N-S, so walls connect to it on N/S sides only
       if (orient === 'v' && (dirFromWall === 'N' || dirFromWall === 'S')) return true;
+      return false;
     }
-    return false;
+
+    if (t !== TILE.WALL) return false;
+
+    // Only connect wall (tx,ty) <-> wall (nx,ny) if that edge borders an
+    // interior floor/door/pillar/stairs tile on at least one side.
+    // This prevents 2-thick walls between adjacent rooms from spawning
+    // spurious T-junction prongs pointing into solid darkness.
+    if (dirFromWall === 'N' || dirFromWall === 'S') {
+      return (
+        isInteriorTile(map.getTile(tx - 1, ty)) ||
+        isInteriorTile(map.getTile(tx + 1, ty)) ||
+        isInteriorTile(map.getTile(nx - 1, ny)) ||
+        isInteriorTile(map.getTile(nx + 1, ny))
+      );
+    }
+
+    return (
+      isInteriorTile(map.getTile(tx, ty - 1)) ||
+      isInteriorTile(map.getTile(tx, ty + 1)) ||
+      isInteriorTile(map.getTile(nx, ny - 1)) ||
+      isInteriorTile(map.getTile(nx, ny + 1))
+    );
   }
 
   _drawAutoWall(ctx, map, tx, ty, sx, sy, size) {
     let mask = 0;
-    if (this._connectsWall(map, tx, ty - 1, 'N')) mask |= 1;
-    if (this._connectsWall(map, tx + 1, ty, 'E')) mask |= 2;
-    if (this._connectsWall(map, tx, ty + 1, 'S')) mask |= 4;
-    if (this._connectsWall(map, tx - 1, ty, 'W')) mask |= 8;
+    if (this._connectsWall(map, tx, ty, tx, ty - 1, 'N')) mask |= 1;
+    if (this._connectsWall(map, tx, ty, tx + 1, ty, 'E')) mask |= 2;
+    if (this._connectsWall(map, tx, ty, tx, ty + 1, 'S')) mask |= 4;
+    if (this._connectsWall(map, tx, ty, tx - 1, ty, 'W')) mask |= 8;
 
     const spec = WALL_MASK_LUT[mask];
-    const cracked = map.variants[map.idx(tx, ty)] < 34;
+    // Keep 90% clean crisp J1 walls with occasional subtle J2 weathering
+    const cracked = map.variants[map.idx(tx, ty)] < 10;
 
     let spriteKey = 'wall_straight_1';
     if (spec.kind === 'pillar') spriteKey = 'pillar_solid';
@@ -577,93 +600,65 @@ export class Renderer {
     const px = enemy.x * tileSize - cam.x;
     const py = enemy.y * tileSize - cam.y;
     const r = enemy.radius * tileSize;
-    const bob = Math.sin(enemy.animPhase) * 1.4;
+    const bob = Math.sin(enemy.animPhase) * 1.1;
+    const sprite = this.assets.getEnemy(enemy.kind);
+    const spriteSpec = getEnemySpriteSpec(enemy.kind);
 
     ctx.save();
 
+    // Target reticle ring
     if (isTargeted) {
-      ctx.strokeStyle = 'rgba(232, 68, 60, 0.88)';
+      ctx.strokeStyle = 'rgba(232, 68, 60, 0.9)';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.ellipse(px, py + r * 0.4, r + 5, r * 0.72, 0, 0, Math.PI * 2);
+      ctx.ellipse(px, py + r * 0.25, r + 6, r + 3, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
 
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+    // Good Parent protective enrage halo on defending Skitterwidgets
+    if (enemy.isEnraged) {
+      ctx.strokeStyle = 'rgba(235, 118, 42, 0.85)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(px, py, r + 8, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Subtle ground contact shadow
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
     ctx.beginPath();
-    ctx.ellipse(px, py + r * 0.55, r * 0.95, r * 0.48, 0, 0, Math.PI * 2);
+    ctx.ellipse(px, py + r * 0.45, r * 0.95, r * 0.55, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    const bodyColor = enemy.hitFlash > 0 ? '#fff2dc' : enemy.color;
-
-    if (enemy.kind === 'skitterer') {
-      ctx.strokeStyle = enemy.hitFlash > 0 ? '#ffffff' : '#3a1a14';
-      ctx.lineWidth = 2;
-      for (let side = -1; side <= 1; side += 2) {
-        for (let leg = -1; leg <= 1; leg++) {
-          const swing = Math.sin(enemy.animPhase * 1.8 + leg * 1.4) * 3;
-          ctx.beginPath();
-          ctx.moveTo(px + side * 4, py + leg * 4);
-          ctx.lineTo(px + side * (r + 5), py + leg * 7 + swing);
-          ctx.stroke();
-        }
+    if (sprite) {
+      const drawSize = tileSize * (spriteSpec.drawScale || 0.95);
+      ctx.save();
+      ctx.translate(px, py + bob);
+      ctx.rotate(enemy.facingAngle - (spriteSpec.facingOffset || HALF_PI));
+      if (enemy.hitFlash > 0) {
+        ctx.filter = 'brightness(2.0) saturate(1.2)';
+      } else if (enemy.isEnraged) {
+        ctx.filter = 'brightness(1.15) saturate(1.25)';
       }
-
-      ctx.fillStyle = bodyColor;
-      ctx.beginPath();
-      ctx.ellipse(px, py + bob * 0.4, r * 0.92, r * 0.72, enemy.facingAngle, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#1b0c09';
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-
-      const ex = Math.cos(enemy.facingAngle) * (r * 0.45);
-      const ey = Math.sin(enemy.facingAngle) * (r * 0.45);
-      ctx.fillStyle = enemy.accent;
-      ctx.beginPath();
-      ctx.arc(px + ex - 2, py + ey - 1, 2, 0, Math.PI * 2);
-      ctx.arc(px + ex + 2, py + ey + 1, 2, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (enemy.kind === 'skeleton') {
-      ctx.fillStyle = bodyColor;
-      ctx.beginPath();
-      ctx.ellipse(px, py + bob, r * 0.85, r * 0.65, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = enemy.hitFlash > 0 ? '#ffffff' : '#e6decb';
-      ctx.beginPath();
-      ctx.arc(px, py - 3 + bob, r * 0.54, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#2d2620';
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-
-      ctx.fillStyle = enemy.accent;
-      ctx.fillRect(px - 4, py - 4 + bob, 2.5, 2.5);
-      ctx.fillRect(px + 1.5, py - 4 + bob, 2.5, 2.5);
+      ctx.drawImage(sprite, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
+      ctx.filter = 'none';
+      ctx.restore();
     } else {
-      ctx.fillStyle = bodyColor;
+      ctx.fillStyle = enemy.hitFlash > 0 ? '#ffffff' : '#8c7442';
       ctx.beginPath();
-      ctx.arc(px, py + bob, r * 0.92, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = enemy.accent;
-      ctx.lineWidth = 1.6;
-      ctx.stroke();
-
-      ctx.fillStyle = enemy.hitFlash > 0 ? '#ffffff' : '#2a0c10';
-      ctx.beginPath();
-      ctx.arc(px, py - 2 + bob, r * 0.5, 0, Math.PI * 2);
+      ctx.arc(px, py + bob, r, 0, Math.PI * 2);
       ctx.fill();
     }
 
+    // Compact health bar when injured
     if (enemy.hp < enemy.maxHp) {
-      const bw = 34;
+      const bw = enemy.kind === 'kiddywidget' ? 26 : 36;
       const bh = 4;
       const bx = px - bw / 2;
-      const by = py - r - 12;
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
+      const by = py - r - 14;
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.82)';
       ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
-      ctx.fillStyle = '#c42428';
+      ctx.fillStyle = enemy.isEnraged ? '#f08a24' : '#c42428';
       ctx.fillRect(bx, by, Math.max(0, (enemy.hp / enemy.maxHp) * bw), bh);
     }
 
@@ -674,36 +669,52 @@ export class Renderer {
     const px = player.x * tileSize - cam.x;
     const py = player.y * tileSize - cam.y;
     const r = player.radius * tileSize;
-    const bob = Math.sin(player.walkCycle) * 1.3;
+    const bob = Math.sin(player.walkCycle) * 1.1;
     const heroToken = this.assets.getHero(player.heroId);
 
     ctx.save();
 
+    // Electric stun halo from Skitterwidget Tail jolt
+    if (player.stunTimer > 0) {
+      ctx.strokeStyle = 'rgba(116, 212, 255, 0.9)';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(px, py, r + 7, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (player.grappleTimer > 0) {
+      ctx.strokeStyle = 'rgba(214, 152, 74, 0.72)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(px, py, r + 5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
     // Soft cast/muzzle flash halo when attacking
     if (player.castFlash > 0) {
-      const fx = px + Math.cos(player.facingAngle) * (tileSize * 0.45);
-      const fy = py + Math.sin(player.facingAngle) * (tileSize * 0.45);
+      const fx = px + Math.cos(player.facingAngle) * (tileSize * 0.36);
+      const fy = py + Math.sin(player.facingAngle) * (tileSize * 0.36);
       const alpha = player.castFlash / 0.14;
-      const grad = ctx.createRadialGradient(fx, fy, 2, fx, fy, 22);
+      const grad = ctx.createRadialGradient(fx, fy, 2, fx, fy, 20);
       grad.addColorStop(0, player.hero.attack.coreColor);
       grad.addColorStop(0.5, player.hero.attack.glowColor);
       grad.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.globalAlpha = alpha * 0.9;
       ctx.fillStyle = grad;
       ctx.beginPath();
-      ctx.arc(fx, fy, 22, 0, Math.PI * 2);
+      ctx.arc(fx, fy, 20, 0, Math.PI * 2);
       ctx.fill();
       ctx.globalAlpha = 1;
     }
 
-    // Ground contact shadow
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.58)';
+    // Ground contact shadow scaled proportionally to hero size
+    const shadowScale = (player.hero.drawScale || 0.9) * tileSize * 0.36;
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.52)';
     ctx.beginPath();
-    ctx.ellipse(px, py + r * 0.55, r * 1.15, r * 0.65, 0, 0, Math.PI * 2);
+    ctx.ellipse(px, py + shadowScale * 0.52, shadowScale, shadowScale * 0.56, 0, 0, Math.PI * 2);
     ctx.fill();
 
     if (heroToken) {
-      const drawSize = tileSize * (player.hero.drawScale || 1.4);
+      const drawSize = tileSize * (player.hero.drawScale || 0.9);
       ctx.translate(px, py + bob);
       ctx.rotate(player.facingAngle - (player.hero.facingOffset || 0));
 
@@ -713,7 +724,6 @@ export class Renderer {
       ctx.drawImage(heroToken, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
       ctx.filter = 'none';
     } else {
-      // Fallback vector hero if token fails to load
       ctx.translate(px, py + bob);
       ctx.rotate(player.facingAngle);
       ctx.fillStyle = player.hitFlash > 0 ? '#ffffff' : '#6c1b1d';

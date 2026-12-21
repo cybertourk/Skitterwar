@@ -1,7 +1,6 @@
 /**
- * Declarative manifest for Skitterwar's modular dungeon tileset and playable heroes.
- * All paths resolve relative to the repository root so they work identically
- * locally and on GitHub Pages (https://cybertourk.github.io/Skitterwar/).
+ * Declarative manifest for Skitterwar's modular dungeon tileset, playable heroes,
+ * and Candlekeep construct enemies (Skitterwidgets & Kiddywidgets).
  */
 
 export const TILE_MANIFEST = [
@@ -29,7 +28,7 @@ export const TILE_MANIFEST = [
   },
   {
     key: 'floor_stone_dark',
-    label: 'Stone Floor (Deep Crypt)',
+    label: 'Stone Floor (Deep Vault)',
     path: './assets/tiles/Stone_Tiles_A_04.jpg',
     category: 'floor',
     fallbackKey: 'floor',
@@ -49,7 +48,7 @@ export const TILE_MANIFEST = [
     optionalOverlay: true,
   },
 
-  // Modular Slate Stone Walls (J1 crisp + J2 weathered, 200x200 per 1x1 cell)
+  // Modular Slate Stone Walls (J1 crisp primary + J2 subtle weathered variant)
   {
     key: 'wall_straight_1',
     label: 'Wall Straight (J1)',
@@ -59,7 +58,7 @@ export const TILE_MANIFEST = [
   },
   {
     key: 'wall_straight_2',
-    label: 'Wall Straight (J2 Cracked)',
+    label: 'Wall Straight (J2 Weathered)',
     path: './assets/tiles/86963_Wall_Stone_Slate_J2_Straight_C_1x1_200x200.png',
     category: 'wall',
     inheritFrom: 'wall_straight_1',
@@ -74,7 +73,7 @@ export const TILE_MANIFEST = [
   },
   {
     key: 'wall_end_2',
-    label: 'Wall Endcap (J2 Cracked)',
+    label: 'Wall Endcap (J2 Weathered)',
     path: './assets/tiles/86964_Wall_Stone_Slate_J2_Straight_D_1x1_200x200.png',
     category: 'wall',
     inheritFrom: 'wall_end_1',
@@ -89,7 +88,7 @@ export const TILE_MANIFEST = [
   },
   {
     key: 'wall_corner_2',
-    label: 'Wall Corner (J2 Cracked)',
+    label: 'Wall Corner (J2 Weathered)',
     path: './assets/tiles/86946_Wall_Stone_Slate_J2_Corner_C_1x1_200x200.png',
     category: 'wall',
     inheritFrom: 'wall_corner_1',
@@ -104,7 +103,7 @@ export const TILE_MANIFEST = [
   },
   {
     key: 'wall_tee_2',
-    label: 'Wall T-Junction (J2 Cracked)',
+    label: 'Wall T-Junction (J2 Weathered)',
     path: './assets/tiles/86960_Wall_Stone_Slate_J2_Joint_D_1x1_200x200.png',
     category: 'wall',
     inheritFrom: 'wall_tee_1',
@@ -119,7 +118,7 @@ export const TILE_MANIFEST = [
   },
   {
     key: 'wall_cross_2',
-    label: 'Wall Cross Joint (J2 Cracked)',
+    label: 'Wall Cross Joint (J2 Weathered)',
     path: './assets/tiles/86959_Wall_Stone_Slate_J2_Joint_C_1x1_200x200.png',
     category: 'wall',
     inheritFrom: 'wall_cross_1',
@@ -181,10 +180,9 @@ export const HERO_MANIFEST = [
     fullName: 'Corval Shaedmocker',
     classTitle: 'Kenku Sorcerer',
     path: './assets/sprites/Corval Shaedmocker -Mini.png',
-    // Square crop around visible token art (94..1983, 180..2021)
     crop: { x: 60, y: 150, w: 1940, h: 1940 },
-    facingOffset: Math.PI / 2, // Token faces South (+90 deg)
-    drawScale: 1.42,
+    facingOffset: Math.PI / 2, // Faces South (+90 deg)
+    drawScale: 0.94, // Medium creature proportional to 1-tile doorways
     stats: {
       maxHp: 90,
       maxMp: 85,
@@ -209,7 +207,7 @@ export const HERO_MANIFEST = [
       strokeColor: 'rgba(170, 96, 255, 0.92)',
       fillColor: 'rgba(116, 46, 214, 0.24)',
     },
-    bio: 'Wields a crackling arcane grimoire. Fires Shadow Bolts from mid-range and unleashes Shadowfire Novas.',
+    bio: 'Kenku Sorcerer wielding a crackling arcane grimoire. Fires Shadow Bolts from mid-range and unleashes Shadowfire Novas.',
   },
   {
     id: 'wizbang',
@@ -217,10 +215,9 @@ export const HERO_MANIFEST = [
     fullName: 'Wizbang',
     classTitle: 'Autognome Artificer',
     path: './assets/sprites/Wizbang-Token2.png',
-    // Square crop centered on Wizbang's torso & blaster (564..1498, 501..1957)
     crop: { x: 280, y: 470, w: 1500, h: 1500 },
-    facingOffset: Math.PI / 2, // Blaster aims straight South (+90 deg)
-    drawScale: 1.46,
+    facingOffset: Math.PI / 2, // Blaster aims South (+90 deg)
+    drawScale: 0.84, // Small creature proportional to 1-tile doorways
     stats: {
       maxHp: 120,
       maxMp: 60,
@@ -245,10 +242,31 @@ export const HERO_MANIFEST = [
       strokeColor: 'rgba(246, 172, 62, 0.92)',
       fillColor: 'rgba(220, 114, 34, 0.24)',
     },
-    bio: 'Armored clockwork tinkerer. Higher health pool, rapid-fire Aether Pistol shots, and concussive Clockwork Blasts.',
+    bio: 'Armored Autognome Artificer. Higher durability, rapid-fire Aether Pistol bolts, and concussive Clockwork Blasts.',
+  },
+];
+
+export const ENEMY_MANIFEST = [
+  {
+    kind: 'skitterwidget',
+    label: 'Enemy: Skitterwidget (Medium Construct)',
+    path: './assets/sprites/Skitterwidget.png',
+    facingOffset: Math.PI / 2, // Snout faces South, tail points North
+    drawScale: 1.12,
+  },
+  {
+    kind: 'kiddywidget',
+    label: 'Enemy: Kiddywidget (Small Construct)',
+    path: './assets/sprites/Kiddywidget.png',
+    facingOffset: Math.PI / 2, // Snout faces South, sparking tail points North
+    drawScale: 1.04,
   },
 ];
 
 export function getHeroSpec(heroId) {
   return HERO_MANIFEST.find((h) => h.id === heroId) || HERO_MANIFEST[0];
+}
+
+export function getEnemySpriteSpec(kind) {
+  return ENEMY_MANIFEST.find((e) => e.kind === kind) || ENEMY_MANIFEST[0];
 }

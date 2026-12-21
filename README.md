@@ -1,6 +1,6 @@
 # Skitterwar
 
-A browser-based **top-down 2D dark-fantasy roguelike** inspired by *Diablo 1*, built with zero-dependency HTML5 Canvas and ES Modules.
+A browser-based **top-down 2D dungeon roguelike** inspired by *Diablo 1* and set weeks after the events of D&D's *Kandlekeep Dekonstruktion*. The Great Readers of Candlekeep have just discovered an unchecked infestation of **Skitterwidgets** and **Kiddywidgets** breeding in the lower levels of the library—play as **Corval Shaedmocker** (Kenku Sorcerer) or **Wizbang** (Autognome Artificer) to descend and cull the swarm.
 
 ## Play Online (GitHub Pages)
 

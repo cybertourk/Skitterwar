@@ -1,4 +1,4 @@
-import { HERO_MANIFEST, TILE_MANIFEST } from '../assets/tileManifest.js';
+import { ENEMY_MANIFEST, HERO_MANIFEST, TILE_MANIFEST } from '../assets/tileManifest.js';
 import { buildFallbackTileSet } from './FallbackTiles.js';
 
 function loadImage(src) {
@@ -12,7 +12,6 @@ function loadImage(src) {
 
 function resolveRepoUrl(relPath) {
   const cleanPath = relPath.replace(/^\.\//, '');
-  // Encode spaces/special characters in filenames (e.g. "Corval Shaedmocker -Mini.png")
   const encodedPath = cleanPath
     .split('/')
     .map((segment) => encodeURIComponent(segment))
@@ -21,8 +20,8 @@ function resolveRepoUrl(relPath) {
 }
 
 /**
- * Crops and downscales a high-res (e.g. 2048x2048) character token into a crisp
- * 256x256 offscreen canvas once at startup for smooth 60 FPS canvas rendering.
+ * Crops and downscales a high-res character token into a crisp 256x256
+ * offscreen canvas once at startup for smooth 60 FPS canvas rendering.
  */
 function buildCachedTokenCanvas(img, crop, outSize = 256) {
   const canvas = document.createElement('canvas');
@@ -42,8 +41,8 @@ function buildCachedTokenCanvas(img, crop, outSize = 256) {
 }
 
 /**
- * Loads all modular dungeon tiles and hero character tokens from the repository,
- * falling back cleanly to procedural textures if any file is missing.
+ * Loads all modular dungeon tiles, playable hero tokens, and Skitterwidget /
+ * Kiddywidget sprites from the repository with clean fallbacks.
  */
 export class AssetLoader {
   constructor(tileSize = 56) {
@@ -51,6 +50,7 @@ export class AssetLoader {
     this.tiles = {};
     this.heroes = {};
     this.heroUrls = {};
+    this.enemies = {};
     this.status = [];
   }
 
@@ -58,7 +58,7 @@ export class AssetLoader {
     const fallbacks = buildFallbackTileSet(this.tileSize);
     const customLoaded = new Map();
 
-    // Load tile assets in parallel
+    // 1. Load tile assets in parallel
     await Promise.all(
       TILE_MANIFEST.map(async (entry) => {
         const img = await loadImage(resolveRepoUrl(entry.path));
@@ -101,7 +101,7 @@ export class AssetLoader {
       }
     }
 
-    // Load hero tokens in parallel and cache crisp 256x256 cropped canvases
+    // 2. Load playable hero tokens
     await Promise.all(
       HERO_MANIFEST.map(async (hero) => {
         const url = resolveRepoUrl(hero.path);
@@ -115,7 +115,7 @@ export class AssetLoader {
             path: hero.path,
             category: 'hero',
             source: 'custom',
-            note: 'Loaded 2048px token (cached 256px)',
+            note: 'Loaded token (cached 256px)',
           });
         } else {
           this.heroes[hero.id] = null;
@@ -131,6 +131,34 @@ export class AssetLoader {
       })
     );
 
+    // 3. Load construct enemy sprites (Skitterwidget & Kiddywidget)
+    await Promise.all(
+      ENEMY_MANIFEST.map(async (enemy) => {
+        const img = await loadImage(resolveRepoUrl(enemy.path));
+        if (img) {
+          this.enemies[enemy.kind] = img;
+          this.status.push({
+            key: `enemy_${enemy.kind}`,
+            label: enemy.label,
+            path: enemy.path,
+            category: 'enemy',
+            source: 'custom',
+            note: 'Loaded construct sprite',
+          });
+        } else {
+          this.enemies[enemy.kind] = null;
+          this.status.push({
+            key: `enemy_${enemy.kind}`,
+            label: enemy.label,
+            path: enemy.path,
+            category: 'enemy',
+            source: 'fallback',
+            note: 'Procedural enemy fallback',
+          });
+        }
+      })
+    );
+
     return this.tiles;
   }
 
@@ -140,6 +168,10 @@ export class AssetLoader {
 
   getHero(heroId) {
     return this.heroes[heroId] || null;
+  }
+
+  getEnemy(kind) {
+    return this.enemies[kind] || null;
   }
 
   getHeroPreviewDataUrl(heroId) {

@@ -1,56 +1,48 @@
 import { isSolidTile } from '../world/TileTypes.js';
 
+/**
+ * Construct archetypes faithful to Kandlekeep Dekonstruktion:
+ * - Kiddywidget: Small, fast autonomous construct (Bite + minor lightning Tail)
+ * - Skitterwidget: Medium armored metal construct (Bite grapple + Tail lightning stun,
+ *   Good Parent protective behavior when nearby Kiddywidgets are threatened)
+ */
 const ARCHETYPES = {
-  skitterer: {
-    name: 'Crypt Skitterer',
-    hp: 34,
-    speed: 2.85,
-    damage: [6, 10],
-    xp: 20,
-    radius: 0.28,
-    aggroRange: 6.2,
-    attackRange: 0.95,
-    attackCooldown: 0.95,
-    color: '#7c392b',
-    accent: '#e87846',
+  kiddywidget: {
+    name: 'Kiddywidget',
+    hp: 22,
+    speed: 3.15,
+    biteDamage: [3, 6],
+    tailDamage: [4, 7],
+    xp: 18,
+    radius: 0.23,
+    aggroRange: 6.4,
+    attackRange: 0.88,
+    attackCooldown: 0.92,
+    canStun: false,
+    grappleDuration: 0.45,
   },
-  skeleton: {
-    name: 'Catacomb Skeleton',
-    hp: 48,
-    speed: 2.15,
-    damage: [9, 14],
-    xp: 28,
-    radius: 0.3,
-    aggroRange: 5.8,
-    attackRange: 1.05,
-    attackCooldown: 1.15,
-    color: '#c9bfa9',
-    accent: '#9c2525',
-  },
-  cultist: {
-    name: 'Ash Cultist',
+  skitterwidget: {
+    name: 'Skitterwidget',
     hp: 62,
-    speed: 2.35,
-    damage: [12, 18],
-    xp: 42,
-    radius: 0.31,
+    speed: 2.55,
+    biteDamage: [7, 12],
+    tailDamage: [9, 15],
+    xp: 45,
+    radius: 0.33,
     aggroRange: 6.8,
-    attackRange: 1.15,
-    attackCooldown: 1.05,
-    color: '#5a1e24',
-    accent: '#e0a943',
+    attackRange: 1.05,
+    attackCooldown: 1.08,
+    canStun: true,
+    grappleDuration: 0.75,
   },
 };
 
 let nextEnemyId = 1;
 
-/**
- * Dungeon foe with aggro detection, obstacle-sliding pursuit, and melee attacks.
- */
 export class Enemy {
-  constructor(x, y, kind = 'skitterer', depth = 1) {
-    const spec = ARCHETYPES[kind] || ARCHETYPES.skitterer;
-    const scale = 1 + (depth - 1) * 0.28;
+  constructor(x, y, kind = 'kiddywidget', depth = 1) {
+    const spec = ARCHETYPES[kind] || ARCHETYPES.kiddywidget;
+    const scale = 1 + (depth - 1) * 0.25;
 
     this.id = nextEnemyId++;
     this.kind = kind;
@@ -61,31 +53,55 @@ export class Enemy {
 
     this.maxHp = Math.round(spec.hp * scale);
     this.hp = this.maxHp;
+    this.baseSpeed = spec.speed;
     this.speed = spec.speed;
-    this.minDamage = Math.round(spec.damage[0] * scale);
-    this.maxDamage = Math.round(spec.damage[1] * scale);
+
+    this.biteDamage = [
+      Math.round(spec.biteDamage[0] * scale),
+      Math.round(spec.biteDamage[1] * scale),
+    ];
+    this.tailDamage = [
+      Math.round(spec.tailDamage[0] * scale),
+      Math.round(spec.tailDamage[1] * scale),
+    ];
     this.xpValue = Math.round(spec.xp * scale);
 
     this.aggroRange = spec.aggroRange;
     this.attackRange = spec.attackRange;
     this.attackCooldownMax = spec.attackCooldown;
-    this.attackCooldown = 0.25;
+    this.attackCooldown = 0.3;
+    this.canStun = spec.canStun;
+    this.grappleDuration = spec.grappleDuration;
 
-    this.color = spec.color;
-    this.accent = spec.accent;
-
-    this.facingAngle = Math.random() * Math.PI * 2;
+    this.facingAngle = Math.PI / 2;
     this.hitFlash = 0;
+    this.enragedTimer = 0; // Triggered by Good Parent when a nearby Kiddywidget is hurt
     this.alerted = false;
     this.dead = false;
     this.animPhase = Math.random() * Math.PI * 2;
+    this.nextAttackType = 'bite'; // Alternates Bite & Tail like D&D Multiattack
+  }
+
+  get isEnraged() {
+    return this.enragedTimer > 0;
+  }
+
+  triggerGoodParentEnrage() {
+    if (this.kind !== 'skitterwidget' || this.dead) return false;
+    const wasEnraged = this.enragedTimer > 0;
+    this.enragedTimer = 5.0;
+    this.alerted = true;
+    return !wasEnraged;
   }
 
   update(dt, player, map, onAttackPlayer) {
     if (this.dead) return;
     if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt);
     if (this.attackCooldown > 0) this.attackCooldown = Math.max(0, this.attackCooldown - dt);
-    this.animPhase += dt * 7;
+    if (this.enragedTimer > 0) this.enragedTimer = Math.max(0, this.enragedTimer - dt);
+
+    this.speed = this.isEnraged ? this.baseSpeed * 1.28 : this.baseSpeed;
+    this.animPhase += dt * (this.isEnraged ? 11 : 7.5);
 
     if (player.dead) return;
 
@@ -118,10 +134,23 @@ export class Enemy {
         this.y += stepY;
       }
     } else if (this.attackCooldown <= 0) {
-      this.attackCooldown = this.attackCooldownMax;
-      const dmg =
-        this.minDamage + Math.floor(Math.random() * (this.maxDamage - this.minDamage + 1));
-      onAttackPlayer(this, dmg);
+      this.facingAngle = Math.atan2(dy, dx);
+      this.attackCooldown = this.isEnraged
+        ? this.attackCooldownMax * 0.85
+        : this.attackCooldownMax;
+
+      const attackType = this.nextAttackType;
+      this.nextAttackType = attackType === 'bite' ? 'tail' : 'bite';
+
+      const range = attackType === 'bite' ? this.biteDamage : this.tailDamage;
+      const dmg = range[0] + Math.floor(Math.random() * (range[1] - range[0] + 1));
+
+      onAttackPlayer(this, {
+        damage: dmg,
+        attackType,
+        grappleDuration: attackType === 'bite' ? this.grappleDuration : 0,
+        stunDuration: attackType === 'tail' && this.canStun && Math.random() < 0.28 ? 0.55 : 0,
+      });
     }
   }
 

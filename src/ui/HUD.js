@@ -132,12 +132,12 @@ export class HUD {
     }
   }
 
-  update(player, depth, interactPrompt) {
+  update(player, floorName, depth, interactPrompt) {
     const hpPct = Math.max(0, Math.min(100, (player.hp / player.maxHp) * 100));
     const mpPct = Math.max(0, Math.min(100, (player.mp / player.maxMp) * 100));
     const xpPct = Math.max(0, Math.min(100, (player.xp / player.xpToNext) * 100));
 
-    this.el.floorBadge.textContent = `Catacombs — Level ${depth}`;
+    this.el.floorBadge.textContent = floorName || `Candlekeep Underlevel — Depth ${depth}`;
     this.el.gold.textContent = String(player.gold);
     this.el.level.textContent = String(player.level);
 
@@ -162,7 +162,7 @@ export class HUD {
     }
 
     if (player.dead && !this.isHeroModalOpen()) {
-      this.el.gameoverSummary.textContent = `${player.hero.fullName} fell in the Catacombs on Level ${depth} with ${player.gold} gold (Level ${player.level}).`;
+      this.el.gameoverSummary.textContent = `${player.hero.fullName} fell in ${floorName} with ${player.gold} gold (Level ${player.level}).`;
       this.el.gameoverOverlay.classList.remove('hidden');
     } else {
       this.el.gameoverOverlay.classList.add('hidden');

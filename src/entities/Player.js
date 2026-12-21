@@ -41,6 +41,8 @@ export class Player {
     this.novaCooldown = 0;
     this.castFlash = 0;
     this.hitFlash = 0;
+    this.grappleTimer = 0;
+    this.stunTimer = 0;
     this.walkCycle = 0;
     this.dead = false;
 
@@ -62,6 +64,8 @@ export class Player {
     this.y = y;
     this.path = [];
     this.targetEnemy = null;
+    this.grappleTimer = 0;
+    this.stunTimer = 0;
   }
 
   updateTimers(dt) {
@@ -69,6 +73,8 @@ export class Player {
     if (this.novaCooldown > 0) this.novaCooldown = Math.max(0, this.novaCooldown - dt);
     if (this.castFlash > 0) this.castFlash = Math.max(0, this.castFlash - dt);
     if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt);
+    if (this.grappleTimer > 0) this.grappleTimer = Math.max(0, this.grappleTimer - dt);
+    if (this.stunTimer > 0) this.stunTimer = Math.max(0, this.stunTimer - dt);
 
     // Gentle passive mana regeneration (slightly faster for Sorcerer)
     if (!this.dead && this.mp < this.maxMp) {
@@ -79,8 +85,11 @@ export class Player {
 
   moveBy(dx, dy, dt, map) {
     if (dx === 0 && dy === 0) return false;
-    const stepX = dx * this.speed * dt;
-    const stepY = dy * this.speed * dt;
+    if (this.stunTimer > 0) return false;
+
+    const slowFactor = this.grappleTimer > 0 ? 0.45 : 1;
+    const stepX = dx * this.speed * slowFactor * dt;
+    const stepY = dy * this.speed * slowFactor * dt;
 
     this.facingAngle = Math.atan2(dy, dx);
     this.walkCycle += dt * 10;
