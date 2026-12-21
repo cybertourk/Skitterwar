@@ -356,15 +356,15 @@ export class Renderer {
       const ex = Math.floor(enemy.x);
       const ey = Math.floor(enemy.y);
       if (!map.inBounds(ex, ey) || !map.visible[map.idx(ex, ey)]) continue;
-      this._drawEnemy(ctx, enemy, cam, tileSize, player.targetEnemy === enemy);
+      this._drawEnemy(ctx, enemy, cam, tileSize, player.targetEnemy === enemy, timeSec);
     }
 
     // Pass 8: Playable Hero Token
-    this._drawPlayer(ctx, player, cam, tileSize);
+    this._drawPlayer(ctx, player, cam, tileSize, timeSec);
 
     // Pass 9: Projectiles & spell VFX
     this._drawProjectiles(ctx, projectiles, cam, tileSize);
-    this._drawEffects(ctx, effects, cam, tileSize);
+    this._drawEffects(ctx, effects, player, cam, tileSize, timeSec);
 
     // Pass 10: Warm radial torchlight aura + pre-baked viewport vignette
     this._drawAtmosphere(ctx, player, cam, tileSize, flicker);
@@ -1038,7 +1038,7 @@ export class Renderer {
     }
   }
 
-  _drawEnemy(ctx, enemy, cam, tileSize, isTargeted) {
+  _drawEnemy(ctx, enemy, cam, tileSize, isTargeted, timeSec = 0) {
     const px = enemy.x * tileSize - cam.x;
     const py = enemy.y * tileSize - cam.y;
     const r = enemy.radius * tileSize;
@@ -1052,6 +1052,25 @@ export class Renderer {
       ctx.beginPath();
       ctx.ellipse(px, py + r * 0.25, r + 6, r + 3, 0, 0, Math.PI * 2);
       ctx.stroke();
+    }
+
+    if (enemy.isMindSlivered) {
+      // Fractured rotating dark-purple psychic ring indicating Mind Sliver debuff
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(timeSec * 2.4);
+      ctx.strokeStyle = 'rgba(176, 98, 255, 0.85)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = 'rgba(88, 22, 148, 0.22)';
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     }
 
     if (enemy.isEnraged) {
@@ -1101,12 +1120,84 @@ export class Renderer {
     }
   }
 
-  _drawPlayer(ctx, player, cam, tileSize) {
+  _drawPlayer(ctx, player, cam, tileSize, timeSec = 0) {
     const px = player.x * tileSize - cam.x;
     const py = player.y * tileSize - cam.y;
     const r = player.radius * tileSize;
     const bob = Math.sin(player.walkCycle) * 1.1;
     const heroToken = this.assets.getHero(player.heroId);
+
+    // Metamagic Surge: pulsing dark-purple Tenebris runic halo + orbiting embers
+    if (player.hasMetamagic) {
+      const pulse = 0.72 + Math.sin(timeSec * 8) * 0.28;
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.strokeStyle = `rgba(196, 108, 255, ${(0.55 * pulse).toFixed(2)})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 9, 0, Math.PI * 2);
+      ctx.stroke();
+
+      for (let i = 0; i < 3; i++) {
+        const a = timeSec * 4.2 + (i * Math.PI * 2) / 3;
+        const ox = Math.cos(a) * (r + 10);
+        const oy = Math.sin(a) * (r + 10);
+        ctx.fillStyle = i % 2 === 0 ? '#e6a8ff' : '#ffb876';
+        ctx.beginPath();
+        ctx.arc(ox, oy, 2.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Shield / Protective Wings: spectral dark-purple smoky wings behind Corval + ward ring
+    if (player.hasShieldWard) {
+      const flap = Math.sin(timeSec * 7) * 0.14;
+      ctx.save();
+      ctx.translate(px, py + bob);
+      ctx.rotate(player.facingAngle - HALF_PI);
+
+      // Left & right spectral smoky wings
+      for (const side of [-1, 1]) {
+        ctx.save();
+        ctx.scale(side, 1);
+        ctx.rotate(flap);
+        const wingGrad = ctx.createRadialGradient(r * 0.9, -r * 0.2, 2, r * 1.1, -r * 0.1, r * 1.8);
+        wingGrad.addColorStop(0, 'rgba(176, 98, 255, 0.58)');
+        wingGrad.addColorStop(0.55, 'rgba(84, 22, 138, 0.38)');
+        wingGrad.addColorStop(1, 'rgba(28, 6, 48, 0)');
+        ctx.fillStyle = wingGrad;
+        ctx.beginPath();
+        ctx.moveTo(4, -2);
+        ctx.quadraticCurveTo(r * 1.75, -r * 1.35, r * 2.15, -r * 0.15);
+        ctx.quadraticCurveTo(r * 1.55, r * 0.45, r * 0.85, r * 0.65);
+        ctx.quadraticCurveTo(r * 0.5, r * 0.2, 4, 4);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = 'rgba(210, 152, 255, 0.65)';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.restore();
+
+      // Glowing dark-violet ward circle with charge pips
+      ctx.save();
+      ctx.strokeStyle = 'rgba(182, 114, 255, 0.72)';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(px, py, r + 6, 0, Math.PI * 2);
+      ctx.stroke();
+      for (let c = 0; c < player.shieldCharges; c++) {
+        const a = -HALF_PI + (c - (player.shieldCharges - 1) / 2) * 0.55;
+        ctx.fillStyle = '#f2dcff';
+        ctx.beginPath();
+        ctx.arc(px + Math.cos(a) * (r + 6), py + Math.sin(a) * (r + 6), 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
 
     if (player.stunTimer > 0) {
       ctx.strokeStyle = 'rgba(116, 212, 255, 0.9)';
@@ -1125,16 +1216,16 @@ export class Renderer {
     if (player.castFlash > 0) {
       const fx = px + Math.cos(player.facingAngle) * (tileSize * 0.36);
       const fy = py + Math.sin(player.facingAngle) * (tileSize * 0.36);
-      const alpha = player.castFlash / 0.14;
-      const grad = ctx.createRadialGradient(fx, fy, 2, fx, fy, 20);
+      const alpha = Math.min(1, player.castFlash / 0.16);
+      const grad = ctx.createRadialGradient(fx, fy, 2, fx, fy, 22);
       grad.addColorStop(0, player.hero.attack.coreColor);
-      grad.addColorStop(0.5, player.hero.attack.glowColor);
-      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      grad.addColorStop(0.45, player.hero.attack.glowColor);
+      grad.addColorStop(1, 'rgba(30, 6, 52, 0)');
       ctx.save();
       ctx.globalAlpha = alpha * 0.9;
       ctx.fillStyle = grad;
       ctx.beginPath();
-      ctx.arc(fx, fy, 20, 0, Math.PI * 2);
+      ctx.arc(fx, fy, 22, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
@@ -1175,8 +1266,52 @@ export class Renderer {
     for (const p of projectiles) {
       const px = p.x * tileSize - cam.x;
       const py = p.y * tileSize - cam.y;
-      const tailX = (p.x - p.vx * 0.045) * tileSize - cam.x;
-      const tailY = (p.y - p.vy * 0.045) * tileSize - cam.y;
+      const tailX = (p.x - p.vx * 0.055) * tileSize - cam.x;
+      const tailY = (p.y - p.vy * 0.055) * tileSize - cam.y;
+
+      if (p.smoky) {
+        // Dark purple smoky ribbon + vibrant psychic lance tip for Mind Sliver
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = 'rgba(34, 8, 58, 0.78)';
+        ctx.lineWidth = 10;
+        ctx.beginPath();
+        ctx.moveTo(tailX, tailY);
+        ctx.lineTo(px, py);
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(148, 66, 232, 0.82)';
+        ctx.lineWidth = 4.5;
+        ctx.beginPath();
+        ctx.moveTo(tailX, tailY);
+        ctx.lineTo(px, py);
+        ctx.stroke();
+
+        const grad = ctx.createRadialGradient(px, py, 1, px, py, 14);
+        grad.addColorStop(0, '#f8e9ff');
+        grad.addColorStop(0.4, 'rgba(138, 48, 226, 0.85)');
+        grad.addColorStop(0.75, 'rgba(42, 10, 72, 0.45)');
+        grad.addColorStop(1, 'rgba(20, 4, 34, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(px, py, 14, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Sharp psychic spike tip oriented along velocity
+        const ang = Math.atan2(p.vy, p.vx);
+        ctx.translate(px, py);
+        ctx.rotate(ang);
+        ctx.fillStyle = '#f6e4ff';
+        ctx.beginPath();
+        ctx.moveTo(7, 0);
+        ctx.lineTo(-4, -3.2);
+        ctx.lineTo(-2, 0);
+        ctx.lineTo(-4, 3.2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+        continue;
+      }
 
       ctx.strokeStyle = p.trailColor;
       ctx.lineWidth = 6;
@@ -1202,13 +1337,219 @@ export class Renderer {
     }
   }
 
-  _drawEffects(ctx, effects, cam, tileSize) {
+  _drawEffects(ctx, effects, player, cam, tileSize, timeSec = 0) {
     for (const fx of effects) {
       const px = fx.x * tileSize - cam.x;
       const py = fx.y * tileSize - cam.y;
-      const t = 1 - fx.life / fx.maxLife;
+      const t = Math.max(0, Math.min(1, 1 - fx.life / fx.maxLife));
 
-      if (fx.kind === 'nova') {
+      if (fx.kind === 'smoke') {
+        const radius = fx.size * tileSize * (0.75 + t * 1.15);
+        const alpha = (1 - t) * 0.62;
+        const grad = ctx.createRadialGradient(px, py, 1, px, py, radius);
+        if (fx.shade < 0.45) {
+          grad.addColorStop(0, `rgba(48, 12, 82, ${alpha.toFixed(2)})`);
+          grad.addColorStop(0.55, `rgba(26, 6, 44, ${(alpha * 0.68).toFixed(2)})`);
+        } else {
+          grad.addColorStop(0, `rgba(126, 48, 206, ${(alpha * 0.88).toFixed(2)})`);
+          grad.addColorStop(0.55, `rgba(56, 14, 96, ${(alpha * 0.58).toFixed(2)})`);
+        }
+        grad.addColorStop(1, 'rgba(18, 4, 30, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(px, py, radius, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (fx.kind === 'ember') {
+        const alpha = 1 - t;
+        ctx.fillStyle =
+          (fx.maxLife * 100) % 2 > 1
+            ? `rgba(228, 152, 255, ${alpha.toFixed(2)})`
+            : `rgba(255, 184, 118, ${alpha.toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(px, py, 2.2 * (1 - t * 0.4), 0, Math.PI * 2);
+        ctx.fill();
+      } else if (fx.kind === 'wither_bloom') {
+        const radius = fx.maxRadius * tileSize * Math.pow(t, 0.72);
+        ctx.save();
+        ctx.globalAlpha = 1 - t;
+
+        // Billowing dark purple outer wash
+        const grad = ctx.createRadialGradient(px, py, radius * 0.15, px, py, radius);
+        grad.addColorStop(0, 'rgba(28, 6, 48, 0.08)');
+        grad.addColorStop(0.68, 'rgba(84, 22, 142, 0.34)');
+        grad.addColorStop(0.92, 'rgba(168, 85, 247, 0.52)');
+        grad.addColorStop(1, 'rgba(30, 6, 52, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(px, py, radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 8 dark ink-violet tendrils unfurling outward from The Tenebris Devoratem
+        ctx.strokeStyle = 'rgba(196, 122, 255, 0.82)';
+        ctx.lineWidth = 3 * (1 - t) + 1;
+        for (let k = 0; k < 8; k++) {
+          const baseAng = (k * Math.PI) / 4 + t * 0.6;
+          const midR = radius * 0.55;
+          const ctrlAng = baseAng + Math.sin(t * 7 + k) * 0.35;
+          ctx.beginPath();
+          ctx.moveTo(px, py);
+          ctx.quadraticCurveTo(
+            px + Math.cos(ctrlAng) * midR,
+            py + Math.sin(ctrlAng) * midR,
+            px + Math.cos(baseAng) * radius,
+            py + Math.sin(baseAng) * radius
+          );
+          ctx.stroke();
+        }
+
+        // Crisp glowing outer rim
+        ctx.strokeStyle = 'rgba(220, 168, 255, 0.9)';
+        ctx.lineWidth = 4 * (1 - t) + 1.2;
+        ctx.beginPath();
+        ctx.arc(px, py, radius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      } else if (fx.kind === 'shove_wave') {
+        const radius = fx.maxRadius * tileSize * t;
+        ctx.save();
+        ctx.globalAlpha = 1 - t;
+        ctx.strokeStyle = 'rgba(54, 14, 92, 0.85)';
+        ctx.lineWidth = 9 * (1 - t) + 2;
+        ctx.beginPath();
+        ctx.arc(px, py, radius, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(216, 168, 255, 0.92)';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.arc(px, py, radius, 0, Math.PI * 2);
+        ctx.stroke();
+
+        if (radius > 16) {
+          ctx.strokeStyle = 'rgba(156, 86, 240, 0.55)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(px, py, radius * 0.68, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.restore();
+      } else if (fx.kind === 'misty_vortex') {
+        const radius = tileSize * (0.35 + t * 0.65);
+        ctx.save();
+        ctx.globalAlpha = 1 - t;
+        ctx.translate(px, py);
+        ctx.rotate(t * 5.2);
+        const grad = ctx.createRadialGradient(0, 0, 2, 0, 0, radius);
+        grad.addColorStop(0, 'rgba(202, 132, 255, 0.72)');
+        grad.addColorStop(0.5, 'rgba(64, 16, 110, 0.58)');
+        grad.addColorStop(1, 'rgba(20, 4, 34, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(0, 0, radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = 'rgba(224, 178, 255, 0.8)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([8, 6]);
+        ctx.beginPath();
+        ctx.arc(0, 0, radius * 0.78, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      } else if (fx.kind === 'smoke_trail') {
+        const ox = fx.fromX * tileSize - cam.x;
+        const oy = fx.fromY * tileSize - cam.y;
+        ctx.save();
+        ctx.globalAlpha = (1 - t) * 0.65;
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = 'rgba(58, 16, 98, 0.85)';
+        ctx.lineWidth = 14 * (1 - t) + 3;
+        ctx.beginPath();
+        ctx.moveTo(ox, oy);
+        ctx.lineTo(px, py);
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(196, 132, 255, 0.75)';
+        ctx.lineWidth = 3.5 * (1 - t) + 1;
+        ctx.beginPath();
+        ctx.moveTo(ox, oy);
+        ctx.lineTo(px, py);
+        ctx.stroke();
+        ctx.restore();
+      } else if (fx.kind === 'shield_flare') {
+        const radius = fx.maxRadius * tileSize * (0.4 + t * 0.7);
+        ctx.save();
+        ctx.globalAlpha = 1 - t;
+        ctx.strokeStyle = 'rgba(204, 140, 255, 0.9)';
+        ctx.lineWidth = 4 * (1 - t) + 1;
+        ctx.beginPath();
+        ctx.arc(px, py, radius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      } else if (fx.kind === 'enervation_beam') {
+        const sx = player.x * tileSize - cam.x;
+        const sy = player.y * tileSize - cam.y;
+        const alpha = Math.min(1, (1 - t) * 1.45);
+        const dx = px - sx;
+        const dy = py - sy;
+        const len = Math.max(1, Math.hypot(dx, dy));
+        const nx = -dy / len;
+        const ny = dx / len;
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.lineCap = 'round';
+
+        const buildWavePath = (amp, freq) => {
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          const segs = 9;
+          for (let s = 1; s < segs; s++) {
+            const f = s / segs;
+            const wave = Math.sin(f * Math.PI * freq + timeSec * 18) * amp * Math.sin(f * Math.PI);
+            ctx.lineTo(sx + dx * f + nx * wave, sy + dy * f + ny * wave);
+          }
+          ctx.lineTo(px, py);
+        };
+
+        // Outer billowing dark ink-purple smoky tether
+        buildWavePath(8, 2.5);
+        ctx.strokeStyle = 'rgba(42, 10, 72, 0.85)';
+        ctx.lineWidth = 11;
+        ctx.stroke();
+
+        // Mid glowing necrotic violet strand
+        buildWavePath(6, 3.0);
+        ctx.strokeStyle = 'rgba(164, 72, 245, 0.92)';
+        ctx.lineWidth = 4.5;
+        ctx.stroke();
+
+        // Bright lavender core filament
+        buildWavePath(4, 3.5);
+        ctx.strokeStyle = 'rgba(246, 224, 255, 0.95)';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+
+        // Impact aura on target
+        const impactGrad = ctx.createRadialGradient(px, py, 2, px, py, 20);
+        impactGrad.addColorStop(0, 'rgba(232, 180, 255, 0.9)');
+        impactGrad.addColorStop(0.55, 'rgba(116, 34, 196, 0.55)');
+        impactGrad.addColorStop(1, 'rgba(24, 6, 42, 0)');
+        ctx.fillStyle = impactGrad;
+        ctx.beginPath();
+        ctx.arc(px, py, 20, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      } else if (fx.kind === 'siphon_orb') {
+        const grad = ctx.createRadialGradient(px, py, 1, px, py, 9);
+        grad.addColorStop(0, '#f8e6ff');
+        grad.addColorStop(0.45, 'rgba(192, 108, 255, 0.85)');
+        grad.addColorStop(1, 'rgba(54, 12, 96, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(px, py, 9, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (fx.kind === 'nova') {
         const radius = fx.maxRadius * tileSize * t;
         ctx.save();
         ctx.globalAlpha = 1 - t;
@@ -1227,6 +1568,12 @@ export class Renderer {
         const radius = 0.38 * tileSize * (0.4 + t * 0.8);
         ctx.save();
         ctx.globalAlpha = 1 - t;
+        if (fx.smoky) {
+          ctx.fillStyle = 'rgba(72, 18, 122, 0.36)';
+          ctx.beginPath();
+          ctx.arc(px, py, radius * 1.15, 0, Math.PI * 2);
+          ctx.fill();
+        }
         ctx.strokeStyle = fx.color || '#ffd68c';
         ctx.lineWidth = 2.5;
         ctx.beginPath();

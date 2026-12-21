@@ -8,6 +8,8 @@ export class HUD {
     this.el = {
       heroBadge: document.getElementById('hud-hero-badge'),
       floorBadge: document.getElementById('hud-floor-badge'),
+      spPill: document.getElementById('hud-sp-pill'),
+      sp: document.getElementById('hud-sp'),
       gold: document.getElementById('hud-gold'),
       level: document.getElementById('hud-level'),
       tomeHp: document.getElementById('tome-hp'),
@@ -20,8 +22,22 @@ export class HUD {
       xpText: document.getElementById('hud-xp-text'),
       hpCount: document.getElementById('belt-hp-count'),
       mpCount: document.getElementById('belt-mp-count'),
+      mpSlot: document.getElementById('belt-slot-2'),
       novaSlot: document.getElementById('belt-slot-3'),
+      novaIcon: document.getElementById('belt-nova-icon'),
       novaTag: document.getElementById('belt-nova-tag'),
+      shoveSlot: document.getElementById('belt-slot-r'),
+      mistySlot: document.getElementById('belt-slot-c'),
+      wingsSlot: document.getElementById('belt-slot-v'),
+      drainSlot: document.getElementById('belt-slot-x'),
+      metaSlot: document.getElementById('belt-slot-t'),
+      cdQ: document.getElementById('belt-cd-q'),
+      cdR: document.getElementById('belt-cd-r'),
+      cdC: document.getElementById('belt-cd-c'),
+      cdV: document.getElementById('belt-cd-v'),
+      cdX: document.getElementById('belt-cd-x'),
+      cdT: document.getElementById('belt-cd-t'),
+      controlsStrip: document.getElementById('controls-strip'),
       logList: document.getElementById('combat-log'),
       roomPlaque: document.getElementById('room-plaque'),
       roomName: document.getElementById('hud-room-name'),
@@ -54,6 +70,11 @@ export class HUD {
     document.getElementById('belt-slot-1').addEventListener('click', () => callbacks.onUseHpPotion());
     document.getElementById('belt-slot-2').addEventListener('click', () => callbacks.onUseMpPotion());
     document.getElementById('belt-slot-3').addEventListener('click', () => callbacks.onCastNova());
+    document.getElementById('belt-slot-r').addEventListener('click', () => callbacks.onCastShove());
+    document.getElementById('belt-slot-c').addEventListener('click', () => callbacks.onCastMistyStep());
+    document.getElementById('belt-slot-v').addEventListener('click', () => callbacks.onCastShield());
+    document.getElementById('belt-slot-x').addEventListener('click', () => callbacks.onCastEnervation());
+    document.getElementById('belt-slot-t').addEventListener('click', () => callbacks.onCastMetamagic());
     document.getElementById('belt-slot-4').addEventListener('click', () => callbacks.onInteract());
   }
 
@@ -93,9 +114,38 @@ export class HUD {
   }
 
   setActiveHero(hero) {
-    this.el.heroBadge.textContent = `${hero.name} — ${hero.classTitle}`;
-    this.el.novaSlot.title = `${hero.nova.name} — Costs ${hero.nova.cost} Mana (Q / 3)`;
-    this.el.novaTag.textContent = hero.id === 'corval' ? 'Nova' : 'Blast';
+    const isCorval = hero.id === 'corval';
+    this.el.heroBadge.textContent = isCorval
+      ? 'Corval — Aberrant Mind'
+      : `${hero.name} — ${hero.classTitle}`;
+    this.el.spPill.classList.toggle('hidden', !isCorval);
+
+    this.el.mpSlot.title = isCorval
+      ? 'Drink Mana Potion — Restores MP & +2 Sorcery Points via Bloodwell Vial +2 (2)'
+      : 'Drink Mana Potion (2)';
+
+    this.el.novaSlot.title = isCorval
+      ? 'Wither and Bloom — 18 MP: Dark purple smoky AoE that withers foes & heals Corval (Q / 3)'
+      : `${hero.nova.name} — Costs ${hero.nova.cost} Mana (Q / 3)`;
+    this.el.novaTag.textContent = isCorval ? 'Wither' : 'Blast';
+    this.el.novaIcon.className = isCorval
+      ? 'skill-icon skill-icon--wither'
+      : 'skill-icon skill-icon--nova';
+
+    const corvalSlots = [
+      this.el.shoveSlot,
+      this.el.mistySlot,
+      this.el.wingsSlot,
+      this.el.drainSlot,
+      this.el.metaSlot,
+    ];
+    for (const slot of corvalSlots) {
+      slot.classList.toggle('hidden', !isCorval);
+    }
+
+    this.el.controlsStrip.innerHTML = isCorval
+      ? '<span><kbd>WASD</kbd>/<kbd>Click</kbd> Move &amp; Mind Sliver</span><span><kbd>Q</kbd> Wither</span><span><kbd>R</kbd> Shove</span><span><kbd>C</kbd> Misty Step</span><span><kbd>V</kbd> Wings</span><span><kbd>X</kbd> Drain</span><span><kbd>T</kbd> Metamagic</span><span><kbd>E</kbd> Doors</span>'
+      : '<span><kbd>WASD</kbd> / <kbd>Click</kbd> Move &amp; Fire</span><span><kbd>E</kbd> / <kbd>Click Door</kbd> Open &amp; Close Doors</span><span><kbd>Q</kbd> Clockwork Blast</span><span><kbd>H</kbd> Switch Hero</span><span><kbd>1</kbd> <kbd>2</kbd> Potions</span>';
 
     // Highlight active card in hero modal
     this.el.heroGrid.querySelectorAll('.hero-card').forEach((card) => {
@@ -137,6 +187,21 @@ export class HUD {
     }
   }
 
+  _syncCooldown(key, slotEl, cdEl, value, active = false) {
+    const prev = this._prev;
+    const text = value > 0.05 ? `${value.toFixed(1)}` : '';
+    if (prev[`cd_${key}`] !== text) {
+      prev[`cd_${key}`] = text;
+      cdEl.textContent = text;
+      cdEl.classList.toggle('hidden', !text);
+      slotEl.classList.toggle('belt-slot--cooling', Boolean(text));
+    }
+    if (prev[`act_${key}`] !== active) {
+      prev[`act_${key}`] = active;
+      slotEl.classList.toggle('belt-slot--active', active);
+    }
+  }
+
   update(player, floorName, depth, interactPrompt, currentZone) {
     if (!this._prev) this._prev = {};
     const prev = this._prev;
@@ -147,6 +212,14 @@ export class HUD {
     if (prev.floorLabel !== floorLabel) {
       prev.floorLabel = floorLabel;
       this.el.floorBadge.textContent = floorLabel;
+    }
+
+    if (player.maxSp > 0) {
+      const spStr = `${Math.floor(player.sp)}/${player.maxSp}`;
+      if (prev.spStr !== spStr) {
+        prev.spStr = spStr;
+        this.el.sp.textContent = spStr;
+      }
     }
 
     const modalOpen = this.isHeroModalOpen();
@@ -234,6 +307,16 @@ export class HUD {
     if (prev.mpCount !== mpCount) {
       prev.mpCount = mpCount;
       this.el.mpCount.textContent = mpCount;
+    }
+
+    // Live spell cooldowns & active buff glows
+    this._syncCooldown('q', this.el.novaSlot, this.el.cdQ, player.novaCooldown, false);
+    if (player.heroId === 'corval') {
+      this._syncCooldown('r', this.el.shoveSlot, this.el.cdR, player.shoveCooldown, false);
+      this._syncCooldown('c', this.el.mistySlot, this.el.cdC, player.mistyStepCooldown, false);
+      this._syncCooldown('v', this.el.wingsSlot, this.el.cdV, player.shieldCooldown, player.hasShieldWard);
+      this._syncCooldown('x', this.el.drainSlot, this.el.cdX, player.enervationCooldown, false);
+      this._syncCooldown('t', this.el.metaSlot, this.el.cdT, 0, player.hasMetamagic);
     }
 
     const coords = `${player.tileX}, ${player.tileY}`;

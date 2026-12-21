@@ -9,7 +9,7 @@ import { Renderer } from '../render/Renderer.js';
 import { HUD } from '../ui/HUD.js';
 import { generateDungeon, getFloorDisplayName } from '../world/DungeonGenerator.js';
 import { findPath } from '../world/Pathfinding.js';
-import { TILE, blocksSightTile, isDoorTile } from '../world/TileTypes.js';
+import { TILE, blocksSightTile, isDoorTile, isSolidTile } from '../world/TileTypes.js';
 import { computeVisibility } from '../world/Visibility.js';
 
 function distToTransition(player, tr) {
@@ -65,11 +65,17 @@ export class Game {
       onUseHpPotion: () => this.useHealthPotion(),
       onUseMpPotion: () => this.useManaPotion(),
       onCastNova: () => this.castHeroNova(),
+      onCastShove: () => this.castTelekineticShove(),
+      onCastMistyStep: () => this.castMistyStep(),
+      onCastShield: () => this.castProtectiveWings(),
+      onCastEnervation: () => this.castEnervation(),
+      onCastMetamagic: () => this.castMetamagic(),
       onInteract: () => this.interactNearby(),
     });
 
     this._lastTime = 0;
     this._running = false;
+    this._killsForSp = 0;
   }
 
   async init() {
@@ -216,6 +222,11 @@ export class Game {
     if (code === 'Digit1') this.useHealthPotion();
     else if (code === 'Digit2') this.useManaPotion();
     else if (code === 'KeyQ' || code === 'Digit3') this.castHeroNova();
+    else if (code === 'KeyR' || code === 'Digit4') this.castTelekineticShove();
+    else if (code === 'KeyC' || code === 'Digit5') this.castMistyStep();
+    else if (code === 'KeyV' || code === 'Digit6') this.castProtectiveWings();
+    else if (code === 'KeyX' || code === 'Digit7') this.castEnervation();
+    else if (code === 'KeyT' || code === 'Digit8') this.castMetamagic();
     else if (code === 'KeyE' || code === 'Space') this.interactNearby();
   }
 
@@ -308,9 +319,74 @@ export class Game {
   useManaPotion() {
     const restored = this.player.drinkManaPotion();
     if (restored) {
-      this._spawnFloatingText(this.player.x, this.player.y - 0.5, `+${restored} MP`, '#5ca2ff', true);
-      this.hud.log(`Drank a sapphire vial (+${restored} MP).`, 'system');
+      const spBonus = this.player.maxSp > 0 ? ' +2 SP' : '';
+      this._spawnFloatingText(
+        this.player.x,
+        this.player.y - 0.5,
+        `+${restored} MP${spBonus}`,
+        '#72aef8',
+        true
+      );
+      this.hud.log(
+        this.player.maxSp > 0
+          ? `Drank a sapphire vial (+${restored} MP) — Bloodwell Vial restores +2 Sorcery Points.`
+          : `Drank a sapphire vial (+${restored} MP).`,
+        'system'
+      );
     }
+  }
+
+  _spawnTenebrisSmoke(x, y, count = 8, opts = {}) {
+    const speedMin = opts.speedMin ?? 0.4;
+    const speedMax = opts.speedMax ?? 1.8;
+    const sizeMin = opts.sizeMin ?? 0.16;
+    const sizeMax = opts.sizeMax ?? 0.36;
+    const lifeMin = opts.lifeMin ?? 0.35;
+    const lifeMax = opts.lifeMax ?? 0.68;
+    const baseAngle = opts.angle ?? null;
+    const spread = opts.spread ?? Math.PI * 2;
+
+    for (let i = 0; i < count; i++) {
+      if (this.effects.length > 180) this.effects.shift();
+      const ang =
+        baseAngle !== null
+          ? baseAngle + (Math.random() - 0.5) * spread
+          : Math.random() * Math.PI * 2;
+      const spd = speedMin + Math.random() * (speedMax - speedMin);
+      const life = lifeMin + Math.random() * (lifeMax - lifeMin);
+      this.effects.push({
+        kind: 'smoke',
+        x: x + (Math.random() - 0.5) * (opts.jitter ?? 0.24),
+        y: y + (Math.random() - 0.5) * (opts.jitter ?? 0.24),
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 0.22,
+        size: sizeMin + Math.random() * (sizeMax - sizeMin),
+        shade: Math.random(),
+        life,
+        maxLife: life,
+      });
+    }
+
+    const embers = opts.embers ?? Math.ceil(count * 0.45);
+    for (let i = 0; i < embers; i++) {
+      if (this.effects.length > 180) this.effects.shift();
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 0.6 + Math.random() * 1.9;
+      const life = 0.3 + Math.random() * 0.45;
+      this.effects.push({
+        kind: 'ember',
+        x: x + (Math.random() - 0.5) * 0.22,
+        y: y + (Math.random() - 0.5) * 0.22,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 0.45,
+        life,
+        maxLife: life,
+      });
+    }
+  }
+
+  _consumeCooldownScale() {
+    return this.player.hasMetamagic ? 0.55 : 1.0;
   }
 
   castHeroNova() {
@@ -324,6 +400,70 @@ export class Game {
     }
 
     this.player.mp -= nova.cost;
+
+    if (this.player.heroId === 'corval') {
+      const spec = this.player.hero.abilities.witherBloom;
+      const meta = this.player.hasMetamagic;
+      this.player.novaCooldown = spec.cooldown * this._consumeCooldownScale();
+      this.player.castFlash = 0.22;
+
+      this.effects.push({
+        kind: 'wither_bloom',
+        x: this.player.x,
+        y: this.player.y,
+        maxRadius: spec.radius,
+        life: 0.52,
+        maxLife: 0.52,
+      });
+      this._spawnTenebrisSmoke(this.player.x, this.player.y, 16, {
+        speedMin: 1.0,
+        speedMax: 3.1,
+        sizeMin: 0.22,
+        sizeMax: 0.46,
+        embers: 8,
+      });
+      this.camera.triggerShake(5.5, 0.16);
+
+      let hits = 0;
+      for (const enemy of this.enemies) {
+        if (enemy.dead) continue;
+        const d = Math.hypot(enemy.x - this.player.x, enemy.y - this.player.y);
+        if (d <= spec.radius) {
+          let mult = nova.multiplier;
+          if (enemy.isMindSlivered) mult *= 1.25;
+          if (meta) mult *= 1.25;
+          const dmg = Math.round(this.player.maxDamage * mult);
+          this._damageEnemy(enemy, dmg, true, 'necrotic');
+          this._spawnTenebrisSmoke(enemy.x, enemy.y, 5, { speedMax: 1.2, embers: 2 });
+          this.effects.push({
+            kind: 'siphon_orb',
+            x: enemy.x,
+            y: enemy.y,
+            fromX: enemy.x,
+            fromY: enemy.y,
+            life: 0.44,
+            maxLife: 0.44,
+          });
+          hits++;
+        }
+      }
+
+      const healBase = 8 + hits * 5 + (meta ? 4 : 0);
+      const healed = this.player.heal(healBase);
+      if (healed > 0) {
+        this._spawnFloatingText(this.player.x, this.player.y - 0.6, `+${healed} HP`, '#d59bff', true);
+      }
+
+      this.hud.log(
+        hits > 0
+          ? `Wither and Bloom erupts from The Tenebris Devoratem — ${hits} foe${hits === 1 ? '' : 's'} withered${healed > 0 ? ` (+${healed} HP)` : ''}!`
+          : `Dark purple smoke of Wither and Bloom unfurls from The Tenebris Devoratem${healed > 0 ? ` (+${healed} HP)` : ''}.`,
+        'combat'
+      );
+      return;
+    }
+
+    // Wizbang's existing Clockwork Blast
     this.player.novaCooldown = CONFIG.PLAYER_NOVA_COOLDOWN;
 
     this.effects.push({
@@ -354,6 +494,290 @@ export class Game {
         ? `${nova.name} blasts ${hits} foe${hits === 1 ? '' : 's'}!`
         : `${nova.name} ripples through the stone halls.`,
       'combat'
+    );
+  }
+
+  castTelekineticShove() {
+    if (this.player.dead || this.player.heroId !== 'corval') return;
+    if (this.player.shoveCooldown > 0) return;
+
+    const spec = this.player.hero.abilities.telekineticShove;
+    if (this.player.mp < spec.cost) {
+      this.hud.log(`Not enough mana for ${spec.name}.`, 'danger');
+      return;
+    }
+
+    const meta = this.player.hasMetamagic;
+    this.player.mp -= spec.cost;
+    this.player.shoveCooldown = spec.cooldown * this._consumeCooldownScale();
+    this.player.castFlash = 0.18;
+
+    const brokeGrapple = this.player.grappleTimer > 0;
+    this.player.grappleTimer = 0;
+
+    this.effects.push({
+      kind: 'shove_wave',
+      x: this.player.x,
+      y: this.player.y,
+      maxRadius: spec.radius,
+      life: 0.34,
+      maxLife: 0.34,
+    });
+    this._spawnTenebrisSmoke(this.player.x, this.player.y, 12, {
+      speedMin: 1.6,
+      speedMax: 3.6,
+      sizeMin: 0.16,
+      sizeMax: 0.32,
+      embers: 4,
+    });
+    this.camera.triggerShake(4, 0.12);
+
+    const pushDist = spec.pushDist + (meta ? 0.85 : 0);
+    let pushed = 0;
+    for (const enemy of this.enemies) {
+      if (enemy.dead) continue;
+      const dx = enemy.x - this.player.x;
+      const dy = enemy.y - this.player.y;
+      const d = Math.hypot(dx, dy);
+      if (d <= spec.radius) {
+        enemy.knockback(dx || Math.cos(this.player.facingAngle), dy || Math.sin(this.player.facingAngle), pushDist, this.map);
+        enemy.applyStagger(meta ? 0.85 : 0.6);
+        const forceDmg = Math.round(this.player.minDamage * (enemy.isMindSlivered ? 0.85 : 0.65));
+        this._damageEnemy(enemy, forceDmg, false, 'force');
+        this._spawnFloatingText(enemy.x, enemy.y - 0.72, 'SHOVED!', '#caa6ff', false);
+        pushed++;
+      }
+    }
+
+    if (brokeGrapple) {
+      this._spawnFloatingText(this.player.x, this.player.y - 0.65, 'FREED!', '#dfc0ff', true);
+    }
+
+    this.hud.log(
+      pushed > 0
+        ? `Telekinetic Shove blasts ${pushed} construct${pushed === 1 ? '' : 's'} back in a wave of dark smoke!`
+        : 'A rippling pulse of dark violet smoke surges outward from Corval.',
+      'combat'
+    );
+  }
+
+  castMistyStep() {
+    if (this.player.dead || this.player.heroId !== 'corval') return;
+    if (this.player.mistyStepCooldown > 0) return;
+
+    const spec = this.player.hero.abilities.mistyStep;
+    if (this.player.mp < spec.cost) {
+      this.hud.log(`Not enough mana for ${spec.name}.`, 'danger');
+      return;
+    }
+
+    // Aim toward cursor if inside viewport, otherwise current facing angle
+    let angle = this.player.facingAngle;
+    let desiredDist = spec.range;
+    if (this.hoverTile && this.input.mouse.inside) {
+      const worldX = this.hoverTile.worldX / CONFIG.TILE_SIZE;
+      const worldY = this.hoverTile.worldY / CONFIG.TILE_SIZE;
+      const dx = worldX - this.player.x;
+      const dy = worldY - this.player.y;
+      const d = Math.hypot(dx, dy);
+      if (d > 0.35) {
+        angle = Math.atan2(dy, dx);
+        desiredDist = Math.min(spec.range, d);
+      }
+    }
+
+    // Step along ray stopping at walls/closed doors, picking farthest walkable open spot
+    const steps = Math.ceil(desiredDist * 5);
+    let destX = this.player.x;
+    let destY = this.player.y;
+    for (let i = 1; i <= steps; i++) {
+      const t = (i / steps) * desiredDist;
+      const cx = this.player.x + Math.cos(angle) * t;
+      const cy = this.player.y + Math.sin(angle) * t;
+      const tx = Math.floor(cx);
+      const ty = Math.floor(cy);
+      if (!this.map.inBounds(tx, ty)) break;
+      const tile = this.map.getTile(tx, ty);
+      if (blocksSightTile(tile)) break; // cannot blink through stone walls or closed doors
+      if (!isSolidTile(tile) && !this.player._collides(cx, cy, this.map)) {
+        destX = cx;
+        destY = cy;
+      }
+    }
+
+    if (Math.hypot(destX - this.player.x, destY - this.player.y) < 0.45) {
+      this.hud.log('No clear landing space for Misty Step.', 'default');
+      return;
+    }
+
+    const originX = this.player.x;
+    const originY = this.player.y;
+
+    this.player.mp -= spec.cost;
+    this.player.mistyStepCooldown = spec.cooldown * this._consumeCooldownScale();
+    this.player.facingAngle = angle;
+    this.player.x = destX;
+    this.player.y = destY;
+    this.player.path = [];
+    this.player.grappleTimer = 0;
+    this.player.castFlash = 0.2;
+
+    this.effects.push(
+      { kind: 'misty_vortex', x: originX, y: originY, life: 0.42, maxLife: 0.42 },
+      { kind: 'misty_vortex', x: destX, y: destY, life: 0.42, maxLife: 0.42 },
+      { kind: 'smoke_trail', fromX: originX, fromY: originY, x: destX, y: destY, life: 0.36, maxLife: 0.36 }
+    );
+    this._spawnTenebrisSmoke(originX, originY, 10, { speedMax: 1.9, embers: 5 });
+    this._spawnTenebrisSmoke(destX, destY, 10, { speedMax: 2.1, embers: 5 });
+
+    this._refreshVisibility(true);
+    this.hud.log('Corval dissolves into charred violet smoke and blinks via Misty Step!', 'system');
+  }
+
+  castProtectiveWings() {
+    if (this.player.dead || this.player.heroId !== 'corval') return;
+    if (this.player.shieldCooldown > 0) return;
+
+    const spec = this.player.hero.abilities.protectiveWings;
+    if (this.player.mp < spec.cost) {
+      this.hud.log(`Not enough mana for ${spec.name}.`, 'danger');
+      return;
+    }
+
+    const meta = this.player.hasMetamagic;
+    this.player.mp -= spec.cost;
+    this.player.shieldCooldown = spec.cooldown * this._consumeCooldownScale();
+    this.player.shieldTimer = spec.duration + (meta ? 1.5 : 0);
+    this.player.shieldCharges = spec.charges + (meta ? 1 : 0);
+    this.player.castFlash = 0.2;
+
+    this.effects.push({
+      kind: 'shield_flare',
+      x: this.player.x,
+      y: this.player.y,
+      maxRadius: 1.25,
+      life: 0.36,
+      maxLife: 0.36,
+    });
+    this._spawnTenebrisSmoke(this.player.x, this.player.y, 10, { speedMax: 1.5, embers: 6 });
+    this._spawnFloatingText(this.player.x, this.player.y - 0.65, 'PROTECTIVE WINGS', '#d5a8ff', true);
+    this.hud.log(
+      `Spectral smoky purple wings flare from The Tenebris Devoratem (${this.player.shieldCharges} ward charges)!`,
+      'system'
+    );
+  }
+
+  castEnervation() {
+    if (this.player.dead || this.player.heroId !== 'corval') return;
+    if (this.player.enervationCooldown > 0) return;
+
+    const spec = this.player.hero.abilities.enervation;
+    if (this.player.mp < spec.cost) {
+      this.hud.log(`Not enough mana for ${spec.name}.`, 'danger');
+      return;
+    }
+
+    // Prefer targeted enemy if in range with LOS, else nearest visible enemy in range
+    let primary = null;
+    if (
+      this.player.targetEnemy &&
+      !this.player.targetEnemy.dead &&
+      Math.hypot(this.player.targetEnemy.x - this.player.x, this.player.targetEnemy.y - this.player.y) <= spec.range &&
+      this._hasClearShot(this.player.targetEnemy)
+    ) {
+      primary = this.player.targetEnemy;
+    } else {
+      primary = this._findNearestVisibleEnemy(spec.range, true);
+    }
+
+    if (!primary) {
+      this.hud.log('No visible construct in sight for Enervation.', 'default');
+      return;
+    }
+
+    const meta = this.player.hasMetamagic;
+    this.player.mp -= spec.cost;
+    this.player.enervationCooldown = spec.cooldown * this._consumeCooldownScale();
+    this.player.facingAngle = Math.atan2(primary.y - this.player.y, primary.x - this.player.x);
+    this.player.castFlash = 0.28;
+
+    const targets = [primary];
+    if (meta) {
+      // Twinned Spell: arc a second Enervation tendril to another visible construct!
+      const second = this._findSecondVisibleEnemy(primary, spec.range);
+      if (second) targets.push(second);
+    }
+
+    let totalDamage = 0;
+    for (const foe of targets) {
+      let mult = 1.95;
+      if (foe.isMindSlivered) mult *= 1.25;
+      if (meta) mult *= 1.2;
+      const dmg = Math.round(this.player.maxDamage * mult);
+      totalDamage += dmg;
+
+      this.effects.push({
+        kind: 'enervation_beam',
+        x: foe.x,
+        y: foe.y,
+        target: foe,
+        life: 0.65,
+        maxLife: 0.65,
+      });
+      this.effects.push({
+        kind: 'siphon_orb',
+        x: foe.x,
+        y: foe.y,
+        fromX: foe.x,
+        fromY: foe.y,
+        life: 0.5,
+        maxLife: 0.5,
+      });
+      this._spawnTenebrisSmoke(foe.x, foe.y, 10, { speedMax: 1.8, embers: 5 });
+      this._damageEnemy(foe, dmg, true, 'necrotic');
+    }
+
+    const healed = this.player.heal(Math.round(totalDamage * 0.5));
+    if (healed > 0) {
+      this._spawnFloatingText(this.player.x, this.player.y - 0.65, `+${healed} HP`, '#df9eff', true);
+    }
+    this.camera.triggerShake(4.5, 0.14);
+
+    this.hud.log(
+      targets.length > 1
+        ? `Twinned Enervation tethers ${targets.length} constructs in dark smoke (drained +${healed} HP)!`
+        : `Enervation lashes ${primary.name} with inky purple smoke${healed > 0 ? ` (+${healed} HP)` : ''}!`,
+      'combat'
+    );
+  }
+
+  castMetamagic() {
+    if (this.player.dead || this.player.heroId !== 'corval') return;
+
+    const spec = this.player.hero.abilities.metamagic;
+    if (this.player.sp < spec.spCost) {
+      this.hud.log(`Need ${spec.spCost} Sorcery Points for Metamagic (drink a Mana Vial or cull constructs).`, 'danger');
+      return;
+    }
+
+    this.player.sp -= spec.spCost;
+    this.player.metamagicTimer = spec.duration;
+    // Quickened Spell immediately shaves 45% off any active spell cooldowns
+    this.player.novaCooldown *= 0.55;
+    this.player.shoveCooldown *= 0.55;
+    this.player.mistyStepCooldown *= 0.55;
+    this.player.shieldCooldown *= 0.55;
+    this.player.enervationCooldown *= 0.55;
+
+    this._spawnTenebrisSmoke(this.player.x, this.player.y, 14, {
+      speedMin: 0.8,
+      speedMax: 2.4,
+      embers: 10,
+    });
+    this._spawnFloatingText(this.player.x, this.player.y - 0.72, 'METAMAGIC!', '#e396ff', true);
+    this.hud.log(
+      'The Tenebris Devoratem blazes with dark smoke — Twinned & Quickened Metamagic active (6s)!',
+      'loot'
     );
   }
 
@@ -448,42 +872,83 @@ export class Game {
     return true;
   }
 
+  _spawnHeroProjectile(enemy, angleOffset = 0) {
+    const dx = enemy.x - this.player.x;
+    const dy = enemy.y - this.player.y;
+    const angle = Math.atan2(dy, dx) + angleOffset;
+
+    const { amount, crit } = this.player.rollDamage();
+    const spec = this.player.hero.attack;
+    const isCorval = this.player.heroId === 'corval';
+    const metaMult = isCorval && this.player.hasMetamagic ? 1.18 : 1.0;
+
+    this.projectiles.push({
+      x: this.player.x + Math.cos(angle) * 0.36,
+      y: this.player.y + Math.sin(angle) * 0.36,
+      vx: Math.cos(angle) * spec.speed,
+      vy: Math.sin(angle) * spec.speed,
+      damage: Math.round(amount * metaMult),
+      crit,
+      coreColor: spec.coreColor,
+      glowColor: spec.glowColor,
+      trailColor: spec.trailColor,
+      smoky: Boolean(spec.smoky),
+      appliesMindSliver: isCorval,
+      smokeTimer: 0,
+      life: 0.78,
+    });
+  }
+
   _fireHeroAttack(enemy) {
     if (this.player.attackCooldown > 0 || this.player.stunTimer > 0 || enemy.dead) return;
 
     const dx = enemy.x - this.player.x;
     const dy = enemy.y - this.player.y;
-    const dist = Math.max(0.001, Math.hypot(dx, dy));
     const angle = Math.atan2(dy, dx);
 
-    this.player.attackCooldown = this.player.attackCooldownMax;
+    this.player.attackCooldown =
+      this.player.attackCooldownMax * (this.player.hasMetamagic ? 0.75 : 1.0);
     this.player.facingAngle = angle;
-    this.player.castFlash = 0.14;
+    this.player.castFlash = 0.16;
 
-    const { amount, crit } = this.player.rollDamage();
-    const spec = this.player.hero.attack;
+    this._spawnHeroProjectile(enemy, 0);
 
-    this.projectiles.push({
-      x: this.player.x + Math.cos(angle) * 0.36,
-      y: this.player.y + Math.sin(angle) * 0.36,
-      vx: (dx / dist) * spec.speed,
-      vy: (dy / dist) * spec.speed,
-      damage: amount,
-      crit,
-      coreColor: spec.coreColor,
-      glowColor: spec.glowColor,
-      trailColor: spec.trailColor,
-      life: 0.75,
-    });
+    if (this.player.heroId === 'corval') {
+      this._spawnTenebrisSmoke(
+        this.player.x + Math.cos(angle) * 0.34,
+        this.player.y + Math.sin(angle) * 0.34,
+        3,
+        { angle, spread: 0.9, speedMin: 0.5, speedMax: 1.4, sizeMin: 0.12, sizeMax: 0.22, lifeMin: 0.2, lifeMax: 0.38, embers: 1 }
+      );
+
+      // Twinned Spell (Metamagic): twin Mind Sliver onto a second visible construct (or twin lance)
+      if (this.player.hasMetamagic) {
+        const second = this._findSecondVisibleEnemy(enemy, this.player.attackRange + 0.8);
+        if (second) {
+          this._spawnHeroProjectile(second, 0);
+        } else {
+          this._spawnHeroProjectile(enemy, 0.08);
+        }
+      }
+    }
   }
 
-  _damageEnemy(enemy, amount, crit) {
+  _damageEnemy(enemy, amount, crit, damageType = 'default') {
     const killed = enemy.takeDamage(amount);
+    const dmgColor = crit
+      ? '#ffcf5c'
+      : damageType === 'necrotic'
+        ? '#d98eff'
+        : damageType === 'psychic'
+          ? '#e8c4ff'
+          : damageType === 'force'
+            ? '#cbb5ff'
+            : '#f4e6d2';
     this._spawnFloatingText(
       enemy.x,
       enemy.y - 0.45,
       crit ? `${amount}!` : `${amount}`,
-      crit ? '#ffcf5c' : '#f4e6d2',
+      dmgColor,
       crit
     );
 
@@ -510,6 +975,17 @@ export class Game {
       if (this.player.targetEnemy === enemy) {
         this.player.targetEnemy = null;
       }
+      if (this.player.maxSp > 0) {
+        this._killsForSp += 1;
+        if (this._killsForSp >= 3) {
+          this._killsForSp = 0;
+          if (this.player.sp < this.player.maxSp) {
+            this.player.sp = Math.min(this.player.maxSp, this.player.sp + 1);
+            this._spawnFloatingText(this.player.x, this.player.y - 0.85, '+1 SP', '#d98eff', false);
+          }
+        }
+      }
+
       const goldDrop = 5 + Math.floor(Math.random() * 12) * this.depth;
       this.loot.push({ x: enemy.x, y: enemy.y, kind: 'gold', amount: goldDrop });
 
@@ -534,7 +1010,7 @@ export class Game {
           true
         );
         this.hud.log(
-          `Level Up! ${this.player.hero.name} reached Level ${this.player.level}. Health & Mana restored.`,
+          `Level Up! ${this.player.hero.name} reached Level ${this.player.level}. Health, Mana${this.player.maxSp > 0 ? ', and Sorcery Points' : ''} restored.`,
           'loot'
         );
       }
@@ -562,7 +1038,7 @@ export class Game {
     return best;
   }
 
-  _findNearestVisibleEnemy(maxDist) {
+  _findNearestVisibleEnemy(maxDist, requireClearShot = false) {
     let best = null;
     let bestDist = maxDist;
     for (const enemy of this.enemies) {
@@ -571,7 +1047,24 @@ export class Game {
       const ey = Math.floor(enemy.y);
       if (!this.map.inBounds(ex, ey) || !this.map.visible[this.map.idx(ex, ey)]) continue;
       const d = Math.hypot(enemy.x - this.player.x, enemy.y - this.player.y);
-      if (d < bestDist) {
+      if (d < bestDist && (!requireClearShot || this._hasClearShot(enemy))) {
+        bestDist = d;
+        best = enemy;
+      }
+    }
+    return best;
+  }
+
+  _findSecondVisibleEnemy(excludeEnemy, maxDist) {
+    let best = null;
+    let bestDist = maxDist;
+    for (const enemy of this.enemies) {
+      if (enemy.dead || enemy === excludeEnemy) continue;
+      const ex = Math.floor(enemy.x);
+      const ey = Math.floor(enemy.y);
+      if (!this.map.inBounds(ex, ey) || !this.map.visible[this.map.idx(ex, ey)]) continue;
+      const d = Math.hypot(enemy.x - this.player.x, enemy.y - this.player.y);
+      if (d < bestDist && this._hasClearShot(enemy)) {
         bestDist = d;
         best = enemy;
       }
@@ -635,6 +1128,24 @@ export class Game {
   _update(dt) {
     this.player.updateTimers(dt);
 
+    // Subtle ambient smoky embers around Corval when Metamagic or Protective Wings are active
+    if (
+      this.player.heroId === 'corval' &&
+      !this.player.dead &&
+      (this.player.hasMetamagic || this.player.hasShieldWard) &&
+      Math.random() < dt * 9
+    ) {
+      this._spawnTenebrisSmoke(this.player.x, this.player.y, 1, {
+        speedMin: 0.25,
+        speedMax: 0.75,
+        sizeMin: 0.12,
+        sizeMax: 0.24,
+        lifeMin: 0.28,
+        lifeMax: 0.48,
+        embers: this.player.hasMetamagic ? 1 : 0,
+      });
+    }
+
     if (this.input.mouse.inside) {
       this.hoverTile = this.camera.screenToWorldTile(
         this.input.mouse.x,
@@ -656,12 +1167,26 @@ export class Game {
     if (!this.hud.isHeroModalOpen()) {
       for (const enemy of this.enemies) {
         enemy.update(dt, this.player, this.map, (attacker, hit) => {
-          this.player.takeDamage(hit.damage);
+          const result = this.player.takeDamage(hit.damage);
+
+          if (result.blocked) {
+            this.camera.triggerShake(2.5, 0.08);
+            this._spawnTenebrisSmoke(this.player.x, this.player.y, 8, { speedMax: 2.0, embers: 4 });
+            attacker.knockback(attacker.x - this.player.x, attacker.y - this.player.y, 0.9, this.map);
+            attacker.applyStagger(0.35);
+            this._spawnFloatingText(this.player.x, this.player.y - 0.65, 'SHIELDED!', '#d7a8ff', true);
+            this.hud.log(
+              `Protective Wings deflect ${attacker.name}’s strike in a burst of purple smoke (-${result.taken} HP)!`,
+              'system'
+            );
+            return;
+          }
+
           this.camera.triggerShake(4.5, 0.12);
           this._spawnFloatingText(
             this.player.x,
             this.player.y - 0.5,
-            `-${hit.damage}`,
+            `-${result.taken}`,
             hit.attackType === 'tail' ? '#7fd6ff' : '#ee5252',
             true
           );
@@ -670,18 +1195,18 @@ export class Game {
             this.player.stunTimer = Math.max(this.player.stunTimer, hit.stunDuration);
             this._spawnFloatingText(this.player.x, this.player.y - 0.85, 'STUNNED!', '#8be0ff', true);
             this.hud.log(
-              `${attacker.name}'s lightning tail shocks you for ${hit.damage} damage (stunned)!`,
+              `${attacker.name}'s lightning tail shocks you for ${result.taken} damage (stunned)!`,
               'danger'
             );
           } else if (hit.grappleDuration > 0) {
             this.player.grappleTimer = Math.max(this.player.grappleTimer, hit.grappleDuration);
             this.hud.log(
-              `${attacker.name} clamps down with a bite for ${hit.damage} damage!`,
+              `${attacker.name} clamps down with a bite for ${result.taken} damage!`,
               'danger'
             );
           } else {
             this.hud.log(
-              `${attacker.name} jolts you with its tail for ${hit.damage} damage.`,
+              `${attacker.name} jolts you with its tail for ${result.taken} damage.`,
               'danger'
             );
           }
@@ -716,8 +1241,22 @@ export class Game {
     }
 
     for (let i = this.effects.length - 1; i >= 0; i--) {
-      this.effects[i].life -= dt;
-      if (this.effects[i].life <= 0) this.effects.splice(i, 1);
+      const fx = this.effects[i];
+      fx.life -= dt;
+      if (fx.kind === 'smoke' || fx.kind === 'ember') {
+        fx.x += fx.vx * dt;
+        fx.y += fx.vy * dt;
+        fx.vx *= 0.94;
+        fx.vy *= 0.94;
+      } else if (fx.kind === 'siphon_orb') {
+        const p = 1 - Math.max(0, fx.life) / fx.maxLife;
+        fx.x = fx.fromX + (this.player.x - fx.fromX) * p;
+        fx.y = fx.fromY + (this.player.y - fx.fromY) * p;
+      } else if (fx.kind === 'enervation_beam' && fx.target && !fx.target.dead) {
+        fx.x = fx.target.x;
+        fx.y = fx.target.y;
+      }
+      if (fx.life <= 0) this.effects.splice(i, 1);
     }
 
     for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
@@ -750,8 +1289,30 @@ export class Game {
       p.y += p.vy * dt;
       p.life -= dt;
 
+      // Leave drifting dark purple smoky wisps behind Corval's Mind Sliver
+      if (p.smoky) {
+        p.smokeTimer += dt;
+        if (p.smokeTimer >= 0.032) {
+          p.smokeTimer = 0;
+          if (this.effects.length < 180) {
+            this.effects.push({
+              kind: 'smoke',
+              x: p.x + (Math.random() - 0.5) * 0.1,
+              y: p.y + (Math.random() - 0.5) * 0.1,
+              vx: -p.vx * 0.08 + (Math.random() - 0.5) * 0.35,
+              vy: -p.vy * 0.08 - 0.25,
+              size: 0.12 + Math.random() * 0.12,
+              shade: Math.random(),
+              life: 0.28,
+              maxLife: 0.28,
+            });
+          }
+        }
+      }
+
       if (p.life <= 0 || blocksSightTile(this.map.getTile(Math.floor(p.x), Math.floor(p.y)))) {
-        this.effects.push({ kind: 'impact', x: p.x, y: p.y, color: p.glowColor, life: 0.16, maxLife: 0.16 });
+        this.effects.push({ kind: 'impact', x: p.x, y: p.y, color: p.glowColor, smoky: p.smoky, life: 0.2, maxLife: 0.2 });
+        if (p.smoky) this._spawnTenebrisSmoke(p.x, p.y, 4, { speedMax: 1.1, sizeMax: 0.22, embers: 1 });
         this.projectiles.splice(i, 1);
         continue;
       }
@@ -760,8 +1321,16 @@ export class Game {
       for (const enemy of this.enemies) {
         if (enemy.dead) continue;
         if (Math.hypot(enemy.x - p.x, enemy.y - p.y) <= enemy.radius + 0.24) {
-          this._damageEnemy(enemy, p.damage, p.crit);
-          this.effects.push({ kind: 'impact', x: enemy.x, y: enemy.y, color: p.glowColor, life: 0.18, maxLife: 0.18 });
+          this._damageEnemy(enemy, p.damage, p.crit, p.appliesMindSliver ? 'psychic' : 'default');
+          if (p.appliesMindSliver && !enemy.dead) {
+            const wasSlivered = enemy.isMindSlivered;
+            enemy.applyMindSliver(4.5);
+            if (!wasSlivered) {
+              this._spawnFloatingText(enemy.x, enemy.y - 0.72, 'MIND SLIVER', '#d2a2ff', false);
+            }
+          }
+          this.effects.push({ kind: 'impact', x: enemy.x, y: enemy.y, color: p.glowColor, smoky: p.smoky, life: 0.22, maxLife: 0.22 });
+          if (p.smoky) this._spawnTenebrisSmoke(enemy.x, enemy.y, 5, { speedMax: 1.35, sizeMax: 0.26, embers: 2 });
           hit = true;
           break;
         }

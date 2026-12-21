@@ -27,6 +27,10 @@ export class Player {
     this.maxMp = this.hero.stats.maxMp;
     this.mp = this.maxMp;
 
+    // Font of Magic — Sorcery Points (used by Corval's Metamagic & Bloodwell Vial)
+    this.maxSp = this.hero.stats.maxSp || 0;
+    this.sp = this.maxSp;
+
     this.minDamage = this.hero.stats.minDamage;
     this.maxDamage = this.hero.stats.maxDamage;
     this.attackRange = this.hero.stats.attackRange;
@@ -36,9 +40,18 @@ export class Player {
     this.hpPotions = 3;
     this.mpPotions = 2;
 
-    // Combat & animation timers
+    // Combat & ability timers
     this.attackCooldown = 0;
     this.novaCooldown = 0;
+    this.shoveCooldown = 0;
+    this.mistyStepCooldown = 0;
+    this.shieldCooldown = 0;
+    this.enervationCooldown = 0;
+
+    this.shieldTimer = 0;
+    this.shieldCharges = 0;
+    this.metamagicTimer = 0;
+
     this.castFlash = 0;
     this.hitFlash = 0;
     this.grappleTimer = 0;
@@ -59,6 +72,14 @@ export class Player {
     return Math.floor(this.y);
   }
 
+  get hasMetamagic() {
+    return this.metamagicTimer > 0;
+  }
+
+  get hasShieldWard() {
+    return this.shieldTimer > 0 && this.shieldCharges > 0;
+  }
+
   resetForFloor(x, y) {
     this.x = x;
     this.y = y;
@@ -71,15 +92,29 @@ export class Player {
   updateTimers(dt) {
     if (this.attackCooldown > 0) this.attackCooldown = Math.max(0, this.attackCooldown - dt);
     if (this.novaCooldown > 0) this.novaCooldown = Math.max(0, this.novaCooldown - dt);
+    if (this.shoveCooldown > 0) this.shoveCooldown = Math.max(0, this.shoveCooldown - dt);
+    if (this.mistyStepCooldown > 0) this.mistyStepCooldown = Math.max(0, this.mistyStepCooldown - dt);
+    if (this.shieldCooldown > 0) this.shieldCooldown = Math.max(0, this.shieldCooldown - dt);
+    if (this.enervationCooldown > 0) this.enervationCooldown = Math.max(0, this.enervationCooldown - dt);
+    if (this.shieldTimer > 0) {
+      this.shieldTimer = Math.max(0, this.shieldTimer - dt);
+      if (this.shieldTimer === 0) this.shieldCharges = 0;
+    }
+    if (this.metamagicTimer > 0) this.metamagicTimer = Math.max(0, this.metamagicTimer - dt);
     if (this.castFlash > 0) this.castFlash = Math.max(0, this.castFlash - dt);
     if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt);
     if (this.grappleTimer > 0) this.grappleTimer = Math.max(0, this.grappleTimer - dt);
     if (this.stunTimer > 0) this.stunTimer = Math.max(0, this.stunTimer - dt);
 
-    // Gentle passive mana regeneration (slightly faster for Sorcerer)
+    // Gentle passive mana regeneration (faster for Aberrant Mind Sorcerer)
     if (!this.dead && this.mp < this.maxMp) {
-      const regen = this.heroId === 'corval' ? 3.2 : 2.3;
+      const regen = this.heroId === 'corval' ? 3.8 : 2.3;
       this.mp = Math.min(this.maxMp, this.mp + regen * dt);
+    }
+
+    // Gentle Sorcery Point recharge via Bloodwell Vial +2
+    if (!this.dead && this.maxSp > 0 && this.sp < this.maxSp) {
+      this.sp = Math.min(this.maxSp, this.sp + 0.14 * dt);
     }
   }
 
@@ -127,15 +162,32 @@ export class Player {
   rollDamage() {
     const base =
       this.minDamage + Math.floor(Math.random() * (this.maxDamage - this.minDamage + 1));
-    const crit = Math.random() < 0.18;
+    const crit = Math.random() < (this.heroId === 'corval' ? 0.2 : 0.18);
     return {
       amount: crit ? Math.round(base * 1.6) : base,
       crit,
     };
   }
 
+  heal(amount) {
+    if (this.dead || amount <= 0) return 0;
+    const before = this.hp;
+    this.hp = Math.min(this.maxHp, this.hp + Math.round(amount));
+    return Math.round(this.hp - before);
+  }
+
   takeDamage(amount) {
-    if (this.dead) return 0;
+    if (this.dead) return { taken: 0, blocked: false };
+
+    // Shield / Protective Wings deflects incoming construct strikes
+    if (this.hasShieldWard) {
+      this.shieldCharges -= 1;
+      if (this.shieldCharges <= 0) this.shieldTimer = 0;
+      const chip = Math.max(1, Math.round(amount * 0.2));
+      this.hp = Math.max(1, this.hp - chip);
+      return { taken: chip, blocked: true };
+    }
+
     this.hp = Math.max(0, this.hp - amount);
     this.hitFlash = 0.18;
     if (this.hp <= 0) {
@@ -143,7 +195,7 @@ export class Player {
       this.path = [];
       this.targetEnemy = null;
     }
-    return amount;
+    return { taken: amount, blocked: false };
   }
 
   drinkHealthPotion() {
@@ -155,10 +207,14 @@ export class Player {
   }
 
   drinkManaPotion() {
-    if (this.dead || this.mpPotions <= 0 || this.mp >= this.maxMp) return false;
+    if (this.dead || this.mpPotions <= 0) return false;
+    if (this.mp >= this.maxMp && (this.maxSp === 0 || this.sp >= this.maxSp)) return false;
     this.mpPotions -= 1;
     const restore = Math.round(this.maxMp * 0.55);
     this.mp = Math.min(this.maxMp, this.mp + restore);
+    if (this.maxSp > 0) {
+      this.sp = Math.min(this.maxSp, this.sp + 2);
+    }
     return restore;
   }
 
@@ -169,8 +225,12 @@ export class Player {
       this.xp -= this.xpToNext;
       this.level += 1;
       this.xpToNext = Math.round(this.xpToNext * 1.45);
-      this.maxHp += this.heroId === 'wizbang' ? 22 : 14;
-      this.maxMp += this.heroId === 'corval' ? 14 : 9;
+      this.maxHp += this.heroId === 'wizbang' ? 22 : 12;
+      this.maxMp += this.heroId === 'corval' ? 16 : 9;
+      if (this.maxSp > 0) {
+        this.maxSp = Math.min(12, this.maxSp + 1);
+        this.sp = this.maxSp;
+      }
       this.hp = this.maxHp;
       this.mp = this.maxMp;
       this.minDamage += 3;

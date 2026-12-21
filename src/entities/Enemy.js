@@ -76,6 +76,8 @@ export class Enemy {
     this.facingAngle = Math.PI / 2;
     this.hitFlash = 0;
     this.enragedTimer = 0; // Triggered by Good Parent when a nearby Kiddywidget is hurt
+    this.mindSliverTimer = 0; // Mind Sliver psychic debuff (-1d4 saves -> +25% spell damage taken)
+    this.staggerTimer = 0; // Brief stagger from Telekinetic Shove / Protective Wings
     this.alerted = false;
     this.dead = false;
     this.animPhase = Math.random() * Math.PI * 2;
@@ -84,6 +86,46 @@ export class Enemy {
 
   get isEnraged() {
     return this.enragedTimer > 0;
+  }
+
+  get isMindSlivered() {
+    return this.mindSliverTimer > 0;
+  }
+
+  applyMindSliver(duration = 4.5) {
+    if (this.dead) return;
+    this.mindSliverTimer = Math.max(this.mindSliverTimer, duration);
+  }
+
+  applyStagger(duration = 0.55) {
+    if (this.dead) return;
+    this.staggerTimer = Math.max(this.staggerTimer, duration);
+  }
+
+  knockback(dirX, dirY, distance, map) {
+    if (this.dead) return;
+    const mag = Math.hypot(dirX, dirY);
+    if (mag < 0.001) return;
+    const nx = dirX / mag;
+    const ny = dirY / mag;
+    const steps = Math.max(4, Math.ceil(distance * 6));
+    const stepLen = distance / steps;
+
+    for (let i = 0; i < steps; i++) {
+      const nextX = this.x + nx * stepLen;
+      const nextY = this.y + ny * stepLen;
+      let moved = false;
+      if (!this._collides(nextX, this.y, map)) {
+        this.x = nextX;
+        moved = true;
+      }
+      if (!this._collides(this.x, nextY, map)) {
+        this.y = nextY;
+        moved = true;
+      }
+      if (!moved) break;
+    }
+    this.alerted = true;
   }
 
   triggerGoodParentEnrage() {
@@ -99,6 +141,11 @@ export class Enemy {
     if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt);
     if (this.attackCooldown > 0) this.attackCooldown = Math.max(0, this.attackCooldown - dt);
     if (this.enragedTimer > 0) this.enragedTimer = Math.max(0, this.enragedTimer - dt);
+    if (this.mindSliverTimer > 0) this.mindSliverTimer = Math.max(0, this.mindSliverTimer - dt);
+    if (this.staggerTimer > 0) {
+      this.staggerTimer = Math.max(0, this.staggerTimer - dt);
+      return;
+    }
 
     this.speed = this.isEnraged ? this.baseSpeed * 1.28 : this.baseSpeed;
     this.animPhase += dt * (this.isEnraged ? 11 : 7.5);

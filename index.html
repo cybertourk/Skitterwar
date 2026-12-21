@@ -32,6 +32,10 @@
       </div>
 
       <div class="top-actions">
+        <div id="hud-sp-pill" class="stat-pill stat-pill--sp" title="Font of Magic — Sorcery Points (Fuel Twinned & Quickened Metamagic; Mana Vials restore +2 SP via Bloodwell Vial +2)">
+          <span class="stat-label">SP</span>
+          <span id="hud-sp" class="stat-value">6/6</span>
+        </div>
         <div class="stat-pill" title="Gold collected">
           <span class="stat-label">Gold</span>
           <span id="hud-gold" class="stat-value">0</span>
@@ -136,9 +140,9 @@
       <div class="tome-container" title="Health (Current / Max)">
         <span class="tome-heading tome-heading--hp">HP</span>
         <div id="tome-hp" class="tome-meter tome-meter--hp" role="meter" aria-label="Health">
-          <span id="hud-hp-cur" class="tome-page tome-page--left">90</span>
+          <span id="hud-hp-cur" class="tome-page tome-page--left">78</span>
           <span class="tome-divider" aria-hidden="true">/</span>
-          <span id="hud-hp-max" class="tome-page tome-page--right">90</span>
+          <span id="hud-hp-max" class="tome-page tome-page--right">78</span>
         </div>
       </div>
 
@@ -165,12 +169,43 @@
               <span class="potion-icon potion-icon--mp"></span>
               <span id="belt-mp-count" class="slot-count">2</span>
             </button>
-            <button id="belt-slot-3" class="belt-slot" type="button" title="Hero Nova Skill — Costs 20 Mana (Q / 3)">
+            <button id="belt-slot-3" class="belt-slot" type="button" title="Wither and Bloom — 18 MP (Q / 3)">
               <span class="slot-key">Q</span>
-              <span class="skill-icon skill-icon--nova"></span>
-              <span id="belt-nova-tag" class="slot-tag">Nova</span>
+              <span id="belt-nova-icon" class="skill-icon skill-icon--wither"></span>
+              <span id="belt-nova-tag" class="slot-tag">Wither</span>
+              <span id="belt-cd-q" class="slot-cd hidden"></span>
             </button>
-            <button id="belt-slot-4" class="belt-slot" type="button" title="Open/Close Door, Descend Stairs, or Fire (E / Space)">
+            <button id="belt-slot-r" class="belt-slot belt-slot--corval" type="button" title="Telekinetic Shove — 6 MP: Push constructs back & break Grapple (R / 4)">
+              <span class="slot-key">R</span>
+              <span class="skill-icon skill-icon--shove"></span>
+              <span class="slot-tag">Shove</span>
+              <span id="belt-cd-r" class="slot-cd hidden"></span>
+            </button>
+            <button id="belt-slot-c" class="belt-slot belt-slot--corval" type="button" title="Misty Step — 14 MP: Dissolve into dark purple smoke & blink toward cursor (C / 5)">
+              <span class="slot-key">C</span>
+              <span class="skill-icon skill-icon--misty"></span>
+              <span class="slot-tag">Blink</span>
+              <span id="belt-cd-c" class="slot-cd hidden"></span>
+            </button>
+            <button id="belt-slot-v" class="belt-slot belt-slot--corval" type="button" title="Shield / Protective Wings — 12 MP: Smoky violet wings absorb 2 strikes & block stun/grapple (V / 6)">
+              <span class="slot-key">V</span>
+              <span class="skill-icon skill-icon--wings"></span>
+              <span class="slot-tag">Wings</span>
+              <span id="belt-cd-v" class="slot-cd hidden"></span>
+            </button>
+            <button id="belt-slot-x" class="belt-slot belt-slot--corval" type="button" title="Enervation — 22 MP: Smoky purple necrotic tether that drains 50% damage as HP (X / 7)">
+              <span class="slot-key">X</span>
+              <span class="skill-icon skill-icon--drain"></span>
+              <span class="slot-tag">Drain</span>
+              <span id="belt-cd-x" class="slot-cd hidden"></span>
+            </button>
+            <button id="belt-slot-t" class="belt-slot belt-slot--corval" type="button" title="Metamagic Surge — 2 SP: 6s of Twinned Mind Sliver/Enervation & Quickened cooldowns (T / 8)">
+              <span class="slot-key">T</span>
+              <span class="skill-icon skill-icon--meta"></span>
+              <span class="slot-tag">Meta</span>
+              <span id="belt-cd-t" class="slot-cd hidden"></span>
+            </button>
+            <button id="belt-slot-4" class="belt-slot" type="button" title="Open/Close Door, Descend Stairs, or Cast Cantrip (E / Space)">
               <span class="slot-key">E</span>
               <span class="skill-icon skill-icon--interact"></span>
               <span class="slot-tag">Use</span>
@@ -183,12 +218,15 @@
           </div>
         </div>
 
-        <div class="controls-strip">
-          <span><kbd>WASD</kbd> / <kbd>Click</kbd> Move &amp; Fire</span>
-          <span><kbd>E</kbd> / <kbd>Click Door</kbd> Open &amp; Close Doors</span>
-          <span><kbd>Q</kbd> Nova Skill</span>
-          <span><kbd>H</kbd> Switch Hero</span>
-          <span><kbd>1</kbd> <kbd>2</kbd> Potions</span>
+        <div id="controls-strip" class="controls-strip">
+          <span><kbd>WASD</kbd>/<kbd>Click</kbd> Move &amp; Mind Sliver</span>
+          <span><kbd>Q</kbd> Wither</span>
+          <span><kbd>R</kbd> Shove</span>
+          <span><kbd>C</kbd> Misty Step</span>
+          <span><kbd>V</kbd> Wings</span>
+          <span><kbd>X</kbd> Drain</span>
+          <span><kbd>T</kbd> Metamagic</span>
+          <span><kbd>E</kbd> Doors</span>
         </div>
       </div>
 
