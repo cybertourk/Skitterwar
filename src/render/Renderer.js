@@ -56,6 +56,8 @@ export class Renderer {
     this.width = 800;
     this.height = 600;
     this.dpr = 1;
+    this._cachedWallMap = null;
+    this._wallLayout = null;
     this.resize();
   }
 
@@ -83,6 +85,12 @@ export class Renderer {
     } = state;
     const ctx = this.ctx;
     const tileSize = CONFIG.TILE_SIZE;
+
+    // Precompute multi-tile straight wall runs (3x1, 2x1, 1x1) once per floor
+    if (this._cachedWallMap !== map) {
+      this._cachedWallMap = map;
+      this._wallLayout = this._buildWallLayout(map);
+    }
 
     ctx.save();
     ctx.scale(this.dpr, this.dpr);
@@ -435,27 +443,159 @@ export class Renderer {
     );
   }
 
+  /**
+   * Precomputes modular wall placements for every TILE.WALL cell on the floor.
+   * Contiguous horizontal (E+W) and vertical (N+S) straight wall runs are packed
+   * into 3x1 (Straight_A), 2x1 (Straight_B), and 1x1 (Straight_C) spans using
+   * both J1 and J2 variants, with per-tile slice coordinates so fog-of-war stays
+   * strictly tile-accurate.
+   */
+  _buildWallLayout(map) {
+    const layout = new Array(map.width * map.height).fill(null);
+    const masks = new Uint8Array(map.width * map.height);
+
+    // 1. Compute cardinal wall bitmasks for all wall tiles
+    for (let y = 0; y < map.height; y++) {
+      for (let x = 0; x < map.width; x++) {
+        if (map.getTile(x, y) !== TILE.WALL) continue;
+        let mask = 0;
+        if (this._connectsWall(map, x, y, x, y - 1, 'N')) mask |= 1;
+        if (this._connectsWall(map, x, y, x + 1, y, 'E')) mask |= 2;
+        if (this._connectsWall(map, x, y, x, y + 1, 'S')) mask |= 4;
+        if (this._connectsWall(map, x, y, x - 1, y, 'W')) mask |= 8;
+        masks[map.idx(x, y)] = mask;
+      }
+    }
+
+    // Helper: pack a run of length `len` into chunks of 3, 2, and 1
+    // (preferring 2+2 over 3+1 for length 4 to maximize multi-tile spans)
+    const packSpans = (len) => {
+      const spans = [];
+      let rem = len;
+      while (rem > 0) {
+        if (rem === 4 || rem === 2) {
+          spans.push(2);
+          rem -= 2;
+        } else if (rem >= 3) {
+          spans.push(3);
+          rem -= 3;
+        } else {
+          spans.push(1);
+          rem -= 1;
+        }
+      }
+      return spans;
+    };
+
+    const pickStraightSprite = (spanLen, variantRoll) => {
+      // J2_Straight_A_3x1 has clean hairline cracks (~35% rate);
+      // J2_Straight_B_2x1 / C_1x1 have bolder chipped notches (~16% rate).
+      if (spanLen === 3) {
+        return variantRoll < 35 ? 'wall_straight_3x1_2' : 'wall_straight_3x1_1';
+      }
+      if (spanLen === 2) {
+        return variantRoll < 16 ? 'wall_straight_2x1_2' : 'wall_straight_2x1_1';
+      }
+      return variantRoll < 14 ? 'wall_straight_1x1_2' : 'wall_straight_1x1_1';
+    };
+
+    // 2. Pack horizontal straight runs (mask === 10: E + W)
+    for (let y = 0; y < map.height; y++) {
+      let x = 0;
+      while (x < map.width) {
+        if (map.getTile(x, y) === TILE.WALL && masks[map.idx(x, y)] === 10) {
+          const runStart = x;
+          while (x < map.width && map.getTile(x, y) === TILE.WALL && masks[map.idx(x, y)] === 10) {
+            x++;
+          }
+          const spans = packSpans(x - runStart);
+          let cursor = runStart;
+          for (const spanLen of spans) {
+            const roll = map.variants[map.idx(cursor, y)];
+            const spriteKey = pickStraightSprite(spanLen, roll);
+            for (let s = 0; s < spanLen; s++) {
+              layout[map.idx(cursor + s, y)] = {
+                spriteKey,
+                rot: 0,
+                sliceIndex: s,
+                spanLen,
+              };
+            }
+            cursor += spanLen;
+          }
+        } else {
+          x++;
+        }
+      }
+    }
+
+    // 3. Pack vertical straight runs (mask === 5: N + S)
+    for (let x = 0; x < map.width; x++) {
+      let y = 0;
+      while (y < map.height) {
+        if (map.getTile(x, y) === TILE.WALL && masks[map.idx(x, y)] === 5) {
+          const runStart = y;
+          while (y < map.height && map.getTile(x, y) === TILE.WALL && masks[map.idx(x, y)] === 5) {
+            y++;
+          }
+          const spans = packSpans(y - runStart);
+          let cursor = runStart;
+          for (const spanLen of spans) {
+            const roll = map.variants[map.idx(x, cursor)];
+            const spriteKey = pickStraightSprite(spanLen, roll);
+            for (let s = 0; s < spanLen; s++) {
+              layout[map.idx(x, cursor + s)] = {
+                spriteKey,
+                rot: HALF_PI,
+                sliceIndex: s,
+                spanLen,
+              };
+            }
+            cursor += spanLen;
+          }
+        } else {
+          y++;
+        }
+      }
+    }
+
+    // 4. Fill remaining non-straight wall pieces (corners, T-junctions, cross joints, endcaps, pillars)
+    for (let y = 0; y < map.height; y++) {
+      for (let x = 0; x < map.width; x++) {
+        const idx = map.idx(x, y);
+        if (map.getTile(x, y) !== TILE.WALL || layout[idx]) continue;
+
+        const spec = WALL_MASK_LUT[masks[idx]];
+        const cracked = map.variants[idx] < 12;
+
+        let spriteKey = 'wall_straight_1x1_1';
+        if (spec.kind === 'pillar') spriteKey = 'pillar_solid';
+        else if (spec.kind === 'end') spriteKey = cracked ? 'wall_end_2' : 'wall_end_1';
+        else if (spec.kind === 'corner') spriteKey = cracked ? 'wall_corner_2' : 'wall_corner_1';
+        else if (spec.kind === 'tee') spriteKey = cracked ? 'wall_tee_2' : 'wall_tee_1';
+        else if (spec.kind === 'cross') spriteKey = cracked ? 'wall_cross_2' : 'wall_cross_1';
+
+        layout[idx] = {
+          spriteKey,
+          rot: spec.rot,
+          sliceIndex: 0,
+          spanLen: 1,
+        };
+      }
+    }
+
+    return layout;
+  }
+
   _drawAutoWall(ctx, map, tx, ty, sx, sy, size) {
-    let mask = 0;
-    if (this._connectsWall(map, tx, ty, tx, ty - 1, 'N')) mask |= 1;
-    if (this._connectsWall(map, tx, ty, tx + 1, ty, 'E')) mask |= 2;
-    if (this._connectsWall(map, tx, ty, tx, ty + 1, 'S')) mask |= 4;
-    if (this._connectsWall(map, tx, ty, tx - 1, ty, 'W')) mask |= 8;
+    const entry = this._wallLayout ? this._wallLayout[map.idx(tx, ty)] : null;
+    if (!entry) return;
 
-    const spec = WALL_MASK_LUT[mask];
-    // Keep 90% clean crisp J1 walls with occasional subtle J2 weathering
-    const cracked = map.variants[map.idx(tx, ty)] < 10;
-
-    let spriteKey = 'wall_straight_1';
-    if (spec.kind === 'pillar') spriteKey = 'pillar_solid';
-    else if (spec.kind === 'end') spriteKey = cracked ? 'wall_end_2' : 'wall_end_1';
-    else if (spec.kind === 'straight') spriteKey = cracked ? 'wall_straight_2' : 'wall_straight_1';
-    else if (spec.kind === 'corner') spriteKey = cracked ? 'wall_corner_2' : 'wall_corner_1';
-    else if (spec.kind === 'tee') spriteKey = cracked ? 'wall_tee_2' : 'wall_tee_1';
-    else if (spec.kind === 'cross') spriteKey = cracked ? 'wall_cross_2' : 'wall_cross_1';
-
-    const img = this.assets.get(spriteKey);
+    const img = this.assets.get(entry.spriteKey);
     if (!img) return;
+
+    const iw = img.naturalWidth || img.width;
+    const ih = img.naturalHeight || img.height;
 
     ctx.save();
     // Subtle drop shadow beneath modular walls for crisp depth
@@ -465,11 +605,27 @@ export class Renderer {
     ctx.shadowOffsetY = 3;
 
     ctx.translate(sx + size / 2, sy + size / 2);
-    if (spec.rot !== 0) {
-      ctx.rotate(spec.rot);
+    if (entry.rot !== 0) {
+      ctx.rotate(entry.rot);
     }
-    // Slight +0.5px overlap prevents hairline anti-aliasing seams between tiles
-    ctx.drawImage(img, -size / 2 - 0.5, -size / 2 - 0.5, size + 1, size + 1);
+
+    if (entry.spanLen > 1 && iw >= ih * entry.spanLen) {
+      const sliceW = iw / entry.spanLen;
+      const srcX = entry.sliceIndex * sliceW;
+      ctx.drawImage(
+        img,
+        srcX,
+        0,
+        sliceW,
+        ih,
+        -size / 2 - 0.5,
+        -size / 2 - 0.5,
+        size + 1,
+        size + 1
+      );
+    } else {
+      ctx.drawImage(img, -size / 2 - 0.5, -size / 2 - 0.5, size + 1, size + 1);
+    }
     ctx.restore();
   }
 
