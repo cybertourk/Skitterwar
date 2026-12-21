@@ -1,9 +1,19 @@
 import { CONFIG } from '../config.js';
 import { getLevelTheme } from './LevelThemes.js';
+import { getFloorBlueprintSet } from './RoomBlueprints.js';
 import { TILE } from './TileTypes.js';
 
 function randInt(min, max) {
   return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+
+function shuffle(arr) {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
 }
 
 function tileHash(x, y) {
@@ -23,9 +33,10 @@ function getTransitionFootprint(kind) {
 }
 
 /**
- * Procedural top-down 2D Candlekeep Lower Levels floor with progressive visual
- * decay themes, localized damaged rooms, up/down level transitions (slate stairs
- * or 2x2 broken grates), pillars, oriented doors, and widget brood spawns.
+ * Architectural Candlekeep Lower Levels floor map.
+ * Every carved room and gallery has a semantic zone (name, note, furnitureTags,
+ * furnitureAnchors) tracked per-tile via `zoneIds` so the HUD always knows
+ * exactly which room the hero is exploring.
  */
 export class DungeonMap {
   constructor(width = CONFIG.MAP_WIDTH, height = CONFIG.MAP_HEIGHT, depth = 1) {
@@ -37,18 +48,20 @@ export class DungeonMap {
 
     this.tiles = new Uint8Array(width * height);
     this.variants = new Uint8Array(width * height);
-    this.damagedMask = new Uint8Array(width * height); // 1 = localized damaged/breached area
+    this.damagedMask = new Uint8Array(width * height);
+    this.zoneIds = new Int16Array(width * height).fill(-1);
     this.doorOrientations = new Map();
     this.explored = new Uint8Array(width * height);
     this.visible = new Uint8Array(width * height);
     this.lightLevel = new Float32Array(width * height);
 
-    this.rooms = [];
+    this.zones = []; // Rooms & hallways with semantic names and furniture anchors
+    this.rooms = []; // Room zones only (subset of zones)
     this.torches = [];
     this.spawn = { x: 2.5, y: 2.5 };
-    this.returnSpawn = { x: 2.5, y: 2.5 }; // Where player appears when climbing UP from depth+1
-    this.upTransition = null;   // { x, y, w, h, kind, cx, cy }
-    this.downTransition = null; // { x, y, w, h, kind, cx, cy }
+    this.returnSpawn = { x: 2.5, y: 2.5 };
+    this.upTransition = null;
+    this.downTransition = null;
     this.enemySpawns = [];
     this.lootSpawns = [];
   }
@@ -76,6 +89,12 @@ export class DungeonMap {
     return this.damagedMask[this.idx(x, y)] === 1;
   }
 
+  getZoneAt(x, y) {
+    if (!this.inBounds(x, y)) return null;
+    const zId = this.zoneIds[this.idx(x, y)];
+    return zId >= 0 ? this.zones[zId] : null;
+  }
+
   getDoorOrientation(x, y) {
     return this.doorOrientations.get(`${x},${y}`) || 'h';
   }
@@ -94,73 +113,269 @@ export class DungeonMap {
   }
 }
 
+/**
+ * Generates an intentional, architecturally coherent Candlekeep lower level:
+ * - A 2-tile-wide main stone gallery spine running East–West
+ * - Dedicated Entry Stairwell (West) and Exit/Descent Chamber (East)
+ * - 1–2 perpendicular side wing corridors (North Wing & South Wing)
+ * - Tightly fitted, purpose-named Candlekeep rooms sharing crisp 1-tile walls
+ *   with centered doorways and occasional logical room-to-room doors
+ * - Pre-computed furniture anchor slots per room for upcoming furniture art
+ */
 export function generateDungeon(depth = 1) {
   const map = new DungeonMap(CONFIG.MAP_WIDTH, CONFIG.MAP_HEIGHT, depth);
   const theme = map.theme;
-  const targetRooms = randInt(CONFIG.MIN_ROOMS, CONFIG.MAX_ROOMS);
-  const attempts = 110;
+  const blueprints = getFloorBlueprintSet(depth);
 
-  // 1. Carve non-overlapping rooms with >= 3 tile separation to avoid jammed double walls
-  for (let i = 0; i < attempts && map.rooms.length < targetRooms; i++) {
-    const w = randInt(CONFIG.ROOM_MIN_SIZE, CONFIG.ROOM_MAX_SIZE);
-    const h = randInt(CONFIG.ROOM_MIN_SIZE, CONFIG.ROOM_MAX_SIZE);
-    const x = randInt(2, map.width - w - 3);
-    const y = randInt(2, map.height - h - 3);
+  const plannedDoors = []; // { x, y, orient: 'h' | 'v' }
+  const occupiedRects = []; // Used to keep wing chambers cleanly non-overlapping
 
-    const candidate = {
-      x,
-      y,
-      w,
-      h,
-      cx: Math.floor(x + w / 2),
-      cy: Math.floor(y + h / 2),
+  const registerZone = (rect, meta) => {
+    const id = map.zones.length;
+    const zone = {
+      id,
+      x: rect.x,
+      y: rect.y,
+      w: rect.w,
+      h: rect.h,
+      cx: Math.floor(rect.x + rect.w / 2),
+      cy: Math.floor(rect.y + rect.h / 2),
+      kind: meta.kind, // 'entry' | 'exit' | 'hall' | 'room'
+      name: meta.name,
+      note: meta.note || '',
+      furnitureTags: meta.furnitureTags || [],
+      furnitureAnchors: [],
       damaged: false,
+      discovered: false,
     };
 
-    const overlaps = map.rooms.some(
-      (r) =>
-        candidate.x <= r.x + r.w + 2 &&
-        candidate.x + candidate.w + 2 >= r.x &&
-        candidate.y <= r.y + r.h + 2 &&
-        candidate.y + candidate.h + 2 >= r.y
-    );
+    map.zones.push(zone);
+    if (meta.kind !== 'hall') {
+      map.rooms.push(zone);
+    }
+    occupiedRects.push(rect);
 
-    if (!overlaps) {
-      map.rooms.push(candidate);
-      for (let ry = candidate.y; ry < candidate.y + candidate.h; ry++) {
-        for (let rx = candidate.x; rx < candidate.x + candidate.w; rx++) {
-          map.setTile(rx, ry, TILE.FLOOR);
+    for (let ry = rect.y; ry < rect.y + rect.h; ry++) {
+      for (let rx = rect.x; rx < rect.x + rect.w; rx++) {
+        map.setTile(rx, ry, TILE.FLOOR);
+        map.zoneIds[map.idx(rx, ry)] = id;
+      }
+    }
+    return zone;
+  };
+
+  const canPlaceRect = (x, y, w, h) => {
+    if (x < 2 || y < 2 || x + w > map.width - 2 || y + h > map.height - 2) return false;
+    // Allow crisp 1-tile shared walls (strictly >= 1 tile gap between carved interiors)
+    for (const r of occupiedRects) {
+      if (x <= r.x + r.w && x + w >= r.x && y <= r.y + r.h && y + h >= r.y) {
+        return false;
+      }
+    }
+    return true;
+  };
+
+  // Pool of unique Candlekeep room blueprints for this floor
+  const roomPool = shuffle(blueprints.rooms);
+  let roomPoolCursor = 0;
+  const takeRoomBlueprint = (preferredSize = null) => {
+    if (preferredSize) {
+      for (let i = roomPoolCursor; i < roomPool.length; i++) {
+        if (roomPool[i].size === preferredSize) {
+          const picked = roomPool[i];
+          roomPool.splice(i, 1);
+          return picked;
         }
       }
     }
+    if (roomPoolCursor < roomPool.length) {
+      return roomPool[roomPoolCursor++];
+    }
+    // Fallback if a large floor uses all unique blueprints
+    const fallback = blueprints.rooms[roomPoolCursor++ % blueprints.rooms.length];
+    return { ...fallback };
+  };
+
+  // 1. Main 2-tile-wide East-West Gallery Spine
+  const spineY = 21; // rows 21..22
+  const spineH = 2;
+  const spineX = 11;
+  const spineW = 34; // cols 11..44
+  const mainHallMeta = blueprints.halls[0] || { name: 'Main Gallery', note: 'Vaulted stone passage' };
+  const mainHall = registerZone(
+    { x: spineX, y: spineY, w: spineW, h: spineH },
+    { kind: 'hall', name: mainHallMeta.name, note: mainHallMeta.note }
+  );
+
+  // 2. Entry Landing (West end) & Exit Chamber (East end), separated by 1-tile walls + centered doors
+  const entryW = 6;
+  const entryH = 6;
+  const startRoom = registerZone(
+    { x: spineX - entryW - 1, y: spineY - 2, w: entryW, h: entryH },
+    {
+      kind: 'entry',
+      name: blueprints.entry.name,
+      note: blueprints.entry.note,
+      furnitureTags: blueprints.entry.furnitureTags,
+    }
+  );
+  plannedDoors.push({ x: spineX - 1, y: spineY, orient: 'v' });
+
+  const exitW = 6;
+  const exitH = 6;
+  const exitRoom = registerZone(
+    { x: spineX + spineW + 1, y: spineY - 2, w: exitW, h: exitH },
+    {
+      kind: 'exit',
+      name: blueprints.exit.name,
+      note: blueprints.exit.note,
+      furnitureTags: blueprints.exit.furnitureTags,
+    }
+  );
+  plannedDoors.push({ x: spineX + spineW, y: spineY, orient: 'v' });
+
+  // 3. Branching Side Wing Corridors (North Wing and South Wing)
+  // Positioned cleanly along the spine so rooms pack flush on both sides of each wing!
+  const northWingX = randInt(23, 30); // 2 tiles wide: northWingX..northWingX+1
+  const northWingLen = randInt(8, 10);
+  const northHallMeta = blueprints.halls[1] || { name: 'North Wing Corridor', note: 'Side stone passage' };
+  const northWingRect = {
+    x: northWingX,
+    y: spineY - northWingLen,
+    w: 2,
+    h: northWingLen,
+  };
+  const northWing = registerZone(northWingRect, {
+    kind: 'hall',
+    name: northHallMeta.name,
+    note: northHallMeta.note,
+  });
+
+  // 70% chance for a second South Wing corridor (either cross-aligned or offset!)
+  const hasSouthWing = Math.random() < 0.78;
+  let southWing = null;
+  let southWingX = -1;
+  if (hasSouthWing) {
+    southWingX = Math.random() < 0.45 ? northWingX : randInt(21, 32);
+    const southWingLen = randInt(8, 10);
+    const southHallMeta = blueprints.halls[2] || { name: 'South Wing Corridor', note: 'Side stone passage' };
+    southWing = registerZone(
+      { x: southWingX, y: spineY + spineH, w: 2, h: southWingLen },
+      { kind: 'hall', name: southHallMeta.name, note: southHallMeta.note }
+    );
   }
 
-  if (map.rooms.length < 2) {
-    const fallbackRoom = { x: 4, y: 4, w: 8, h: 8, cx: 8, cy: 8, damaged: false };
-    map.rooms.push(fallbackRoom);
-    for (let ry = 4; ry < 12; ry++) {
-      for (let rx = 4; rx < 12; rx++) {
-        map.setTile(rx, ry, TILE.FLOOR);
+  // 4. Pack purposeful rooms cleanly along horizontal gallery segments
+  // Each segment [segStart..segEnd] is subdivided into 1–3 tightly adjoining rooms
+  // sharing 1-tile dividing walls and opening onto the gallery with a centered door.
+  const packStripRooms = (segStart, segEnd, side) => {
+    const segLen = segEnd - segStart + 1;
+    if (segLen < 5) return [];
+
+    // Choose 1, 2, or 3 room widths summing neatly with 1-tile dividers between them
+    const widths = [];
+    if (segLen >= 19) {
+      const w1 = randInt(5, 7);
+      const w2 = randInt(5, 7);
+      const w3 = segLen - w1 - w2 - 2;
+      if (w3 >= 5) widths.push(w1, w2, w3);
+      else widths.push(Math.floor((segLen - 1) / 2), segLen - 1 - Math.floor((segLen - 1) / 2));
+    } else if (segLen >= 11) {
+      const w1 = randInt(5, Math.min(8, segLen - 6));
+      const w2 = segLen - w1 - 1;
+      widths.push(w1, w2);
+    } else {
+      widths.push(segLen);
+    }
+
+    const created = [];
+    let cursorX = segStart;
+    for (const rw of widths) {
+      const rh = randInt(5, 7);
+      const ry = side === 'north' ? spineY - 1 - rh : spineY + spineH + 1;
+
+      if (canPlaceRect(cursorX, ry, rw, rh)) {
+        const sizeHint = rw * rh >= 42 ? 'large' : rw * rh <= 30 ? 'small' : 'medium';
+        const bp = takeRoomBlueprint(sizeHint);
+        const room = registerZone(
+          { x: cursorX, y: ry, w: rw, h: rh },
+          {
+            kind: 'room',
+            name: bp.name,
+            note: bp.note,
+            furnitureTags: bp.furnitureTags,
+          }
+        );
+
+        // One centered doorway on the 1-tile wall separating this room from the Main Gallery
+        const doorY = side === 'north' ? spineY - 1 : spineY + spineH;
+        const doorX = Math.floor(room.x + room.w / 2);
+        plannedDoors.push({ x: doorX, y: doorY, orient: 'h' });
+        created.push(room);
+      }
+      cursorX += rw + 1; // crisp 1-tile dividing wall before next room
+    }
+
+    // Occasionally add ONE interior connecting door between two adjacent rooms (e.g. Study <-> Storage)
+    if (created.length >= 2 && Math.random() < 0.45) {
+      const a = created[0];
+      const b = created[1];
+      if (b.x === a.x + a.w + 1) {
+        const overlapTop = Math.max(a.y, b.y) + 1;
+        const overlapBot = Math.min(a.y + a.h, b.y + b.h) - 2;
+        if (overlapBot >= overlapTop) {
+          const connectY = Math.floor((overlapTop + overlapBot) / 2);
+          plannedDoors.push({ x: a.x + a.w, y: connectY, orient: 'v' });
+        }
       }
     }
+
+    return created;
+  };
+
+  // Pack North side of Main Gallery (left & right of North Wing)
+  packStripRooms(spineX, northWingX - 2, 'north');
+  packStripRooms(northWingX + 3, spineX + spineW - 1, 'north');
+
+  // Pack South side of Main Gallery
+  if (hasSouthWing) {
+    packStripRooms(spineX, southWingX - 2, 'south');
+    packStripRooms(southWingX + 3, spineX + spineW - 1, 'south');
+  } else {
+    packStripRooms(spineX + 1, spineX + spineW - 2, 'south');
   }
 
-  // 2. Connect rooms sequentially with L-shaped corridors
-  for (let i = 1; i < map.rooms.length; i++) {
-    const prev = map.rooms[i - 1];
-    const curr = map.rooms[i];
-    carveCorridor(map, prev.cx, prev.cy, curr.cx, curr.cy);
+  // 5. Cap the North Wing with a grand purpose-built North End Chamber
+  const northCapW = randInt(7, 9);
+  const northCapH = randInt(5, 7);
+  const northCapX = Math.max(3, Math.min(map.width - northCapW - 3, northWingX - Math.floor((northCapW - 2) / 2)));
+  const northCapY = northWing.y - 1 - northCapH;
+  if (canPlaceRect(northCapX, northCapY, northCapW, northCapH)) {
+    const bp = takeRoomBlueprint('large');
+    registerZone(
+      { x: northCapX, y: northCapY, w: northCapW, h: northCapH },
+      { kind: 'room', name: bp.name, note: bp.note, furnitureTags: bp.furnitureTags }
+    );
+    plannedDoors.push({ x: northWingX, y: northWing.y - 1, orient: 'h' });
   }
 
-  if (map.rooms.length >= 5) {
-    const a = map.rooms[randInt(0, map.rooms.length - 1)];
-    const b = map.rooms[randInt(0, map.rooms.length - 1)];
-    if (a !== b) {
-      carveCorridor(map, a.cx, a.cy, b.cx, b.cy);
+  // Cap the South Wing (if present) with a South End Chamber
+  if (southWing) {
+    const southCapW = randInt(7, 9);
+    const southCapH = randInt(5, 7);
+    const southCapX = Math.max(3, Math.min(map.width - southCapW - 3, southWingX - Math.floor((southCapW - 2) / 2)));
+    const southCapY = southWing.y + southWing.h + 1;
+    if (canPlaceRect(southCapX, southCapY, southCapW, southCapH)) {
+      const bp = takeRoomBlueprint('large');
+      registerZone(
+        { x: southCapX, y: southCapY, w: southCapW, h: southCapH },
+        { kind: 'room', name: bp.name, note: bp.note, furnitureTags: bp.furnitureTags }
+      );
+      plannedDoors.push({ x: southWingX, y: southWing.y + southWing.h, orient: 'h' });
     }
   }
 
-  // 3. Surround all FLOOR tiles with WALL tiles
+  // 6. Surround all carved floor tiles with crisp 1-tile WALL masonry
   for (let y = 1; y < map.height - 1; y++) {
     for (let x = 1; x < map.width - 1; x++) {
       if (map.getTile(x, y) !== TILE.VOID) continue;
@@ -179,48 +394,47 @@ export function generateDungeon(depth = 1) {
     }
   }
 
-  // 4. Detect clean doorways at room entrances and place closed doors
-  placeRoomDoors(map);
+  // 7. Stamp all intentionally placed doorways (guaranteed crisp 1-tile flanked walls)
+  for (const d of plannedDoors) {
+    if (!map.inBounds(d.x, d.y)) continue;
+    const validH =
+      d.orient === 'h' &&
+      map.getTile(d.x - 1, d.y) === TILE.WALL &&
+      map.getTile(d.x + 1, d.y) === TILE.WALL &&
+      map.getTile(d.x, d.y - 1) === TILE.FLOOR &&
+      map.getTile(d.x, d.y + 1) === TILE.FLOOR;
+    const validV =
+      d.orient === 'v' &&
+      map.getTile(d.x, d.y - 1) === TILE.WALL &&
+      map.getTile(d.x, d.y + 1) === TILE.WALL &&
+      map.getTile(d.x - 1, d.y) === TILE.FLOOR &&
+      map.getTile(d.x + 1, d.y) === TILE.FLOOR;
 
-  // 5. Assign deterministic weathering hash (0..99)
+    if (validH || validV) {
+      map.setTile(d.x, d.y, TILE.DOOR_CLOSED);
+      map.doorOrientations.set(`${d.x},${d.y}`, d.orient);
+    }
+  }
+
+  // 8. Deterministic weathering hash (0..99)
   for (let y = 0; y < map.height; y++) {
     for (let x = 0; x < map.width; x++) {
       map.variants[map.idx(x, y)] = tileHash(x, y) % 100;
     }
   }
 
-  // 6. Pick entry room (rooms[0]) and farthest room for down transition
-  const startRoom = map.rooms[0];
-  let farthestRoom = map.rooms[map.rooms.length - 1];
-  let bestDist = -1;
-  for (const room of map.rooms) {
-    const dist = Math.hypot(room.cx - startRoom.cx, room.cy - startRoom.cy);
-    if (dist > bestDist) {
-      bestDist = dist;
-      farthestRoom = room;
-    }
-  }
-
-  // 7. Mark localized "damaged / breached" rooms (even clean Level 1 has 1 breached room!)
-  const damageCandidates = map.rooms.filter((r) => r !== startRoom);
-  // Shuffle deterministically-ish and pick theme.damagedRoomCount rooms
-  for (let i = damageCandidates.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [damageCandidates[i], damageCandidates[j]] = [damageCandidates[j], damageCandidates[i]];
-  }
-  // If downTransition is a broken grate, ensure the farthest room is marked damaged!
+  // 9. Mark localized "damaged / breached" rooms according to floor depth theme
+  const damageCandidates = shuffle(map.rooms.filter((r) => r !== startRoom));
   const chosenDamaged = new Set();
   if (theme.downTransition === 'grate') {
-    chosenDamaged.add(farthestRoom);
+    chosenDamaged.add(exitRoom);
   }
   for (const room of damageCandidates) {
     if (chosenDamaged.size >= theme.damagedRoomCount) break;
     chosenDamaged.add(room);
   }
-
   for (const room of chosenDamaged) {
     room.damaged = true;
-    // Mark room interior AND its surrounding 1-tile perimeter walls as damaged
     for (let ry = room.y - 1; ry <= room.y + room.h; ry++) {
       for (let rx = room.x - 1; rx <= room.x + room.w; rx++) {
         if (map.inBounds(rx, ry)) {
@@ -230,16 +444,24 @@ export function generateDungeon(depth = 1) {
     }
   }
 
-  // 8. Place UP transition in startRoom & DOWN transition in farthestRoom
+  // 10. Place UP transition in startRoom & DOWN transition in exitRoom
   map.upTransition = placeTransitionInRoom(map, startRoom, theme.upTransition, TILE.STAIRS_UP);
-  map.downTransition = placeTransitionInRoom(map, farthestRoom, theme.downTransition, TILE.STAIRS_DOWN);
+  map.downTransition = placeTransitionInRoom(map, exitRoom, theme.downTransition, TILE.STAIRS_DOWN);
 
-  // Place player safely adjacent to the UP transition (and returnSpawn adjacent to DOWN transition)
   map.spawn = findSafeStandSpot(map, startRoom, map.upTransition);
-  map.returnSpawn = findSafeStandSpot(map, farthestRoom, map.downTransition);
+  map.returnSpawn = findSafeStandSpot(map, exitRoom, map.downTransition);
 
-  // 9. Place torches, pillars, and Skitterwidget / Kiddywidget broods
-  map.rooms.forEach((room, roomIdx) => {
+  // 11. Place torches evenly along the main gallery & inside rooms, pillars in grand rooms,
+  // furniture anchor metadata for future furniture art, and widget brood spawns
+  for (let tx = mainHall.x + 3; tx < mainHall.x + mainHall.w - 2; tx += 7) {
+    const ty = mainHall.y - 1;
+    if (map.getTile(tx, ty) === TILE.WALL) {
+      map.torches.push({ x: tx + 0.5, y: ty + 0.72, phase: Math.random() * Math.PI * 2 });
+    }
+  }
+
+  map.rooms.forEach((room) => {
+    // Wall torch along north wall of each room
     const ty = room.y - 1;
     for (let offset = 0; offset < room.w; offset++) {
       const candidateX =
@@ -258,8 +480,8 @@ export function generateDungeon(depth = 1) {
       }
     }
 
-    // Symmetrical pillars in spacious rooms (avoiding transitions & spawn)
-    if (room.w >= 7 && room.h >= 7) {
+    // Symmetrical pillars in large rooms (w >= 7 and h >= 6)
+    if (room.kind === 'room' && room.w >= 7 && room.h >= 6) {
       const pillarSpots = [
         [room.x + 1, room.y + 1],
         [room.x + room.w - 2, room.y + 1],
@@ -267,24 +489,31 @@ export function generateDungeon(depth = 1) {
         [room.x + room.w - 2, room.y + room.h - 2],
       ];
       for (const [px, py] of pillarSpots) {
-        if (px === Math.floor(map.spawn.x) && py === Math.floor(map.spawn.y)) continue;
-        if (px === Math.floor(map.returnSpawn.x) && py === Math.floor(map.returnSpawn.y)) continue;
-        if (map.getTile(px, py) === TILE.FLOOR) {
+        if (map.getTile(px, py) === TILE.FLOOR && !touchesDoor(map, px, py)) {
           map.setTile(px, py, TILE.PILLAR);
         }
       }
     }
 
-    if (roomIdx === 0) return; // keep entry chamber safe
+    // Precompute safe interior furniture anchors (wall-edge & center tiles clear of doors/pillars)
+    room.furnitureAnchors = computeFurnitureAnchors(map, room);
 
+    if (room === startRoom) return; // keep entry landing safe
+
+    // Spawn Skitterwidget & Kiddywidget broods
     const packRoll = Math.random();
-    if (packRoll < 0.45) {
+    if (room === exitRoom) {
+      // Guarded exit chamber
+      spawnInRoom(map, room, 'skitterwidget');
+      spawnInRoom(map, room, 'kiddywidget');
+      if (depth >= 2) spawnInRoom(map, room, 'kiddywidget');
+    } else if (packRoll < 0.46) {
       spawnInRoom(map, room, 'skitterwidget');
       const kids = randInt(1, Math.min(3, 1 + Math.floor(depth * 0.6)));
       for (let k = 0; k < kids; k++) {
         spawnInRoom(map, room, 'kiddywidget');
       }
-    } else if (packRoll < 0.78) {
+    } else if (packRoll < 0.8) {
       const kids = randInt(2, Math.min(4, 2 + Math.floor(depth * 0.5)));
       for (let k = 0; k < kids; k++) {
         spawnInRoom(map, room, 'kiddywidget');
@@ -311,14 +540,70 @@ export function generateDungeon(depth = 1) {
     }
   });
 
+  // Add 1-2 patrolling widgets in the main gallery so hallways feel alive
+  const patrolCount = depth >= 2 ? 2 : 1;
+  for (let p = 0; p < patrolCount; p++) {
+    const px = randInt(mainHall.x + 5, mainHall.x + mainHall.w - 5);
+    const py = mainHall.y + (p % 2);
+    if (map.getTile(px, py) === TILE.FLOOR) {
+      map.enemySpawns.push({
+        x: px + 0.5,
+        y: py + 0.5,
+        kind: p === 0 ? 'kiddywidget' : 'skitterwidget',
+      });
+    }
+  }
+
   return map;
+}
+
+function touchesDoor(map, x, y) {
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const t = map.getTile(x + dx, y + dy);
+      if (t === TILE.DOOR_CLOSED || t === TILE.DOOR_OPEN) return true;
+    }
+  }
+  return false;
+}
+
+function computeFurnitureAnchors(map, room) {
+  const anchors = [];
+  for (let ry = room.y; ry < room.y + room.h; ry++) {
+    for (let rx = room.x; rx < room.x + room.w; rx++) {
+      if (map.getTile(rx, ry) !== TILE.FLOOR) continue;
+      if (touchesDoor(map, rx, ry)) continue;
+
+      const againstN = ry === room.y;
+      const againstS = ry === room.y + room.h - 1;
+      const againstW = rx === room.x;
+      const againstE = rx === room.x + room.w - 1;
+
+      if (againstN || againstS || againstW || againstE) {
+        anchors.push({
+          x: rx,
+          y: ry,
+          placement: 'wall',
+          wallSide: againstN ? 'N' : againstS ? 'S' : againstW ? 'W' : 'E',
+        });
+      } else if (rx === room.cx && ry === room.cy) {
+        anchors.push({ x: rx, y: ry, placement: 'center', wallSide: null });
+      }
+    }
+  }
+  return anchors;
 }
 
 function placeTransitionInRoom(map, room, kind, tileType) {
   const fp = getTransitionFootprint(kind);
-  // Center footprint cleanly inside the room with 1-tile walking margin around it
-  const x = Math.max(room.x + 1, Math.min(room.x + room.w - fp.w - 1, Math.floor(room.cx - fp.w / 2)));
-  const y = Math.max(room.y + 1, Math.min(room.y + room.h - fp.h - 1, Math.floor(room.cy - fp.h / 2)));
+  const x = Math.max(
+    room.x + 1,
+    Math.min(room.x + room.w - fp.w - 1, Math.floor(room.cx - fp.w / 2))
+  );
+  const y = Math.max(
+    room.y + 1,
+    Math.min(room.y + room.h - fp.h - 1, Math.floor(room.cy - fp.h / 2))
+  );
 
   for (let dy = 0; dy < fp.h; dy++) {
     for (let dx = 0; dx < fp.w; dx++) {
@@ -338,7 +623,6 @@ function placeTransitionInRoom(map, room, kind, tileType) {
 }
 
 function findSafeStandSpot(map, room, transition) {
-  // Prefer standing just south or east of the transition piece on clean FLOOR
   const candidates = [
     [transition.x, transition.y + transition.h],
     [transition.x + transition.w, transition.y],
@@ -371,85 +655,6 @@ function spawnInRoom(map, room, kind) {
     if (!occupied) {
       map.enemySpawns.push({ x: ex + 0.5, y: ey + 0.5, kind });
       return;
-    }
-  }
-}
-
-function carveCorridor(map, x1, y1, x2, y2) {
-  const horizFirst = Math.random() < 0.5;
-  if (horizFirst) {
-    carveH(map, x1, x2, y1);
-    carveV(map, y1, y2, x2);
-  } else {
-    carveV(map, y1, y2, x1);
-    carveH(map, x1, x2, y2);
-  }
-}
-
-function carveH(map, x1, x2, y) {
-  const start = Math.min(x1, x2);
-  const end = Math.max(x1, x2);
-  for (let x = start; x <= end; x++) {
-    map.setTile(x, y, TILE.FLOOR);
-  }
-}
-
-function carveV(map, y1, y2, x) {
-  const start = Math.min(y1, y2);
-  const end = Math.max(y1, y2);
-  for (let y = start; y <= end; y++) {
-    map.setTile(x, y, TILE.FLOOR);
-  }
-}
-
-function placeRoomDoors(map) {
-  const placed = new Set();
-
-  for (const room of map.rooms) {
-    const candidates = [];
-
-    for (let x = room.x; x < room.x + room.w; x++) {
-      candidates.push({ x, y: room.y - 1, orient: 'h' });
-      candidates.push({ x, y: room.y + room.h, orient: 'h' });
-    }
-    for (let y = room.y; y < room.y + room.h; y++) {
-      candidates.push({ x: room.x - 1, y, orient: 'v' });
-      candidates.push({ x: room.x + room.w, y, orient: 'v' });
-    }
-
-    for (const c of candidates) {
-      if (map.getTile(c.x, c.y) !== TILE.FLOOR) continue;
-
-      const nearExisting =
-        placed.has(`${c.x - 1},${c.y}`) ||
-        placed.has(`${c.x + 1},${c.y}`) ||
-        placed.has(`${c.x},${c.y - 1}`) ||
-        placed.has(`${c.x},${c.y + 1}`);
-      if (nearExisting) continue;
-
-      if (c.orient === 'h') {
-        const leftWall = map.getTile(c.x - 1, c.y) === TILE.WALL;
-        const rightWall = map.getTile(c.x + 1, c.y) === TILE.WALL;
-        const upFloor = map.getTile(c.x, c.y - 1) === TILE.FLOOR;
-        const downFloor = map.getTile(c.x, c.y + 1) === TILE.FLOOR;
-
-        if (leftWall && rightWall && upFloor && downFloor) {
-          map.setTile(c.x, c.y, TILE.DOOR_CLOSED);
-          map.doorOrientations.set(`${c.x},${c.y}`, 'h');
-          placed.add(`${c.x},${c.y}`);
-        }
-      } else {
-        const upWall = map.getTile(c.x, c.y - 1) === TILE.WALL;
-        const downWall = map.getTile(c.x, c.y + 1) === TILE.WALL;
-        const leftFloor = map.getTile(c.x - 1, c.y) === TILE.FLOOR;
-        const rightFloor = map.getTile(c.x + 1, c.y) === TILE.FLOOR;
-
-        if (upWall && downWall && leftFloor && rightFloor) {
-          map.setTile(c.x, c.y, TILE.DOOR_CLOSED);
-          map.doorOrientations.set(`${c.x},${c.y}`, 'v');
-          placed.add(`${c.x},${c.y}`);
-        }
-      }
     }
   }
 }

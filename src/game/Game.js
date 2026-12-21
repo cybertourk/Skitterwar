@@ -47,6 +47,7 @@ export class Game {
     this.effects = [];
     this.floatingTexts = [];
     this.hoverTile = null;
+    this.currentZone = null;
 
     this._lastVisTileX = -1;
     this._lastVisTileY = -1;
@@ -165,6 +166,10 @@ export class Game {
     this.floatingTexts = [];
 
     this._refreshVisibility(true);
+    this.currentZone = this.map.getZoneAt(this.player.tileX, this.player.tileY);
+    if (this.currentZone) {
+      this.currentZone.discovered = true;
+    }
     this.camera.snapTo(
       this.player.x * CONFIG.TILE_SIZE,
       this.player.y * CONFIG.TILE_SIZE
@@ -691,6 +696,23 @@ export class Game {
 
     this._refreshVisibility(false);
 
+    // Track current named room / hallway (retains last zone while stepping through a doorway)
+    const zoneUnderPlayer = this.map.getZoneAt(this.player.tileX, this.player.tileY);
+    if (zoneUnderPlayer && zoneUnderPlayer !== this.currentZone) {
+      this.currentZone = zoneUnderPlayer;
+      if (!zoneUnderPlayer.discovered) {
+        zoneUnderPlayer.discovered = true;
+        if (zoneUnderPlayer.damaged) {
+          this.hud.log(
+            `Entered ${zoneUnderPlayer.name} — stonework cracked by Skitterwidgets.`,
+            'system'
+          );
+        } else {
+          this.hud.log(`Entered ${zoneUnderPlayer.name}.`, 'default');
+        }
+      }
+    }
+
     for (let i = this.effects.length - 1; i >= 0; i--) {
       this.effects[i].life -= dt;
       if (this.effects[i].life <= 0) this.effects.splice(i, 1);
@@ -710,7 +732,13 @@ export class Game {
     );
 
     const interactPrompt = this._getInteractPrompt();
-    this.hud.update(this.player, this.map.displayName, this.depth, interactPrompt);
+    this.hud.update(
+      this.player,
+      this.map.displayName,
+      this.depth,
+      interactPrompt,
+      this.currentZone
+    );
   }
 
   _updateProjectiles(dt) {

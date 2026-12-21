@@ -23,6 +23,9 @@ export class HUD {
       novaSlot: document.getElementById('belt-slot-3'),
       novaTag: document.getElementById('belt-nova-tag'),
       logList: document.getElementById('combat-log'),
+      roomPlaque: document.getElementById('room-plaque'),
+      roomName: document.getElementById('hud-room-name'),
+      roomNote: document.getElementById('hud-room-note'),
       interactHint: document.getElementById('interact-hint'),
       minimapPanel: document.getElementById('minimap-panel'),
       minimapCoords: document.getElementById('minimap-coords'),
@@ -134,7 +137,7 @@ export class HUD {
     }
   }
 
-  update(player, floorName, depth, interactPrompt) {
+  update(player, floorName, depth, interactPrompt, currentZone) {
     if (!this._prev) this._prev = {};
     const prev = this._prev;
 
@@ -144,6 +147,33 @@ export class HUD {
     if (prev.floorLabel !== floorLabel) {
       prev.floorLabel = floorLabel;
       this.el.floorBadge.textContent = floorLabel;
+    }
+
+    const modalOpen = this.isHeroModalOpen();
+
+    if (currentZone) {
+      const rName = currentZone.name;
+      const rNote = currentZone.damaged
+        ? `${currentZone.note} · Damaged`
+        : currentZone.note;
+      if (prev.roomName !== rName) {
+        prev.roomName = rName;
+        this.el.roomName.textContent = rName;
+      }
+      if (prev.roomNote !== rNote) {
+        prev.roomNote = rNote;
+        this.el.roomNote.textContent = rNote;
+      }
+      const rDamaged = Boolean(currentZone.damaged);
+      if (prev.roomDamaged !== rDamaged) {
+        prev.roomDamaged = rDamaged;
+        this.el.roomPlaque.classList.toggle('room-plaque--damaged', rDamaged);
+      }
+    }
+    const showPlaque = Boolean(currentZone && !modalOpen);
+    if (prev.showPlaque !== showPlaque) {
+      prev.showPlaque = showPlaque;
+      this.el.roomPlaque.classList.toggle('hidden', !showPlaque);
     }
 
     const goldStr = String(player.gold);
@@ -212,7 +242,6 @@ export class HUD {
       this.el.minimapCoords.textContent = coords;
     }
 
-    const modalOpen = this.isHeroModalOpen();
     const showHint = Boolean(interactPrompt && !player.dead && !modalOpen);
     const hintKey = showHint ? interactPrompt : '';
     if (prev.hintKey !== hintKey) {
