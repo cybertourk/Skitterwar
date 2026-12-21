@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Skitterwar — Dark Dungeon Roguelike</title>
+  <meta
+    name="description"
+    content="Skitterwar is a top-down 2D gothic roguelike dungeon crawler inspired by Diablo 1."
+  />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Crimson+Pro:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@400;600&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="./styles/main.css" />
+</head>
+<body>
+  <div id="app" class="game-shell">
+    <!-- Top atmospheric header bar -->
+    <header class="top-bar" aria-label="Dungeon status">
+      <div class="brand-block">
+        <h1 class="game-title">SKITTERWAR</h1>
+        <span id="hud-floor-badge" class="floor-badge">Catacombs — Level 1</span>
+      </div>
+
+      <div class="top-actions">
+        <div class="stat-pill" title="Gold collected">
+          <span class="stat-label">Gold</span>
+          <span id="hud-gold" class="stat-value">0</span>
+        </div>
+        <div class="stat-pill" title="Character level">
+          <span class="stat-label">Lvl</span>
+          <span id="hud-level" class="stat-value">1</span>
+        </div>
+        <button id="btn-minimap" class="stone-btn" type="button" title="Toggle Minimap (M)">
+          Map <kbd>M</kbd>
+        </button>
+        <button id="btn-assets" class="stone-btn" type="button" title="View Tile Graphics Slots (G)">
+          Tiles <kbd>G</kbd>
+        </button>
+        <button id="btn-new-run" class="stone-btn stone-btn--accent" type="button" title="Generate a fresh dungeon">
+          New Run
+        </button>
+      </div>
+    </header>
+
+    <!-- Main playable canvas viewport -->
+    <main class="viewport-wrap">
+      <canvas
+        id="game-canvas"
+        aria-label="Skitterwar top-down dungeon viewport"
+      ></canvas>
+
+      <!-- Subtle floating interaction prompt -->
+      <div id="interact-hint" class="interact-hint hidden" aria-live="polite"></div>
+
+      <!-- Optional minimap canvas in top-right corner of viewport -->
+      <aside id="minimap-panel" class="minimap-panel" aria-label="Dungeon minimap">
+        <div class="minimap-header">
+          <span>Automap</span>
+          <span id="minimap-coords" class="mono-text">0, 0</span>
+        </div>
+        <canvas id="minimap-canvas" width="168" height="168"></canvas>
+      </aside>
+
+      <!-- Asset / Tile Slot Inspector Drawer (toggle with G) -->
+      <aside id="asset-drawer" class="asset-drawer hidden" aria-label="Tile graphics inspector">
+        <div class="drawer-header">
+          <h2>Tile Graphics Pipeline</h2>
+          <button id="btn-close-assets" class="icon-close" type="button" aria-label="Close panel">&times;</button>
+        </div>
+        <p class="drawer-note">
+          Drop PNG files into <code>assets/tiles/</code> using the filenames below. The engine automatically
+          replaces the built-in stone fallback textures on reload.
+        </p>
+        <ul id="asset-slot-list" class="asset-slot-list"></ul>
+      </aside>
+
+      <!-- Death / Victory Overlay -->
+      <div id="gameover-overlay" class="gameover-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="gameover-title">
+        <div class="gameover-card">
+          <h2 id="gameover-title">You Have Fallen</h2>
+          <p id="gameover-summary">Slain in the Catacombs on Level 1.</p>
+          <button id="btn-respawn" class="stone-btn stone-btn--accent stone-btn--lg" type="button">
+            Descend Again
+          </button>
+        </div>
+      </div>
+    </main>
+
+    <!-- Diablo 1 inspired gothic bottom HUD -->
+    <footer class="hud-bar" aria-label="Character HUD">
+      <!-- Health Orb -->
+      <div class="orb-container" title="Health">
+        <div class="orb orb--health" role="meter" aria-label="Health">
+          <div id="orb-hp-fill" class="orb-fill" style="height: 100%"></div>
+          <div class="orb-sheen"></div>
+          <div class="orb-text">
+            <span class="orb-label">HP</span>
+            <span id="hud-hp-text" class="orb-value">100/100</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Center console: XP bar, action belt, controls, combat log -->
+      <div class="hud-center">
+        <div class="xp-row">
+          <span class="xp-caption">Experience</span>
+          <div class="xp-track">
+            <div id="hud-xp-fill" class="xp-fill" style="width: 0%"></div>
+          </div>
+          <span id="hud-xp-text" class="mono-text">0 / 50</span>
+        </div>
+
+        <div class="hud-middle">
+          <!-- Belt slots -->
+          <div class="belt" aria-label="Quick belt">
+            <button id="belt-slot-1" class="belt-slot" type="button" title="Drink Health Potion (1)">
+              <span class="slot-key">1</span>
+              <span class="potion-icon potion-icon--hp"></span>
+              <span id="belt-hp-count" class="slot-count">3</span>
+            </button>
+            <button id="belt-slot-2" class="belt-slot" type="button" title="Drink Mana Potion (2)">
+              <span class="slot-key">2</span>
+              <span class="potion-icon potion-icon--mp"></span>
+              <span id="belt-mp-count" class="slot-count">2</span>
+            </button>
+            <button id="belt-slot-3" class="belt-slot" type="button" title="Arcane Nova — Costs 20 Mana (Q / 3)">
+              <span class="slot-key">Q</span>
+              <span class="skill-icon skill-icon--nova"></span>
+              <span class="slot-tag">Nova</span>
+            </button>
+            <button id="belt-slot-4" class="belt-slot" type="button" title="Open/Close Door or Descend Stairs (E / Space)">
+              <span class="slot-key">E</span>
+              <span class="skill-icon skill-icon--interact"></span>
+              <span class="slot-tag">Use</span>
+            </button>
+          </div>
+
+          <!-- Combat & exploration log -->
+          <div class="combat-log-wrap" aria-label="Adventure log">
+            <ul id="combat-log" class="combat-log"></ul>
+          </div>
+        </div>
+
+        <div class="controls-strip">
+          <span><kbd>WASD</kbd> / <kbd>Click</kbd> Move &amp; Attack</span>
+          <span><kbd>E</kbd> / <kbd>Click Door</kbd> Open &amp; Close Doors</span>
+          <span><kbd>Q</kbd> Flame Nova</span>
+          <span><kbd>1</kbd> <kbd>2</kbd> Potions</span>
+        </div>
+      </div>
+
+      <!-- Mana Orb -->
+      <div class="orb-container" title="Mana">
+        <div class="orb orb--mana" role="meter" aria-label="Mana">
+          <div id="orb-mp-fill" class="orb-fill" style="height: 100%"></div>
+          <div class="orb-sheen"></div>
+          <div class="orb-text">
+            <span class="orb-label">MP</span>
+            <span id="hud-mp-text" class="orb-value">60/60</span>
+          </div>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

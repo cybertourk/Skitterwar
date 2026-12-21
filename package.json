@@ -1,0 +1,11 @@
+{
+  "name": "skitterwar",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Skitterwar — A top-down 2D dark-fantasy roguelike dungeon crawler inspired by Diablo 1.",
+  "type": "module",
+  "scripts": {
+    "dev": "npx --yes serve -l 5173 .",
+    "start": "npx --yes serve -l 5173 ."
+  }
+}
