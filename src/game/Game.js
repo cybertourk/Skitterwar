@@ -427,8 +427,8 @@ export class Game {
         x: this.player.x,
         y: this.player.y,
         maxRadius: spec.radius,
-        life: 0.52,
-        maxLife: 0.52,
+        life: 0.9,
+        maxLife: 0.9,
       });
       this._spawnTenebrisSmoke(this.player.x, this.player.y, 16, {
         speedMin: 1.0,
@@ -532,13 +532,27 @@ export class Game {
     const brokeGrapple = this.player.grappleTimer > 0;
     this.player.grappleTimer = 0;
 
+    // Aim the directional purple Thunderwave shockwave toward the nearest construct in range (or facing dir)
+    let shoveAngle = this.player.facingAngle;
+    let nearestDist = spec.radius + 1;
+    for (const enemy of this.enemies) {
+      if (enemy.dead) continue;
+      const d = Math.hypot(enemy.x - this.player.x, enemy.y - this.player.y);
+      if (d <= spec.radius && d < nearestDist) {
+        nearestDist = d;
+        shoveAngle = Math.atan2(enemy.y - this.player.y, enemy.x - this.player.x);
+      }
+    }
+    this.player.facingAngle = shoveAngle;
+
     this.effects.push({
       kind: 'shove_wave',
       x: this.player.x,
       y: this.player.y,
+      angle: shoveAngle,
       maxRadius: spec.radius,
-      life: 0.34,
-      maxLife: 0.34,
+      life: 0.52,
+      maxLife: 0.52,
     });
     this._spawnTenebrisSmoke(this.player.x, this.player.y, 12, {
       speedMin: 1.6,
@@ -640,9 +654,9 @@ export class Game {
     this.player.castFlash = 0.2;
 
     this.effects.push(
-      { kind: 'misty_vortex', x: originX, y: originY, life: 0.42, maxLife: 0.42 },
-      { kind: 'misty_vortex', x: destX, y: destY, life: 0.42, maxLife: 0.42 },
-      { kind: 'smoke_trail', fromX: originX, fromY: originY, x: destX, y: destY, life: 0.36, maxLife: 0.36 }
+      { kind: 'misty_vortex', x: originX, y: originY, life: 0.78, maxLife: 0.78 },
+      { kind: 'misty_vortex', x: destX, y: destY, life: 0.78, maxLife: 0.78 },
+      { kind: 'smoke_trail', fromX: originX, fromY: originY, x: destX, y: destY, life: 0.4, maxLife: 0.4 }
     );
     this._spawnTenebrisSmoke(originX, originY, 10, { speedMax: 1.9, embers: 5 });
     this._spawnTenebrisSmoke(destX, destY, 10, { speedMax: 2.1, embers: 5 });
@@ -738,8 +752,8 @@ export class Game {
         x: foe.x,
         y: foe.y,
         target: foe,
-        life: 0.65,
-        maxLife: 0.65,
+        life: 0.85,
+        maxLife: 0.85,
       });
       this.effects.push({
         kind: 'siphon_orb',
@@ -916,6 +930,19 @@ export class Game {
       smokeTimer: 0,
       life: 0.78,
     });
+
+    if (isCorval) {
+      this.effects.push({
+        kind: 'mind_sliver_arc',
+        fromX: this.player.x,
+        fromY: this.player.y,
+        x: enemy.x,
+        y: enemy.y,
+        target: enemy,
+        life: 0.42,
+        maxLife: 0.42,
+      });
+    }
   }
 
   _fireHeroAttack(enemy) {
@@ -1186,6 +1213,18 @@ export class Game {
     if (!this.hud.isAnyModalOpen()) {
       for (const enemy of this.enemies) {
         enemy.update(dt, this.player, this.map, (attacker, hit) => {
+          if (hit.attackType === 'tail') {
+            this.effects.push({
+              kind: 'skitter_lightning',
+              fromX: attacker.x,
+              fromY: attacker.y,
+              x: this.player.x,
+              y: this.player.y,
+              life: 0.36,
+              maxLife: 0.36,
+            });
+          }
+
           const result = this.player.takeDamage(hit.damage);
 
           if (result.blocked) {

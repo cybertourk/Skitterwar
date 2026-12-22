@@ -3,6 +3,7 @@ import {
   FURNITURE_MANIFEST,
   HERO_MANIFEST,
   TILE_MANIFEST,
+  VFX_MANIFEST,
 } from '../assets/tileManifest.js';
 import { buildFallbackTileSet } from './FallbackTiles.js';
 
@@ -62,6 +63,7 @@ export class AssetLoader {
     this.tileSize = tileSize;
     this.tiles = {};
     this.furniture = {};
+    this.vfx = {};
     this.heroes = {};
     this.heroUrls = {};
     this.enemies = {};
@@ -124,6 +126,28 @@ export class AssetLoader {
       for (const c of colors) {
         this.furniture[`bed_${c}`] = compositeBed(bedBase, this.furniture[`blanket_${c}`]);
       }
+    }
+
+    // 2b. Load animated spell & combat VFX sprite sheets in parallel
+    const loadedVfx = new Map();
+    await Promise.all(
+      VFX_MANIFEST.map(async (entry) => {
+        const img = await loadImage(resolveRepoUrl(entry.path));
+        if (img) loadedVfx.set(entry.key, img);
+      })
+    );
+
+    for (const entry of VFX_MANIFEST) {
+      const img = loadedVfx.get(entry.key) || null;
+      this.vfx[entry.key] = img
+        ? { img, cols: entry.cols, rows: entry.rows, frames: entry.frames }
+        : null;
+      this.status.push({
+        ...entry,
+        category: 'vfx',
+        source: img ? 'custom' : 'fallback',
+        note: img ? `Loaded ${entry.frames}-frame sprite sheet` : 'Procedural VFX fallback',
+      });
     }
 
     // 3. Load playable hero tokens
@@ -193,6 +217,10 @@ export class AssetLoader {
 
   getFurniture(key) {
     return this.furniture[key] || null;
+  }
+
+  getVfx(key) {
+    return this.vfx[key] || null;
   }
 
   getHero(heroId) {

@@ -501,6 +501,16 @@ export const FURNITURE_MANIFEST = [
   { key: 'wall_sconce', label: 'Lit Wall Sconce (1x1)', path: './assets/furniture/Sconce_Orange_A_Lit_1x1.png' },
 ];
 
+export const VFX_MANIFEST = [
+  { key: 'wither_bloom', label: 'Spell VFX: Wither & Bloom (Dark Purple Tendrils)', path: './assets/vfx/wither_bloom_sheet.png', cols: 4, rows: 4, frames: 16 },
+  { key: 'mind_sliver', label: 'Spell VFX: Mind Sliver (Purple Lance)', path: './assets/vfx/mind_sliver_sheet.png', cols: 4, rows: 3, frames: 12 },
+  { key: 'misty_step', label: 'Spell VFX: Misty Step (Dark Purple Smoke)', path: './assets/vfx/misty_step_sheet.png', cols: 4, rows: 4, frames: 16 },
+  { key: 'shield_ward', label: 'Spell VFX: Protective Wings Ward (Purple Shield)', path: './assets/vfx/shield_ward_sheet.png', cols: 4, rows: 4, frames: 16 },
+  { key: 'telekinetic_shove', label: 'Spell VFX: Telekinetic Shove (Purple Wave)', path: './assets/vfx/telekinetic_shove_sheet.png', cols: 4, rows: 3, frames: 12 },
+  { key: 'enervation_beam', label: 'Spell VFX: Enervation Tether (Dark Purple Bolt)', path: './assets/vfx/enervation_beam_sheet.png', cols: 3, rows: 4, frames: 12 },
+  { key: 'skitter_lightning', label: 'Enemy VFX: Skitterwidget Lightning Tail', path: './assets/vfx/skitter_lightning_sheet.png', cols: 2, rows: 4, frames: 8 },
+];
+
 export function getHeroSpec(heroId) {
   return HERO_MANIFEST.find((h) => h.id === heroId) || HERO_MANIFEST[0];
 }

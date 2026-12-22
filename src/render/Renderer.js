@@ -350,6 +350,9 @@ export class Renderer {
       this._drawLoot(ctx, item, cam, tileSize, timeSec);
     }
 
+    // Pass 6b: Ground-level AoE spell VFX (Wither & Bloom tendrils, Telekinetic Shove) beneath tokens
+    this._drawEffects(ctx, effects, player, cam, tileSize, timeSec, 'ground');
+
     // Pass 7: Visible enemies
     for (const enemy of enemies) {
       if (enemy.dead) continue;
@@ -362,9 +365,9 @@ export class Renderer {
     // Pass 8: Playable Hero Token
     this._drawPlayer(ctx, player, cam, tileSize, timeSec);
 
-    // Pass 9: Projectiles & spell VFX
+    // Pass 9: Projectiles & overlay spell VFX (beams, bolts, Misty Step smoke, embers)
     this._drawProjectiles(ctx, projectiles, cam, tileSize);
-    this._drawEffects(ctx, effects, player, cam, tileSize, timeSec);
+    this._drawEffects(ctx, effects, player, cam, tileSize, timeSec, 'over');
 
     // Pass 10: Warm radial torchlight aura + pre-baked viewport vignette
     this._drawAtmosphere(ctx, player, cam, tileSize, flicker);
@@ -1182,18 +1185,31 @@ export class Renderer {
       }
       ctx.restore();
 
-      // Glowing dark-violet ward circle with charge pips
+      // Animated dark-purple Shield ward sprite sheet + charge pips
+      const shieldSheet = this.assets.getVfx('shield_ward');
+      if (shieldSheet) {
+        const frameIdx = Math.floor(timeSec * 14) % shieldSheet.frames;
+        const sSize = tileSize * 1.52;
+        ctx.save();
+        ctx.globalAlpha = 0.88;
+        this._drawVfxFrame(ctx, shieldSheet, frameIdx, px - sSize / 2, py - sSize / 2, sSize, sSize);
+        ctx.restore();
+      }
+
+      // Glowing ward charge pips
       ctx.save();
-      ctx.strokeStyle = 'rgba(182, 114, 255, 0.72)';
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.arc(px, py, r + 6, 0, Math.PI * 2);
-      ctx.stroke();
+      if (!shieldSheet) {
+        ctx.strokeStyle = 'rgba(182, 114, 255, 0.72)';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(px, py, r + 6, 0, Math.PI * 2);
+        ctx.stroke();
+      }
       for (let c = 0; c < player.shieldCharges; c++) {
         const a = -HALF_PI + (c - (player.shieldCharges - 1) / 2) * 0.55;
         ctx.fillStyle = '#f2dcff';
         ctx.beginPath();
-        ctx.arc(px + Math.cos(a) * (r + 6), py + Math.sin(a) * (r + 6), 2.5, 0, Math.PI * 2);
+        ctx.arc(px + Math.cos(a) * (r + 10), py + Math.sin(a) * (r + 10), 2.7, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();
@@ -1337,8 +1353,23 @@ export class Renderer {
     }
   }
 
-  _drawEffects(ctx, effects, player, cam, tileSize, timeSec = 0) {
+  _drawVfxFrame(ctx, sheet, frameIdx, dx, dy, dw, dh) {
+    if (!sheet || !sheet.img) return false;
+    const clamped = Math.max(0, Math.min(sheet.frames - 1, frameIdx));
+    const col = clamped % sheet.cols;
+    const row = Math.floor(clamped / sheet.cols);
+    const sw = (sheet.img.naturalWidth || sheet.img.width) / sheet.cols;
+    const sh = (sheet.img.naturalHeight || sheet.img.height) / sheet.rows;
+    ctx.drawImage(sheet.img, col * sw, row * sh, sw, sh, dx, dy, dw, dh);
+    return true;
+  }
+
+  _drawEffects(ctx, effects, player, cam, tileSize, timeSec = 0, layer = 'all') {
     for (const fx of effects) {
+      const isGround = fx.kind === 'wither_bloom' || fx.kind === 'shove_wave' || fx.kind === 'nova';
+      if (layer === 'ground' && !isGround) continue;
+      if (layer === 'over' && isGround) continue;
+
       const px = fx.x * tileSize - cam.x;
       const py = fx.y * tileSize - cam.y;
       const t = Math.max(0, Math.min(1, 1 - fx.life / fx.maxLife));
@@ -1369,93 +1400,73 @@ export class Renderer {
         ctx.arc(px, py, 2.2 * (1 - t * 0.4), 0, Math.PI * 2);
         ctx.fill();
       } else if (fx.kind === 'wither_bloom') {
-        const radius = fx.maxRadius * tileSize * Math.pow(t, 0.72);
-        ctx.save();
-        ctx.globalAlpha = 1 - t;
-
-        // Billowing dark purple outer wash
-        const grad = ctx.createRadialGradient(px, py, radius * 0.15, px, py, radius);
-        grad.addColorStop(0, 'rgba(28, 6, 48, 0.08)');
-        grad.addColorStop(0.68, 'rgba(84, 22, 142, 0.34)');
-        grad.addColorStop(0.92, 'rgba(168, 85, 247, 0.52)');
-        grad.addColorStop(1, 'rgba(30, 6, 52, 0)');
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.arc(px, py, radius, 0, Math.PI * 2);
-        ctx.fill();
-
-        // 8 dark ink-violet tendrils unfurling outward from The Tenebris Devoratem
-        ctx.strokeStyle = 'rgba(196, 122, 255, 0.82)';
-        ctx.lineWidth = 3 * (1 - t) + 1;
-        for (let k = 0; k < 8; k++) {
-          const baseAng = (k * Math.PI) / 4 + t * 0.6;
-          const midR = radius * 0.55;
-          const ctrlAng = baseAng + Math.sin(t * 7 + k) * 0.35;
+        const sheet = this.assets.getVfx('wither_bloom');
+        if (sheet) {
+          const frameIdx = Math.floor(t * sheet.frames);
+          const grow = 0.72 + Math.min(1, t * 2.4) * 0.28;
+          const size = fx.maxRadius * 2.15 * tileSize * grow;
+          const alpha = t < 0.75 ? 0.94 : Math.max(0, (1 - t) / 0.25) * 0.94;
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          this._drawVfxFrame(ctx, sheet, frameIdx, px - size / 2, py - size / 2, size, size);
+          ctx.restore();
+        } else {
+          const radius = fx.maxRadius * tileSize * Math.pow(t, 0.72);
+          ctx.save();
+          ctx.globalAlpha = 1 - t;
+          ctx.strokeStyle = 'rgba(220, 168, 255, 0.9)';
+          ctx.lineWidth = 4 * (1 - t) + 1.2;
           ctx.beginPath();
-          ctx.moveTo(px, py);
-          ctx.quadraticCurveTo(
-            px + Math.cos(ctrlAng) * midR,
-            py + Math.sin(ctrlAng) * midR,
-            px + Math.cos(baseAng) * radius,
-            py + Math.sin(baseAng) * radius
-          );
+          ctx.arc(px, py, radius, 0, Math.PI * 2);
           ctx.stroke();
+          ctx.restore();
         }
+      } else if (fx.kind === 'shove_wave') {
+        const sheet = this.assets.getVfx('telekinetic_shove');
+        const radius = fx.maxRadius * tileSize * t;
 
-        // Crisp glowing outer rim
-        ctx.strokeStyle = 'rgba(220, 168, 255, 0.9)';
-        ctx.lineWidth = 4 * (1 - t) + 1.2;
+        // Subtle 360-deg dark-violet force ripple
+        ctx.save();
+        ctx.globalAlpha = (1 - t) * 0.65;
+        ctx.strokeStyle = 'rgba(182, 116, 255, 0.85)';
+        ctx.lineWidth = 3 * (1 - t) + 1;
         ctx.beginPath();
         ctx.arc(px, py, radius, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
-      } else if (fx.kind === 'shove_wave') {
-        const radius = fx.maxRadius * tileSize * t;
-        ctx.save();
-        ctx.globalAlpha = 1 - t;
-        ctx.strokeStyle = 'rgba(54, 14, 92, 0.85)';
-        ctx.lineWidth = 9 * (1 - t) + 2;
-        ctx.beginPath();
-        ctx.arc(px, py, radius, 0, Math.PI * 2);
-        ctx.stroke();
 
-        ctx.strokeStyle = 'rgba(216, 168, 255, 0.92)';
-        ctx.lineWidth = 2.6;
-        ctx.beginPath();
-        ctx.arc(px, py, radius, 0, Math.PI * 2);
-        ctx.stroke();
-
-        if (radius > 16) {
-          ctx.strokeStyle = 'rgba(156, 86, 240, 0.55)';
+        if (sheet) {
+          const frameIdx = Math.floor(t * sheet.frames);
+          const size = fx.maxRadius * 1.6 * tileSize;
+          ctx.save();
+          ctx.translate(px, py);
+          // BMid sprite blasts upward (-Y); rotate angle + HALF_PI to aim along shoveAngle
+          ctx.rotate((fx.angle || 0) + HALF_PI);
+          ctx.globalAlpha = t < 0.8 ? 0.95 : ((1 - t) / 0.2) * 0.95;
+          this._drawVfxFrame(ctx, sheet, frameIdx, -size / 2, -size * 0.86, size, size);
+          ctx.restore();
+        }
+      } else if (fx.kind === 'misty_vortex') {
+        const sheet = this.assets.getVfx('misty_step');
+        if (sheet) {
+          const frameIdx = Math.floor(t * sheet.frames);
+          const size = tileSize * 2.55;
+          const alpha = t < 0.75 ? 0.95 : ((1 - t) / 0.25) * 0.95;
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          this._drawVfxFrame(ctx, sheet, frameIdx, px - size / 2, py - size / 2, size, size);
+          ctx.restore();
+        } else {
+          const radius = tileSize * (0.35 + t * 0.65);
+          ctx.save();
+          ctx.globalAlpha = 1 - t;
+          ctx.strokeStyle = 'rgba(224, 178, 255, 0.8)';
           ctx.lineWidth = 2;
           ctx.beginPath();
-          ctx.arc(px, py, radius * 0.68, 0, Math.PI * 2);
+          ctx.arc(px, py, radius, 0, Math.PI * 2);
           ctx.stroke();
+          ctx.restore();
         }
-        ctx.restore();
-      } else if (fx.kind === 'misty_vortex') {
-        const radius = tileSize * (0.35 + t * 0.65);
-        ctx.save();
-        ctx.globalAlpha = 1 - t;
-        ctx.translate(px, py);
-        ctx.rotate(t * 5.2);
-        const grad = ctx.createRadialGradient(0, 0, 2, 0, 0, radius);
-        grad.addColorStop(0, 'rgba(202, 132, 255, 0.72)');
-        grad.addColorStop(0.5, 'rgba(64, 16, 110, 0.58)');
-        grad.addColorStop(1, 'rgba(20, 4, 34, 0)');
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.arc(0, 0, radius, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.strokeStyle = 'rgba(224, 178, 255, 0.8)';
-        ctx.lineWidth = 2;
-        ctx.setLineDash([8, 6]);
-        ctx.beginPath();
-        ctx.arc(0, 0, radius * 0.78, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.restore();
       } else if (fx.kind === 'smoke_trail') {
         const ox = fx.fromX * tileSize - cam.x;
         const oy = fx.fromY * tileSize - cam.y;
@@ -1486,60 +1497,81 @@ export class Renderer {
         ctx.arc(px, py, radius, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
+      } else if (fx.kind === 'mind_sliver_arc') {
+        const sheet = this.assets.getVfx('mind_sliver');
+        if (sheet) {
+          const sx = fx.fromX * tileSize - cam.x;
+          const sy = fx.fromY * tileSize - cam.y;
+          const tx = (fx.target && !fx.target.dead ? fx.target.x : fx.x) * tileSize - cam.x;
+          const ty = (fx.target && !fx.target.dead ? fx.target.y : fx.y) * tileSize - cam.y;
+          const dx = tx - sx;
+          const dy = ty - sy;
+          const distPx = Math.max(tileSize * 0.6, Math.hypot(dx, dy));
+          const angle = Math.atan2(dy, dx);
+          // Active bolt spans 0.20..0.80 of frame width (60%)
+          const drawW = distPx / 0.6;
+          const drawH = Math.min(tileSize * 1.9, Math.max(tileSize * 1.05, drawW * 0.406));
+          const frameIdx = Math.floor(t * sheet.frames);
+
+          ctx.save();
+          ctx.translate(sx, sy);
+          ctx.rotate(angle);
+          ctx.globalAlpha = 0.94;
+          this._drawVfxFrame(ctx, sheet, frameIdx, -drawW * 0.2, -drawH / 2, drawW, drawH);
+          ctx.restore();
+        }
       } else if (fx.kind === 'enervation_beam') {
         const sx = player.x * tileSize - cam.x;
         const sy = player.y * tileSize - cam.y;
-        const alpha = Math.min(1, (1 - t) * 1.45);
+        const alpha = Math.min(1, (1 - t) * 1.6);
         const dx = px - sx;
         const dy = py - sy;
-        const len = Math.max(1, Math.hypot(dx, dy));
-        const nx = -dy / len;
-        const ny = dx / len;
+        const distPx = Math.max(tileSize * 0.7, Math.hypot(dx, dy));
+        const angle = Math.atan2(dy, dx);
+        const sheet = this.assets.getVfx('enervation_beam');
 
-        ctx.save();
-        ctx.globalAlpha = alpha;
-        ctx.lineCap = 'round';
+        if (sheet) {
+          const drawW = distPx / 0.6;
+          const drawH = Math.min(tileSize * 2.1, Math.max(tileSize * 1.25, drawW * 0.4));
+          const frameIdx = Math.floor(timeSec * 16) % sheet.frames;
 
-        const buildWavePath = (amp, freq) => {
+          ctx.save();
+          ctx.translate(sx, sy);
+          ctx.rotate(angle);
+          ctx.globalAlpha = alpha;
+          this._drawVfxFrame(ctx, sheet, frameIdx, -drawW * 0.2, -drawH / 2, drawW, drawH);
+          ctx.restore();
+        } else {
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.strokeStyle = 'rgba(164, 72, 245, 0.92)';
+          ctx.lineWidth = 4.5;
           ctx.beginPath();
           ctx.moveTo(sx, sy);
-          const segs = 9;
-          for (let s = 1; s < segs; s++) {
-            const f = s / segs;
-            const wave = Math.sin(f * Math.PI * freq + timeSec * 18) * amp * Math.sin(f * Math.PI);
-            ctx.lineTo(sx + dx * f + nx * wave, sy + dy * f + ny * wave);
-          }
           ctx.lineTo(px, py);
-        };
+          ctx.stroke();
+          ctx.restore();
+        }
+      } else if (fx.kind === 'skitter_lightning') {
+        const sheet = this.assets.getVfx('skitter_lightning');
+        const sx = fx.fromX * tileSize - cam.x;
+        const sy = fx.fromY * tileSize - cam.y;
+        const dx = px - sx;
+        const dy = py - sy;
+        const distPx = Math.max(tileSize * 0.65, Math.hypot(dx, dy));
+        const angle = Math.atan2(dy, dx);
 
-        // Outer billowing dark ink-purple smoky tether
-        buildWavePath(8, 2.5);
-        ctx.strokeStyle = 'rgba(42, 10, 72, 0.85)';
-        ctx.lineWidth = 11;
-        ctx.stroke();
-
-        // Mid glowing necrotic violet strand
-        buildWavePath(6, 3.0);
-        ctx.strokeStyle = 'rgba(164, 72, 245, 0.92)';
-        ctx.lineWidth = 4.5;
-        ctx.stroke();
-
-        // Bright lavender core filament
-        buildWavePath(4, 3.5);
-        ctx.strokeStyle = 'rgba(246, 224, 255, 0.95)';
-        ctx.lineWidth = 1.6;
-        ctx.stroke();
-
-        // Impact aura on target
-        const impactGrad = ctx.createRadialGradient(px, py, 2, px, py, 20);
-        impactGrad.addColorStop(0, 'rgba(232, 180, 255, 0.9)');
-        impactGrad.addColorStop(0.55, 'rgba(116, 34, 196, 0.55)');
-        impactGrad.addColorStop(1, 'rgba(24, 6, 42, 0)');
-        ctx.fillStyle = impactGrad;
-        ctx.beginPath();
-        ctx.arc(px, py, 20, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
+        if (sheet) {
+          const frameIdx = Math.floor(t * sheet.frames);
+          const drawW = distPx * 1.15;
+          const drawH = tileSize * 0.72;
+          ctx.save();
+          ctx.translate(sx, sy);
+          ctx.rotate(angle);
+          ctx.globalAlpha = 1 - t * 0.4;
+          this._drawVfxFrame(ctx, sheet, frameIdx, -drawW * 0.06, -drawH / 2, drawW, drawH);
+          ctx.restore();
+        }
       } else if (fx.kind === 'siphon_orb') {
         const grad = ctx.createRadialGradient(px, py, 1, px, py, 9);
         grad.addColorStop(0, '#f8e6ff');
