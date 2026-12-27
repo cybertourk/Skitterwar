@@ -69,6 +69,7 @@ export class Game {
       onNewRun: () => this.startNewRun(this.selectedHeroId, false),
       onSelectHero: (heroId) => this.selectHero(heroId),
       onToggleSheet: () => this.toggleCharacterSheet(),
+      onOpenBooks: (tomeId = null) => this.openBookReader(tomeId),
       onRest: () => this.restAtCamp(),
       onUseHpPotion: () => this.useHealthPotion(),
       onUseMpPotion: () => this.useManaPotion(),
@@ -233,6 +234,15 @@ export class Game {
     this.hud.toggleSheetModal(willOpen);
   }
 
+  openBookReader(selectedTomeId = null) {
+    if (!this.player) return;
+    if (this.hud.isBookModalOpen() && !selectedTomeId) {
+      this.hud.closeBookModal();
+      return;
+    }
+    this.hud.openBookModal(this.player, selectedTomeId);
+  }
+
   handleKeyAction(code) {
     if (this.hud.isCutsceneOpen()) {
       if (code === 'Space' || code === 'Enter') {
@@ -243,8 +253,17 @@ export class Game {
       return;
     }
 
+    if (this.hud.isBookModalOpen()) {
+      if (code === 'Escape' || code === 'KeyB') {
+        this.hud.closeBookModal();
+      }
+      return;
+    }
+
     if (this.hud.isRiddleModalOpen()) {
-      if (code === 'Escape') {
+      if (code === 'KeyB') {
+        this.openBookReader();
+      } else if (code === 'Escape') {
         this.hud.closeRiddleModal();
       }
       return;
@@ -256,6 +275,10 @@ export class Game {
     }
     if (code === 'KeyG') {
       this.hud.toggleAssetDrawer();
+      return;
+    }
+    if (code === 'KeyB') {
+      this.openBookReader();
       return;
     }
     if (code === 'KeyC') {
@@ -277,6 +300,7 @@ export class Game {
       this.hud.toggleHeroModal(false);
       this.hud.toggleSheetModal(false);
       this.hud.toggleAssetDrawer(false);
+      this.hud.closeBookModal();
       this.hud.closeRiddleModal();
       return;
     }
@@ -994,9 +1018,43 @@ export class Game {
   }
 
   _toggleDoorAt(tx, ty) {
+    if (this.map.isCrushedDoor(tx, ty)) {
+      this.player.path = [];
+      this._spawnFloatingText(tx + 0.5, ty + 0.2, 'BLOCKED BY RUBBLE', '#d9b58c', true);
+      this.hud.log(
+        'Collapsed slate and splintered timber crush this doorway shut. Check adjoining rooms for an ancient Avowed secret passage!',
+        'system'
+      );
+      return;
+    }
+
     const lock = this.map.getDoorLock(tx, ty);
     if (lock) {
       this.player.path = [];
+      if (lock.kind === 'key') {
+        if (this.player.keys > 0) {
+          this.player.keys -= 1;
+          this.map.unlockDoor(tx, ty);
+          this._refreshVisibility(true);
+          this.effects.push({
+            kind: 'rest_glow',
+            x: tx + 0.5,
+            y: ty + 0.5,
+            maxRadius: 1.5,
+            life: 0.55,
+            maxLife: 0.55,
+          });
+          this._spawnFloatingText(tx + 0.5, ty + 0.2, 'UNLOCKED WITH KEY!', '#ffe488', true);
+          this.hud.log(`Unlocked ${lock.roomName} with an Avowed Iron Key!`, 'loot');
+        } else {
+          this._spawnFloatingText(tx + 0.5, ty + 0.2, 'LOCKED (IRON KEY)', '#f4d37c', true);
+          this.hud.log(
+            `The heavy iron door to ${lock.roomName} is locked. Search chests, desks, or bookcases on this level for an Avowed Iron Key.`,
+            'system'
+          );
+        }
+        return;
+      }
       this._openLockedDoor(lock);
       return;
     }
@@ -1024,26 +1082,13 @@ export class Game {
 
   _openLockedDoor(lock) {
     this.hud.openRiddleModal(lock, this.player, {
-      onUseKey: () => {
-        if (this.player.keys <= 0) return;
-        this.player.keys -= 1;
-        this.map.unlockDoor(lock.x, lock.y);
-        this.hud.closeRiddleModal();
-        this._refreshVisibility(true);
-        this.effects.push({
-          kind: 'rest_glow',
-          x: lock.x + 0.5,
-          y: lock.y + 0.5,
-          maxRadius: 1.5,
-          life: 0.55,
-          maxLife: 0.55,
-        });
-        this._spawnFloatingText(lock.x + 0.5, lock.y + 0.2, 'SEAL KEY USED!', '#ffe488', true);
-        this.hud.log(`Used a Third Eye Seal Key to unlock ${lock.roomName}!`, 'loot');
+      onConsultBooks: () => {
+        this.openBookReader();
       },
       onAnswer: (choiceIdx) => {
         if (choiceIdx === lock.riddle.answerIndex) {
           this.map.unlockDoor(lock.x, lock.y);
+          this.hud.closeBookModal();
           this.hud.closeRiddleModal();
           this._refreshVisibility(true);
           this.effects.push({
@@ -1054,7 +1099,13 @@ export class Game {
             life: 0.65,
             maxLife: 0.65,
           });
-          this._spawnFloatingText(lock.x + 0.5, lock.y + 0.2, 'WARD UNSEALED!', '#ffe488', true);
+          this._spawnFloatingText(
+            lock.x + 0.5,
+            lock.y + 0.2,
+            lock.secret ? 'PASSAGE UNSEALED!' : 'WARD UNSEALED!',
+            '#9be2ff',
+            true
+          );
           this.hud.log(lock.riddle.successText, 'loot');
           const renownRes = this.player.addRenown(10);
           this._awardXp(25);
@@ -1069,7 +1120,7 @@ export class Game {
             this.hud.log(`Avowed Standing Raised: ${renownRes.rankTitle}!`, 'loot');
           }
         } else {
-          // Non-lethal divination ward shock for a wrong guess
+          // Non-lethal ancient Avowed ward spark for a wrong guess
           const shock = Math.min(6, Math.max(0, Math.floor(this.player.hp) - 1));
           if (shock > 0) {
             this.player.hp -= shock;
@@ -1078,10 +1129,10 @@ export class Game {
           this.camera.triggerShake(3.5, 0.12);
           this.hud.showRiddleFeedback(
             shock > 0
-              ? `Incorrect! Savras’s crystal eye jolts you (-${shock} HP). Ponder the riddle or search nearby chambers for a Seal Key.`
-              : 'Incorrect! Ponder the riddle again or search nearby chambers for a Third Eye Seal Key.'
+              ? `Incorrect! The ancient Avowed ward jolts you (-${shock} HP). Press B or click "Consult Recovered Books" to review Candlekeep lore you have found.`
+              : 'Incorrect! Press B or click "Consult Recovered Books" to check recovered Candlekeep volumes for clues.'
           );
-          this.hud.log('The Third Eye seal rejects the false answer with a sharp arcane spark.', 'danger');
+          this.hud.log('The ancient Avowed ward rejects the false answer with a sharp arcane spark.', 'danger');
         }
       },
     });
@@ -1117,9 +1168,9 @@ export class Game {
 
     if (s.rewardKind === 'key') {
       this.player.keys += 1;
-      this._spawnFloatingText(s.cx, s.cy - 0.35, '+1 SEAL KEY', '#ffe488', true);
+      this._spawnFloatingText(s.cx, s.cy - 0.35, '+1 IRON KEY', '#ffe488', true);
       this.hud.log(
-        `Searched the ${s.label} — found a Third Eye Seal Key (unlocks the sealed vault door on this level)!`,
+        `Searched the ${s.label} — found an Avowed Iron Key (unlocks a locked iron door on this level)!`,
         'loot'
       );
       return;
@@ -1164,7 +1215,7 @@ export class Game {
       const renownRes = this.player.addRenown(5);
       this._spawnFloatingText(s.cx, s.cy - 0.35, '+5 Renown', '#f4d68c', false);
       this.hud.log(
-        `Inside the ${s.label}, you find yellow-inked Savran cipher notes from 1371 DR (+5 Avowed Renown).`,
+        `Inside the ${s.label}, you find heretical Benign Order notes from 1371 DR (+5 Avowed Renown).`,
         'system'
       );
       if (renownRes.rankedUp) {
@@ -1189,7 +1240,7 @@ export class Game {
     const renownRes = this.player.addRenown(renownGain);
     this._spawnFloatingText(x, y - 0.45, `+${renownGain} RENOWN`, '#ffe27a', true);
     this.hud.log(
-      `Recovered Third Eye Tome (${this.map.tomesFound}/${this.map.tomesTotal}): “${tome.title}” (+${renownGain} Avowed Renown).`,
+      `Recovered Hidden Book (${this.map.tomesFound}/${this.map.tomesTotal}): “${tome.title}” (+${renownGain} Avowed Renown — press B to read).`,
       'loot'
     );
     this.hud.log(tome.note, 'system');
@@ -1882,7 +1933,7 @@ export class Game {
         const distToDoor = Math.hypot(next.x - this.player.x, next.y - this.player.y);
         if (distToDoor <= 1.25) {
           this._toggleDoorAt(ntx, nty);
-          if (this.map.getDoorLock(ntx, nty)) return;
+          if (this.map.isCrushedDoor(ntx, nty) || this.map.getDoorLock(ntx, nty)) return;
         }
       }
 
@@ -1906,8 +1957,8 @@ export class Game {
           this._collectTome(item.tome, item.x, item.y);
         } else if (item.kind === 'key') {
           this.player.keys += 1;
-          this._spawnFloatingText(item.x, item.y - 0.3, '+1 SEAL KEY', '#ffe488', true);
-          this.hud.log('Picked up a Third Eye Seal Key.', 'loot');
+          this._spawnFloatingText(item.x, item.y - 0.3, '+1 IRON KEY', '#ffe488', true);
+          this.hud.log('Picked up an Avowed Iron Key (unlocks a locked iron door on this level).', 'loot');
         } else if (item.kind === 'gold') {
           this.player.gold += item.amount;
           this._spawnFloatingText(item.x, item.y - 0.3, `+${item.amount}g`, '#e8c05a', false);
@@ -1948,10 +1999,19 @@ export class Game {
 
     const door = this._findNearestDoor(1.55);
     if (door) {
-      if (this.map.getDoorLock(door.x, door.y)) {
-        return this.player.keys > 0
-          ? 'Press E or Click — Sealed Vault Door (Solve Riddle or Use Seal Key)'
-          : 'Press E or Click — Sealed Vault Door (Inspect Savras Riddle)';
+      if (this.map.isCrushedDoor(door.x, door.y)) {
+        return 'Crushed Doorway — Blocked by Rubble (Find a Secret Avowed Bypass)';
+      }
+      const lock = this.map.getDoorLock(door.x, door.y);
+      if (lock) {
+        if (lock.kind === 'key') {
+          return this.player.keys > 0
+            ? `Press E or Click — Locked Iron Door (Use Avowed Iron Key)`
+            : `Locked Iron Door — Requires an Avowed Iron Key`;
+        }
+        return lock.secret
+          ? 'Press E or Click — Ancient Avowed Secret Passage (Inspect Riddle)'
+          : 'Press E or Click — Ancient Avowed Ward (Inspect Riddle)';
       }
       return door.tile === TILE.DOOR_CLOSED
         ? 'Press E or Click Door — Open Door'

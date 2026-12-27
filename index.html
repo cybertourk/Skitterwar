@@ -91,9 +91,12 @@
         </div>
         <div id="hud-renown-rank" class="tracker-rank">Provisionally Tolerated</div>
         <div id="hud-keys-row" class="tracker-row tracker-row--key hidden">
-          <span class="tracker-label">Third Eye Seal Key</span>
+          <span class="tracker-label">Avowed Iron Key</span>
           <span id="hud-keys" class="tracker-val">0</span>
         </div>
+        <button id="btn-open-books" class="tracker-books-btn" type="button" title="Read recovered books for lore & riddle clues (B)">
+          Read Books <kbd>B</kbd>
+        </button>
       </aside>
 
       <!-- Subtle floating interaction prompt -->
@@ -131,7 +134,7 @@
               <h2 id="hero-modal-title">Choose Your Adventurer</h2>
               <p class="hero-modal-subtitle">
                 Weeks after <em>Kandlekeep Dekonstruktion</em>, Great Reader A’lai Aivenmore dispatches an adventurer
-                to destroy Skitterwidget brood nests and recover volumes hidden by the Benign Order of the Third Eye.
+                to destroy Skitterwidget brood nests and recover volumes hidden by the heretical Benign Order of the Third Eye.
               </p>
             </div>
             <button id="btn-close-hero" class="icon-close" type="button" aria-label="Close hero selector">&times;</button>
@@ -164,7 +167,7 @@
           <div id="sheet-abilities-grid" class="sheet-abilities-grid"></div>
 
           <div id="sheet-tomes-wrap" class="sheet-tomes-wrap hidden">
-            <div class="sheet-section-title">Recovered Third Eye Tomes</div>
+            <div class="sheet-section-title">Recovered Books (Click to Read)</div>
             <div id="sheet-tomes-list" class="sheet-tomes-list"></div>
           </div>
 
@@ -175,13 +178,13 @@
         </div>
       </div>
 
-      <!-- Savras Riddle / Locked Third Eye Door Modal -->
+      <!-- Ancient Avowed Riddle / Secret Passage Modal -->
       <div id="riddle-modal" class="riddle-modal hidden" role="dialog" aria-modal="true" aria-labelledby="riddle-title">
         <div class="riddle-card">
           <div class="riddle-header">
             <div>
-              <div class="riddle-kicker">Benign Order of the Third Eye · Warded Seal</div>
-              <h2 id="riddle-title">Sealed Chamber</h2>
+              <div id="riddle-kicker" class="riddle-kicker">Ancient Avowed Ward · Candlekeep Archive</div>
+              <h2 id="riddle-title">Secret Avowed Passage</h2>
             </div>
             <button id="btn-close-riddle" class="icon-close" type="button" aria-label="Step back from door">&times;</button>
           </div>
@@ -190,10 +193,48 @@
           <div id="riddle-choices" class="riddle-choices"></div>
           <p id="riddle-feedback" class="riddle-feedback hidden"></p>
           <div class="riddle-footer">
-            <button id="btn-riddle-key" class="stone-btn stone-btn--rest hidden" type="button">
-              Use Third Eye Seal Key
+            <button id="btn-riddle-books" class="stone-btn stone-btn--rest" type="button" title="Read recovered books for lore clues (B)">
+              Consult Recovered Books (0)
             </button>
             <button id="btn-riddle-leave" class="stone-btn" type="button">Step Back</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Viewable Book Reader Modal (toggle with B or from Riddle / Character Sheet) -->
+      <div id="book-modal" class="book-modal hidden" role="dialog" aria-modal="true" aria-labelledby="book-modal-title">
+        <div class="book-card">
+          <div class="book-header">
+            <div>
+              <div class="book-kicker">Candlekeep Archive · Recovered Volumes</div>
+              <h2 id="book-modal-title">Recovered Books</h2>
+            </div>
+            <button id="btn-close-books" class="icon-close" type="button" aria-label="Close book reader">&times;</button>
+          </div>
+          <div id="book-empty-state" class="book-empty-state hidden">
+            <p>You have not recovered any hidden books yet.</p>
+            <p class="book-empty-hint">
+              Search bookcases, scribe desks, chests, sealed chambers, and Brood Nests to recover volumes hidden by the heretical Benign Order of the Third Eye. Their pages hold Forgotten Realms, Pantheon, and Alaundo lore that helps answer ancient Avowed riddles.
+            </p>
+          </div>
+          <div id="book-reader-layout" class="book-reader-layout">
+            <aside class="book-sidebar" aria-label="Recovered book list">
+              <div id="book-list" class="book-list"></div>
+            </aside>
+            <article class="book-page-pane" aria-live="polite">
+              <div class="book-page-head">
+                <span id="book-page-cover" class="book-cover-icon book-cover-icon--lg" aria-hidden="true"></span>
+                <div>
+                  <h3 id="book-page-title" class="book-page-title"></h3>
+                  <div id="book-page-note" class="book-page-note"></div>
+                </div>
+              </div>
+              <div id="book-page-body" class="book-page-body"></div>
+            </article>
+          </div>
+          <div class="book-footer">
+            <span class="book-footer-tip">Press <kbd>B</kbd> anytime—or consult your books directly at an ancient Avowed riddle ward.</span>
+            <button id="btn-books-done" class="stone-btn stone-btn--accent" type="button">Close <kbd>Esc</kbd></button>
           </div>
         </div>
       </div>

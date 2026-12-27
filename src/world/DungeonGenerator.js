@@ -1,5 +1,5 @@
 import { CONFIG } from '../config.js';
-import { SAVRAS_RIDDLES, THIRD_EYE_TOMES } from '../data/LoreData.js';
+import { AVOWED_RIDDLES, THIRD_EYE_TOMES } from '../data/LoreData.js';
 import { populateDungeonFurniture } from './FurniturePlacer.js';
 import { getLevelTheme } from './LevelThemes.js';
 import { getFloorBlueprintSet } from './RoomBlueprints.js';
@@ -53,7 +53,8 @@ export class DungeonMap {
     this.damagedMask = new Uint8Array(width * height);
     this.zoneIds = new Int16Array(width * height).fill(-1);
     this.doorOrientations = new Map();
-    this.lockedDoors = new Map(); // "x,y" -> { x, y, unlocked, riddle, roomName }
+    this.crushedDoors = new Set(); // "x,y" keys of doors collapsed by rubble
+    this.lockedDoors = new Map(); // "x,y" -> { x, y, kind: 'riddle'|'key', secret, unlocked, riddle?, roomName, fromRoomName?, bypassFor? }
     this.explored = new Uint8Array(width * height);
     this.visible = new Uint8Array(width * height);
     this.lightLevel = new Float32Array(width * height);
@@ -72,6 +73,8 @@ export class DungeonMap {
     this.lootSpawns = [];
     this.tomesTotal = 3;
     this.tomesFound = 0;
+    this.floorRiddle = null;
+    this.clueTomeId = null;
   }
 
   idx(x, y) {
@@ -107,6 +110,10 @@ export class DungeonMap {
     return this.doorOrientations.get(`${x},${y}`) || 'h';
   }
 
+  isCrushedDoor(x, y) {
+    return this.crushedDoors.has(`${x},${y}`);
+  }
+
   getDoorLock(x, y) {
     const lock = this.lockedDoors.get(`${x},${y}`);
     return lock && !lock.unlocked ? lock : null;
@@ -125,6 +132,7 @@ export class DungeonMap {
   }
 
   toggleDoor(x, y) {
+    if (this.isCrushedDoor(x, y)) return 'crushed';
     if (this.getDoorLock(x, y)) return 'locked';
     const t = this.getTile(x, y);
     if (t === TILE.DOOR_CLOSED) {
@@ -705,32 +713,49 @@ export function generateDungeon(depth = 1, options = {}) {
     }
   }
 
-  // 14. Benign Order of the Third Eye: 3 hidden tomes, 1 locked Savras riddle vault,
-  //     2-3 destructible Brood Nests, and searchable furniture caches (with 1 bypass Key).
+  // 14. Ancient Avowed secret passages, crushed doorways, iron-key vaults,
+  //     3 hidden Benign Order tomes (with guaranteed unlocked lore clue tome),
+  //     and 2-3 destructible Brood Nests.
   const usedTomeIds = options.usedTomeIds instanceof Set ? options.usedTomeIds : new Set();
   const usedRiddleIds = options.usedRiddleIds instanceof Set ? options.usedRiddleIds : new Set();
 
-  const pickTomes = (count) => {
-    let pool = shuffle(THIRD_EYE_TOMES.filter((t) => !usedTomeIds.has(t.id)));
+  const pickRiddle = () => {
+    let pool = shuffle(AVOWED_RIDDLES.filter((r) => !usedRiddleIds.has(r.id)));
+    if (pool.length === 0) pool = shuffle(AVOWED_RIDDLES);
+    const chosen = pool[0];
+    usedRiddleIds.add(chosen.id);
+    return chosen;
+  };
+
+  const pickExtraTomes = (count, excludeIds = []) => {
+    const blocked = new Set(excludeIds);
+    let pool = shuffle(
+      THIRD_EYE_TOMES.filter((t) => !usedTomeIds.has(t.id) && !blocked.has(t.id))
+    );
     if (pool.length < count) {
-      pool = pool.concat(shuffle(THIRD_EYE_TOMES.filter((t) => usedTomeIds.has(t.id))));
+      pool = pool.concat(
+        shuffle(THIRD_EYE_TOMES.filter((t) => usedTomeIds.has(t.id) && !blocked.has(t.id)))
+      );
     }
     const chosen = pool.slice(0, count).map((t) => ({ ...t }));
     for (const t of chosen) usedTomeIds.add(t.id);
     return chosen;
   };
 
-  const pickRiddle = () => {
-    let pool = shuffle(SAVRAS_RIDDLES.filter((r) => !usedRiddleIds.has(r.id)));
-    if (pool.length === 0) pool = shuffle(SAVRAS_RIDDLES);
-    const chosen = pool[0];
-    usedRiddleIds.add(chosen.id);
-    return chosen;
-  };
+  const floorRiddle = pickRiddle();
+  const clueTomeDef = THIRD_EYE_TOMES.find((t) => t.id === floorRiddle.clueTomeId) || THIRD_EYE_TOMES[0];
+  const clueTome = { ...clueTomeDef };
+  usedTomeIds.add(clueTome.id);
+  const extraTomes = pickExtraTomes(2, [clueTome.id]);
 
-  const floorTomes = pickTomes(3);
+  // floorTomes[0] -> sealed/secret Avowed chamber
+  // floorTomes[1] -> guaranteed unlocked searchable container (lore clue for floorRiddle!)
+  // floorTomes[2] -> largest Brood Nest on the floor
+  const floorTomes = [extraTomes[0], clueTome, extraTomes[1]].filter(Boolean);
   map.tomesTotal = floorTomes.length;
   map.tomesFound = 0;
+  map.floorRiddle = floorRiddle;
+  map.clueTomeId = clueTome.id;
 
   // Helper: collect all door coordinates along a room's 1-tile perimeter wall
   const getRoomDoors = (room) => {
@@ -767,41 +792,209 @@ export function generateDungeon(depth = 1, options = {}) {
     return spots.length > 0 ? spots[Math.floor(Math.random() * spots.length)] : null;
   };
 
-  // 14a. Seal 1 single-door side room with a Savras Riddle / Key lock holding Tome #1
-  let lockedVaultRoom = null;
+  // Helper: find clean shared 1-tile wall positions between two adjacent rooms
+  const findSharedWallCandidates = (roomA, roomB) => {
+    const candidates = [];
+    // Vertical shared wall (roomA west of roomB)
+    if (roomA.x + roomA.w + 1 === roomB.x) {
+      const wx = roomA.x + roomA.w;
+      const yMin = Math.max(roomA.y, roomB.y);
+      const yMax = Math.min(roomA.y + roomA.h - 1, roomB.y + roomB.h - 1);
+      for (let wy = yMin; wy <= yMax; wy++) {
+        if (
+          map.getTile(wx, wy) === TILE.WALL &&
+          map.getTile(wx - 1, wy) === TILE.FLOOR &&
+          map.getTile(wx + 1, wy) === TILE.FLOOR
+        ) {
+          candidates.push({ x: wx, y: wy, orient: 'v' });
+        }
+      }
+    }
+    // Vertical shared wall (roomB west of roomA)
+    if (roomB.x + roomB.w + 1 === roomA.x) {
+      const wx = roomB.x + roomB.w;
+      const yMin = Math.max(roomA.y, roomB.y);
+      const yMax = Math.min(roomA.y + roomA.h - 1, roomB.y + roomB.h - 1);
+      for (let wy = yMin; wy <= yMax; wy++) {
+        if (
+          map.getTile(wx, wy) === TILE.WALL &&
+          map.getTile(wx - 1, wy) === TILE.FLOOR &&
+          map.getTile(wx + 1, wy) === TILE.FLOOR
+        ) {
+          candidates.push({ x: wx, y: wy, orient: 'v' });
+        }
+      }
+    }
+    // Horizontal shared wall (roomA north of roomB)
+    if (roomA.y + roomA.h + 1 === roomB.y) {
+      const wy = roomA.y + roomA.h;
+      const xMin = Math.max(roomA.x, roomB.x);
+      const xMax = Math.min(roomA.x + roomA.w - 1, roomB.x + roomB.w - 1);
+      for (let wx = xMin; wx <= xMax; wx++) {
+        if (
+          map.getTile(wx, wy) === TILE.WALL &&
+          map.getTile(wx, wy - 1) === TILE.FLOOR &&
+          map.getTile(wx, wy + 1) === TILE.FLOOR
+        ) {
+          candidates.push({ x: wx, y: wy, orient: 'h' });
+        }
+      }
+    }
+    // Horizontal shared wall (roomB north of roomA)
+    if (roomB.y + roomB.h + 1 === roomA.y) {
+      const wy = roomB.y + roomB.h;
+      const xMin = Math.max(roomA.x, roomB.x);
+      const xMax = Math.min(roomA.x + roomA.w - 1, roomB.x + roomB.w - 1);
+      for (let wx = xMin; wx <= xMax; wx++) {
+        if (
+          map.getTile(wx, wy) === TILE.WALL &&
+          map.getTile(wx, wy - 1) === TILE.FLOOR &&
+          map.getTile(wx, wy + 1) === TILE.FLOOR
+        ) {
+          candidates.push({ x: wx, y: wy, orient: 'h' });
+        }
+      }
+    }
+    return candidates;
+  };
+
+  // 14a. Crushed Doorway + Secret Ancient Avowed Riddle Bypass (or single-door riddle vault fallback)
+  let riddleRoom = null;
+  let bypassSourceRoom = null;
   const sideRooms = shuffle(map.rooms.filter((r) => r.kind === 'room' && r !== startRoom && r !== exitRoom));
+
+  outerBypass: for (const roomB of sideRooms) {
+    const doorsB = getRoomDoors(roomB);
+    if (doorsB.length !== 1) continue;
+    const mainDoorB = doorsB[0];
+
+    for (const roomA of sideRooms) {
+      if (roomA === roomB) continue;
+      const doorsA = getRoomDoors(roomA);
+      if (doorsA.length < 1) continue;
+
+      const sharedSpots = findSharedWallCandidates(roomA, roomB);
+      if (sharedSpots.length === 0) continue;
+
+      // Pick a clean middle tile along the shared wall
+      const chosenSpot = sharedSpots[Math.floor(sharedSpots.length / 2)];
+
+      // Crush roomB's hallway doorway with collapsed rubble
+      map.crushedDoors.add(`${mainDoorB.x},${mainDoorB.y}`);
+
+      // Carve an ancient Avowed secret riddle doorway between roomA and roomB
+      map.setTile(chosenSpot.x, chosenSpot.y, TILE.DOOR_CLOSED);
+      map.doorOrientations.set(`${chosenSpot.x},${chosenSpot.y}`, chosenSpot.orient);
+      // Clear any torch mounted on that newly carved doorway wall tile
+      map.torches = map.torches.filter(
+        (t) => !(t.wallTx === chosenSpot.x && t.wallTy === chosenSpot.y)
+      );
+      map.lockedDoors.set(`${chosenSpot.x},${chosenSpot.y}`, {
+        x: chosenSpot.x,
+        y: chosenSpot.y,
+        kind: 'riddle',
+        secret: true,
+        unlocked: false,
+        riddle: floorRiddle,
+        roomName: roomB.name,
+        fromRoomName: roomA.name,
+        bypassFor: { x: mainDoorB.x, y: mainDoorB.y },
+      });
+
+      roomB.lockedVault = true;
+      riddleRoom = roomB;
+      bypassSourceRoom = roomA;
+      break outerBypass;
+    }
+  }
+
+  // Fallback if no adjacent side-room pair shared a clean 1-tile wall
+  if (!riddleRoom) {
+    for (const r of sideRooms) {
+      const doors = getRoomDoors(r);
+      if (doors.length === 1) {
+        const d = doors[0];
+        map.lockedDoors.set(`${d.x},${d.y}`, {
+          x: d.x,
+          y: d.y,
+          kind: 'riddle',
+          secret: false,
+          unlocked: false,
+          riddle: floorRiddle,
+          roomName: r.name,
+        });
+        r.lockedVault = true;
+        riddleRoom = r;
+        break;
+      }
+    }
+  }
+
+  // Place Tome #1 + bonus Travel Ration inside the ancient Avowed riddle chamber
+  if (riddleRoom) {
+    const spot = findOpenFloorInRoom(riddleRoom, true);
+    if (spot && floorTomes[0]) {
+      map.lootSpawns.push({
+        x: spot.x,
+        y: spot.y,
+        kind: 'tome',
+        tome: floorTomes[0],
+        amount: 1,
+      });
+      floorTomes[0]._placed = true;
+    }
+    const bonusSpot = findOpenFloorInRoom(riddleRoom, false);
+    if (bonusSpot) {
+      map.lootSpawns.push({
+        x: bonusSpot.x + 0.16,
+        y: bonusSpot.y - 0.12,
+        kind: 'ration',
+        amount: 1,
+      });
+    }
+  }
+
+  // 14b. Physically Key-Locked Chamber (unlocked by an Avowed Iron Key hidden on this floor)
+  //      Never lock bypassSourceRoom so the player can always reach the secret riddle passage!
+  let keyLockedRoom = null;
   for (const r of sideRooms) {
+    if (r === riddleRoom || r === bypassSourceRoom) continue;
     const doors = getRoomDoors(r);
     if (doors.length === 1) {
       const d = doors[0];
-      const riddle = pickRiddle();
       map.lockedDoors.set(`${d.x},${d.y}`, {
         x: d.x,
         y: d.y,
+        kind: 'key',
+        secret: false,
         unlocked: false,
-        riddle,
+        riddle: null,
         roomName: r.name,
       });
-      r.lockedVault = true;
-      lockedVaultRoom = r;
+      r.keyVault = true;
+      keyLockedRoom = r;
 
-      // Place Tome #1 + bonus ration/gold inside the sealed chamber
-      const spot = findOpenFloorInRoom(r, true);
-      if (spot && floorTomes[0]) {
+      // Stock the key-locked chamber with gold, potion, and a Travel Ration
+      const spotA = findOpenFloorInRoom(r, true);
+      if (spotA) {
         map.lootSpawns.push({
-          x: spot.x,
-          y: spot.y,
-          kind: 'tome',
-          tome: floorTomes[0],
+          x: spotA.x,
+          y: spotA.y,
+          kind: 'gold',
+          amount: randInt(24, 42) * depth,
+        });
+      }
+      const spotB = findOpenFloorInRoom(r, false);
+      if (spotB) {
+        map.lootSpawns.push({
+          x: spotB.x - 0.16,
+          y: spotB.y + 0.12,
+          kind: Math.random() < 0.5 ? 'hp_potion' : 'mp_potion',
           amount: 1,
         });
-        floorTomes[0]._placed = true;
-      }
-      const bonusSpot = findOpenFloorInRoom(r, false);
-      if (bonusSpot) {
         map.lootSpawns.push({
-          x: bonusSpot.x + 0.16,
-          y: bonusSpot.y - 0.12,
+          x: spotB.x + 0.18,
+          y: spotB.y - 0.12,
           kind: 'ration',
           amount: 1,
         });
@@ -810,12 +1003,12 @@ export function generateDungeon(depth = 1, options = {}) {
     }
   }
 
-  // 14b. Spawn 2-3 destructible Brood Nests (small/medium/large slate & wood piles)
+  // 14c. Spawn 2-3 destructible Brood Nests in unlocked rooms (small/medium/large slate & wood piles)
   const nestRooms = shuffle(
-    map.rooms.filter((r) => r !== startRoom && r !== lockedVaultRoom)
+    map.rooms.filter((r) => r !== startRoom && r !== riddleRoom && r !== keyLockedRoom)
   );
   const desiredNests = depth >= 2 ? 3 : 2;
-  const nestSizes = depth >= 3 ? ['large', 'medium', 'small'] : depth === 2 ? ['large', 'medium', 'small'] : ['medium', 'small'];
+  const nestSizes = depth >= 2 ? ['large', 'medium', 'small'] : ['medium', 'small'];
 
   for (const r of nestRooms) {
     if (map.nestSpawns.length >= desiredNests) break;
@@ -834,7 +1027,8 @@ export function generateDungeon(depth = 1, options = {}) {
     if (hasTome) floorTomes[2]._placed = true;
   }
 
-  // 14c. Mark searchable furniture pieces (chests, bookcases, desks, crates, barrels, sacks)
+  // 14d. Mark searchable furniture pieces in UNLOCKED rooms
+  //      (guarantees the riddle's clue tome AND the Avowed Iron Key are reachable without locks!)
   const SEARCHABLE_LABELS = {
     chest_a: 'Ironbound Chest',
     chest_b: 'Locked Archive Chest',
@@ -866,7 +1060,7 @@ export function generateDungeon(depth = 1, options = {}) {
     const label = SEARCHABLE_LABELS[prop.key];
     if (!label) continue;
     const zone = map.getZoneAt(prop.x, prop.y);
-    if (!zone || zone === startRoom || zone === lockedVaultRoom) continue;
+    if (!zone || zone === startRoom || zone === riddleRoom || zone === keyLockedRoom) continue;
     const isHighPriority = /^(chest|bookcase|bookshelf|desk|scroll_shelf)/.test(prop.key);
     unlockedCandidates.push({
       prop,
@@ -881,6 +1075,7 @@ export function generateDungeon(depth = 1, options = {}) {
   const lowPrio = shuffle(unlockedCandidates.filter((c) => !c.isHighPriority));
   const pickedCaches = [...highPrio, ...lowPrio].slice(0, 8);
 
+  let keyPlaced = false;
   pickedCaches.forEach((entry, idx) => {
     const p = entry.prop;
     let rewardKind = 'gold';
@@ -888,12 +1083,14 @@ export function generateDungeon(depth = 1, options = {}) {
     let amount = randInt(10, 24) * depth;
 
     if (idx === 0 && floorTomes[1] && !floorTomes[1]._placed) {
+      // Guaranteed unlocked clue tome for this floor's Avowed riddle!
       rewardKind = 'tome';
       tome = floorTomes[1];
       floorTomes[1]._placed = true;
       amount = 1;
-    } else if (idx === 1 && lockedVaultRoom) {
+    } else if (idx === 1 && keyLockedRoom) {
       rewardKind = 'key';
+      keyPlaced = true;
       amount = 1;
     } else if (idx === 2) {
       rewardKind = 'ration';
@@ -936,10 +1133,20 @@ export function generateDungeon(depth = 1, options = {}) {
     });
   });
 
-  // Safety guarantee: ensure all 3 floor tomes are placed even on unusual layouts
+  // Safety guarantee: if a key-locked room exists but fewer than 2 searchable props existed,
+  // place a key directly in an unlocked room.
+  if (keyLockedRoom && !keyPlaced) {
+    const fallbackRoom =
+      sideRooms.find((r) => r !== riddleRoom && r !== keyLockedRoom) || exitRoom;
+    const spot = findOpenFloorInRoom(fallbackRoom, false) || { x: map.spawn.x + 1, y: map.spawn.y };
+    map.lootSpawns.push({ x: spot.x, y: spot.y, kind: 'key', amount: 1 });
+  }
+
+  // Safety guarantee: ensure all 3 floor tomes are placed in reachable locations
   for (const t of floorTomes) {
     if (!t._placed) {
-      const fallbackRoom = sideRooms[0] || exitRoom;
+      const fallbackRoom =
+        sideRooms.find((r) => r !== riddleRoom && r !== keyLockedRoom) || exitRoom;
       const spot = findOpenFloorInRoom(fallbackRoom, false) || { x: map.spawn.x + 1, y: map.spawn.y };
       map.lootSpawns.push({
         x: spot.x,

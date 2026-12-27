@@ -1,4 +1,9 @@
-import { getPortraitSpec } from '../assets/tileManifest.js';
+import { getPortraitSpec, ITEM_MANIFEST } from '../assets/tileManifest.js';
+
+function getBookCoverUrl(colorKey) {
+  const entry = ITEM_MANIFEST.find((i) => i.key === colorKey);
+  return entry ? entry.path : './assets/items/Book_A_Yellow_1x1.png';
+}
 
 function formatDialogueHtml(raw) {
   const escaped = String(raw || '')
@@ -11,7 +16,7 @@ function formatDialogueHtml(raw) {
 /**
  * Synchronizes the Diablo-inspired gothic DOM HUD, automap toggle,
  * combat log, Loaded Art Assets drawer, Hero Selection modal,
- * Savras Riddle modal, and Portrait Cutscene overlay.
+ * Avowed Riddle modal, Viewable Book Reader, and Portrait Cutscene overlay.
  */
 export class HUD {
   constructor(callbacks) {
@@ -31,6 +36,7 @@ export class HUD {
       renownRank: document.getElementById('hud-renown-rank'),
       keysRow: document.getElementById('hud-keys-row'),
       keys: document.getElementById('hud-keys'),
+      openBooksBtn: document.getElementById('btn-open-books'),
       tomeHp: document.getElementById('tome-hp'),
       hpCur: document.getElementById('hud-hp-cur'),
       hpMax: document.getElementById('hud-hp-max'),
@@ -86,12 +92,21 @@ export class HUD {
       sheetPassivesWrap: document.getElementById('sheet-passives-wrap'),
       sheetPassivesList: document.getElementById('sheet-passives-list'),
       riddleModal: document.getElementById('riddle-modal'),
+      riddleKicker: document.getElementById('riddle-kicker'),
       riddleTitle: document.getElementById('riddle-title'),
       riddleInscription: document.getElementById('riddle-inscription'),
       riddlePrompt: document.getElementById('riddle-prompt'),
       riddleChoices: document.getElementById('riddle-choices'),
       riddleFeedback: document.getElementById('riddle-feedback'),
-      riddleKeyBtn: document.getElementById('btn-riddle-key'),
+      riddleBooksBtn: document.getElementById('btn-riddle-books'),
+      bookModal: document.getElementById('book-modal'),
+      bookEmptyState: document.getElementById('book-empty-state'),
+      bookReaderLayout: document.getElementById('book-reader-layout'),
+      bookList: document.getElementById('book-list'),
+      bookPageCover: document.getElementById('book-page-cover'),
+      bookPageTitle: document.getElementById('book-page-title'),
+      bookPageNote: document.getElementById('book-page-note'),
+      bookPageBody: document.getElementById('book-page-body'),
       cutsceneOverlay: document.getElementById('cutscene-overlay'),
       cutsceneNpcWrap: document.getElementById('cutscene-npc-wrap'),
       cutsceneNpcImg: document.getElementById('cutscene-npc-img'),
@@ -111,6 +126,9 @@ export class HUD {
     this._riddleState = null;
 
     this.el.restBtn.addEventListener('click', () => callbacks.onRest());
+    this.el.openBooksBtn.addEventListener('click', () => {
+      if (callbacks.onOpenBooks) callbacks.onOpenBooks();
+    });
     document.getElementById('btn-sheet').addEventListener('click', () => callbacks.onToggleSheet());
     document.getElementById('btn-close-sheet').addEventListener('click', () => this.toggleSheetModal(false));
     document.getElementById('btn-hero').addEventListener('click', () => this.toggleHeroModal());
@@ -127,10 +145,18 @@ export class HUD {
 
     document.getElementById('btn-close-riddle').addEventListener('click', () => this.closeRiddleModal());
     document.getElementById('btn-riddle-leave').addEventListener('click', () => this.closeRiddleModal());
-    this.el.riddleKeyBtn.addEventListener('click', () => {
-      if (this._riddleState && this._riddleState.onUseKey) {
-        this._riddleState.onUseKey();
+    this.el.riddleBooksBtn.addEventListener('click', () => {
+      if (this._riddleState && this._riddleState.onConsultBooks) {
+        this._riddleState.onConsultBooks();
+      } else if (callbacks.onOpenBooks) {
+        callbacks.onOpenBooks();
       }
+    });
+
+    document.getElementById('btn-close-books').addEventListener('click', () => this.closeBookModal());
+    document.getElementById('btn-books-done').addEventListener('click', () => this.closeBookModal());
+    this.el.bookModal.addEventListener('click', (e) => {
+      if (e.target === this.el.bookModal) this.closeBookModal();
     });
 
     this.el.cutsceneNextBtn.addEventListener('click', () => this.advanceCutscene());
@@ -224,8 +250,8 @@ export class HUD {
     }
 
     this.el.controlsStrip.innerHTML = isCorval
-      ? '<span><kbd>WASD</kbd>/<kbd>Click</kbd> Move &amp; Mind Sliver</span><span><kbd>1</kbd>-<kbd>2</kbd> Potions</span><span><kbd>3</kbd>-<kbd>8</kbd> Spells</span><span><kbd>R</kbd> Rest</span><span><kbd>E</kbd> Doors &amp; Stairs</span><span><kbd>C</kbd> Sheet</span><span><kbd>H</kbd> Hero</span>'
-      : '<span><kbd>WASD</kbd>/<kbd>Click</kbd> Move &amp; Fire</span><span><kbd>1</kbd>-<kbd>2</kbd> Potions</span><span><kbd>3</kbd> Clockwork Blast</span><span><kbd>R</kbd> Rest</span><span><kbd>E</kbd> Doors &amp; Stairs</span><span><kbd>C</kbd> Sheet</span><span><kbd>H</kbd> Hero</span>';
+      ? '<span><kbd>WASD</kbd>/<kbd>Click</kbd> Move &amp; Mind Sliver</span><span><kbd>1</kbd>-<kbd>2</kbd> Potions</span><span><kbd>3</kbd>-<kbd>8</kbd> Spells</span><span><kbd>R</kbd> Rest</span><span><kbd>E</kbd> Interact</span><span><kbd>B</kbd> Books</span><span><kbd>C</kbd> Sheet</span>'
+      : '<span><kbd>WASD</kbd>/<kbd>Click</kbd> Move &amp; Fire</span><span><kbd>1</kbd>-<kbd>2</kbd> Potions</span><span><kbd>3</kbd> Clockwork Blast</span><span><kbd>R</kbd> Rest</span><span><kbd>E</kbd> Interact</span><span><kbd>B</kbd> Books</span><span><kbd>C</kbd> Sheet</span>';
 
     // Highlight active card in hero modal
     this.el.heroGrid.querySelectorAll('.hero-card').forEach((card) => {
@@ -586,18 +612,25 @@ export class HUD {
 
     const tomes = player.recoveredTomes || [];
     this.el.sheetTomesWrap.classList.toggle('hidden', tomes.length === 0);
-    this.el.sheetTomesList.innerHTML = tomes
-      .map(
-        (t) => `
-          <div class="sheet-tome-item">
-            <div>
-              <div class="sheet-tome-title">${t.title}</div>
-              <div class="sheet-tome-note">${t.note}</div>
-            </div>
-          </div>
-        `
-      )
-      .join('');
+    this.el.sheetTomesList.innerHTML = '';
+    for (const t of tomes) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'sheet-tome-item';
+      const coverUrl = getBookCoverUrl(t.color);
+      btn.innerHTML = `
+        <span class="book-cover-icon" style="background-image:url('${coverUrl}')" aria-hidden="true"></span>
+        <div>
+          <div class="sheet-tome-title">${t.title}</div>
+          <div class="sheet-tome-note">${t.note}</div>
+        </div>
+      `;
+      btn.addEventListener('click', () => {
+        this.toggleSheetModal(false);
+        this.openBookModal(player, t.id);
+      });
+      this.el.sheetTomesList.appendChild(btn);
+    }
 
     const passives = sheet.passives || [];
     this.el.sheetPassivesWrap.classList.toggle('hidden', passives.length === 0);
@@ -615,7 +648,13 @@ export class HUD {
 
   openRiddleModal(lock, player, handlers) {
     this._riddleState = { lock, ...handlers };
-    this.el.riddleTitle.textContent = `Sealed Vault — ${lock.roomName}`;
+    const isSecret = Boolean(lock.secret);
+    this.el.riddleKicker.textContent = isSecret
+      ? 'Ancient Avowed Secret Passage · Candlekeep'
+      : 'Ancient Avowed Ward · Candlekeep Archive';
+    this.el.riddleTitle.textContent = isSecret
+      ? `Secret Passage — ${lock.roomName}`
+      : `Warded Chamber — ${lock.roomName}`;
     this.el.riddleInscription.textContent = lock.riddle.inscription;
     this.el.riddlePrompt.textContent = lock.riddle.prompt;
     this.el.riddleFeedback.classList.add('hidden');
@@ -635,11 +674,8 @@ export class HUD {
       this.el.riddleChoices.appendChild(btn);
     });
 
-    const hasKey = player.keys > 0;
-    this.el.riddleKeyBtn.classList.toggle('hidden', !hasKey);
-    if (hasKey) {
-      this.el.riddleKeyBtn.textContent = `Use Third Eye Seal Key (${player.keys})`;
-    }
+    const tomeCount = (player.recoveredTomes || []).length;
+    this.el.riddleBooksBtn.textContent = `Consult Recovered Books (${tomeCount})`;
 
     this.toggleHeroModal(false);
     this.toggleSheetModal(false);
@@ -659,6 +695,73 @@ export class HUD {
 
   isRiddleModalOpen() {
     return !this.el.riddleModal.classList.contains('hidden');
+  }
+
+  openBookModal(player, selectedTomeId = null) {
+    const tomes = player.recoveredTomes || [];
+    const hasTomes = tomes.length > 0;
+    this.el.bookEmptyState.classList.toggle('hidden', hasTomes);
+    this.el.bookReaderLayout.classList.toggle('hidden', !hasTomes);
+
+    if (hasTomes) {
+      const initial =
+        tomes.find((t) => t.id === selectedTomeId) || tomes[tomes.length - 1];
+      this._renderBookSidebar(tomes, initial.id);
+      this._renderBookPage(initial);
+    }
+
+    // Do NOT close an active riddle modal so players can read clues right over it!
+    this.toggleHeroModal(false);
+    this.toggleSheetModal(false);
+    this.el.bookModal.classList.remove('hidden');
+  }
+
+  _renderBookSidebar(tomes, activeId) {
+    this.el.bookList.innerHTML = '';
+    for (const tome of tomes) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `book-list-item ${tome.id === activeId ? 'book-list-item--active' : ''}`;
+      const coverUrl = getBookCoverUrl(tome.color);
+      btn.innerHTML = `
+        <span class="book-cover-icon" style="background-image:url('${coverUrl}')" aria-hidden="true"></span>
+        <span class="book-list-title">${tome.title}</span>
+      `;
+      btn.addEventListener('click', () => {
+        this._renderBookSidebar(tomes, tome.id);
+        this._renderBookPage(tome);
+      });
+      this.el.bookList.appendChild(btn);
+    }
+  }
+
+  _renderBookPage(tome) {
+    const coverUrl = getBookCoverUrl(tome.color);
+    this.el.bookPageCover.style.backgroundImage = `url('${coverUrl}')`;
+    this.el.bookPageTitle.textContent = tome.title;
+    this.el.bookPageNote.textContent = tome.note || '';
+
+    const paragraphs =
+      Array.isArray(tome.excerpt) && tome.excerpt.length > 0
+        ? tome.excerpt
+        : [tome.note || 'The ink on these fragile pages has faded with age.'];
+
+    this.el.bookPageBody.innerHTML = '';
+    for (const para of paragraphs) {
+      const p = document.createElement('p');
+      p.textContent = para;
+      this.el.bookPageBody.appendChild(p);
+    }
+    const pane = this.el.bookPageBody.parentElement;
+    if (pane) pane.scrollTop = 0;
+  }
+
+  closeBookModal() {
+    this.el.bookModal.classList.add('hidden');
+  }
+
+  isBookModalOpen() {
+    return !this.el.bookModal.classList.contains('hidden');
   }
 
   playCutscene(script, hero, assets, onComplete = null) {
@@ -688,6 +791,7 @@ export class HUD {
 
     this.toggleHeroModal(false);
     this.toggleSheetModal(false);
+    this.closeBookModal();
     this.closeRiddleModal();
     this.el.cutsceneOverlay.classList.remove('hidden');
     this._renderCutsceneLine();
@@ -750,6 +854,7 @@ export class HUD {
     }
     if (this.isSheetModalOpen()) {
       this.toggleHeroModal(false);
+      this.closeBookModal();
       const card = this.el.sheetModal.querySelector('.sheet-card');
       if (card) card.scrollTop = 0;
     }
@@ -767,6 +872,7 @@ export class HUD {
     }
     if (this.isHeroModalOpen()) {
       this.toggleSheetModal(false);
+      this.closeBookModal();
     }
   }
 
@@ -778,6 +884,7 @@ export class HUD {
     return (
       this.isHeroModalOpen() ||
       this.isSheetModalOpen() ||
+      this.isBookModalOpen() ||
       this.isRiddleModalOpen() ||
       this.isCutsceneOpen()
     );

@@ -85,7 +85,16 @@ export function findPath(map, startX, startY, goalX, goalY, allowClosedDoors = t
       ) {
         continue;
       }
-      if (tile === TILE.DOOR_CLOSED && !allowClosedDoors) continue;
+      if (tile === TILE.DOOR_CLOSED) {
+        if (!allowClosedDoors) continue;
+        if (
+          nKey !== goalKey &&
+          ((map.isCrushedDoor && map.isCrushedDoor(nx, ny)) ||
+            (map.getDoorLock && map.getDoorLock(nx, ny)))
+        ) {
+          continue;
+        }
+      }
 
       // Prevent diagonal corner cutting through walls, pillars, furniture, or closed doors
       if (dx !== 0 && dy !== 0) {

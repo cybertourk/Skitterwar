@@ -1503,6 +1503,15 @@ kbd {
   background: #151210;
   border: 1px solid #4d3c23;
   border-radius: 3px;
+  text-align: left;
+  width: 100%;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.sheet-tome-item:hover {
+  border-color: var(--border-gold-bright);
+  background: #201a14;
 }
 
 .sheet-tome-title {
@@ -1526,7 +1535,7 @@ kbd {
   position: absolute;
   top: 12px;
   left: 12px;
-  width: 192px;
+  width: 214px;
   padding: 8px 11px;
   background: linear-gradient(180deg, rgba(22, 18, 15, 0.9) 0%, rgba(12, 10, 8, 0.88) 100%);
   border: 1px solid rgba(138, 107, 62, 0.6);
@@ -1564,6 +1573,7 @@ kbd {
   text-transform: uppercase;
   color: var(--text-muted);
   margin-right: auto;
+  white-space: nowrap;
 }
 
 .tracker-val {
@@ -1571,6 +1581,7 @@ kbd {
   font-size: 0.76rem;
   font-weight: 700;
   color: #f4d37c;
+  white-space: nowrap;
 }
 
 .tracker-row--renown {
@@ -1594,8 +1605,45 @@ kbd {
   color: #ffe488;
 }
 
+.tracker-books-btn {
+  pointer-events: auto;
+  margin-top: 4px;
+  padding: 4px 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-family: var(--font-display);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #f2ddb0;
+  background: linear-gradient(180deg, rgba(46, 36, 26, 0.92) 0%, rgba(24, 19, 14, 0.95) 100%);
+  border: 1px solid rgba(176, 138, 76, 0.68);
+  border-radius: 3px;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease;
+}
+
+.tracker-books-btn:hover {
+  border-color: #f0cb78;
+  background: linear-gradient(180deg, rgba(64, 49, 34, 0.95) 0%, rgba(34, 26, 18, 0.98) 100%);
+  color: #fff2d2;
+}
+
+.tracker-books-btn kbd {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  padding: 0 4px;
+  border-radius: 2px;
+  background: rgba(10, 8, 6, 0.75);
+  border: 1px solid rgba(180, 142, 82, 0.5);
+  color: #f4d37c;
+}
+
 /* --------------------------------------------------------------------------
-   Savras Riddle / Locked Door Modal
+   Ancient Avowed Riddle / Secret Passage Modal
    -------------------------------------------------------------------------- */
 .riddle-modal {
   position: absolute;
@@ -1610,12 +1658,12 @@ kbd {
 }
 
 .riddle-card {
-  width: min(560px, 94vw);
+  width: min(580px, 94vw);
   padding: 20px 24px 20px;
-  background: linear-gradient(180deg, #221c17 0%, #13100d 100%);
-  border: 1px solid var(--border-gold-bright);
+  background: linear-gradient(180deg, #1d2228 0%, #111418 100%);
+  border: 1px solid #6ab4de;
   border-radius: 4px;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.92), inset 0 0 0 1px rgba(244, 211, 124, 0.16);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.92), inset 0 0 0 1px rgba(155, 226, 255, 0.15);
 }
 
 .riddle-header {
@@ -1625,7 +1673,7 @@ kbd {
   gap: 12px;
   padding-bottom: 10px;
   margin-bottom: 12px;
-  border-bottom: 1px solid var(--border-iron);
+  border-bottom: 1px solid rgba(114, 166, 204, 0.35);
 }
 
 .riddle-kicker {
@@ -1633,7 +1681,7 @@ kbd {
   font-size: 0.68rem;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: #e6c269;
+  color: #8fd4fa;
   margin-bottom: 2px;
 }
 
@@ -1652,8 +1700,8 @@ kbd {
 .riddle-prompt {
   padding: 12px 14px;
   margin-bottom: 14px;
-  background: rgba(10, 8, 6, 0.65);
-  border-left: 3px solid #d4a64a;
+  background: rgba(9, 12, 16, 0.72);
+  border-left: 3px solid #7ec8ef;
   border-radius: 2px;
   font-size: 1.02rem;
   font-style: italic;
@@ -1675,16 +1723,16 @@ kbd {
   font-weight: 600;
   letter-spacing: 0.04em;
   color: #f0e1c4;
-  background: linear-gradient(180deg, #2a221c 0%, #191410 100%);
-  border: 1px solid #594734;
+  background: linear-gradient(180deg, #272320 0%, #171514 100%);
+  border: 1px solid #525964;
   border-radius: 3px;
   cursor: pointer;
   transition: border-color 0.15s ease, background 0.15s ease, transform 0.08s ease;
 }
 
 .riddle-choice-btn:hover {
-  border-color: #e6c269;
-  background: linear-gradient(180deg, #3a2e23 0%, #241c15 100%);
+  border-color: #8fd4fa;
+  background: linear-gradient(180deg, #2b3540 0%, #1a222a 100%);
 }
 
 .riddle-choice-btn:active {
@@ -1706,8 +1754,223 @@ kbd {
 
 .riddle-footer {
   display: flex;
-  justify-content: flex-end;
+  justify-content: space-between;
+  align-items: center;
   gap: 8px;
+}
+
+/* --------------------------------------------------------------------------
+   Viewable Book Reader Modal (Layered above Riddle Modal so players can
+   consult recovered books without closing an active riddle!)
+   -------------------------------------------------------------------------- */
+.book-modal {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background: rgba(5, 4, 3, 0.86);
+  backdrop-filter: blur(3px);
+  z-index: 19;
+}
+
+.book-card {
+  width: min(820px, 95vw);
+  max-height: min(610px, 88vh);
+  display: flex;
+  flex-direction: column;
+  padding: 18px 22px 16px;
+  background: linear-gradient(180deg, #231b14 0%, #14100c 100%);
+  border: 1px solid var(--border-gold-bright);
+  border-radius: 5px;
+  box-shadow: 0 26px 72px rgba(0, 0, 0, 0.95), inset 0 0 0 1px rgba(244, 211, 124, 0.14);
+}
+
+.book-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 10px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid rgba(138, 107, 62, 0.45);
+}
+
+.book-kicker {
+  font-family: var(--font-display);
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #e6c269;
+  margin-bottom: 2px;
+}
+
+.book-header h2 {
+  font-family: var(--font-display);
+  font-size: 1.24rem;
+  color: #f3e4c8;
+}
+
+.book-empty-state {
+  padding: 28px 18px;
+  text-align: center;
+  color: #e8dbc2;
+  font-size: 1.02rem;
+}
+
+.book-empty-hint {
+  margin-top: 10px;
+  font-size: 0.92rem;
+  line-height: 1.48;
+  color: var(--text-muted);
+  max-width: 560px;
+  margin-inline: auto;
+}
+
+.book-reader-layout {
+  display: grid;
+  grid-template-columns: 248px minmax(0, 1fr);
+  gap: 14px;
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
+}
+
+.book-sidebar {
+  overflow-y: auto;
+  padding-right: 4px;
+  border-right: 1px solid rgba(114, 90, 56, 0.4);
+}
+
+.book-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.book-list-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 8px 9px;
+  text-align: left;
+  background: rgba(16, 13, 10, 0.84);
+  border: 1px solid rgba(90, 72, 48, 0.55);
+  border-radius: 3px;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.book-list-item:hover {
+  border-color: #d4a64a;
+  background: rgba(36, 28, 20, 0.92);
+}
+
+.book-list-item--active {
+  border-color: #f4d37c;
+  background: linear-gradient(180deg, rgba(64, 48, 28, 0.9) 0%, rgba(34, 25, 16, 0.95) 100%);
+  box-shadow: inset 0 0 0 1px rgba(244, 211, 124, 0.2);
+}
+
+.book-list-title {
+  font-family: var(--font-display);
+  font-size: 0.77rem;
+  font-weight: 700;
+  line-height: 1.24;
+  color: #f2e1be;
+}
+
+.book-cover-icon {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  background-repeat: no-repeat;
+  background-size: 225% 225%;
+  background-position: 50% 48%;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.85));
+}
+
+.book-cover-icon--lg {
+  width: 44px;
+  height: 44px;
+}
+
+.book-page-pane {
+  overflow-y: auto;
+  padding: 18px 22px;
+  background: linear-gradient(180deg, #efe2c4 0%, #e1cfa6 100%);
+  border: 1px solid #9d7d4a;
+  border-radius: 3px;
+  box-shadow: inset 0 0 28px rgba(84, 58, 24, 0.25);
+  color: #241911;
+}
+
+.book-page-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 12px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid rgba(112, 82, 42, 0.42);
+}
+
+.book-page-title {
+  font-family: var(--font-display);
+  font-size: 1.12rem;
+  font-weight: 700;
+  color: #2d1b0e;
+  line-height: 1.25;
+}
+
+.book-page-note {
+  font-size: 0.84rem;
+  font-style: italic;
+  color: #5b432a;
+  margin-top: 3px;
+}
+
+.book-page-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: 1.02rem;
+  line-height: 1.56;
+  color: #261a10;
+}
+
+.book-page-body p:first-child::first-letter {
+  font-family: var(--font-display);
+  font-size: 1.65rem;
+  font-weight: 700;
+  color: #6b2b1a;
+  padding-right: 2px;
+}
+
+.book-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(138, 107, 62, 0.35);
+}
+
+.book-footer-tip {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.book-footer-tip kbd {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  padding: 1px 4px;
+  border-radius: 2px;
+  background: rgba(16, 13, 10, 0.85);
+  border: 1px solid rgba(166, 132, 78, 0.5);
+  color: #f4d37c;
 }
 
 /* --------------------------------------------------------------------------

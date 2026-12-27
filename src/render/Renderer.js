@@ -292,7 +292,7 @@ export class Renderer {
       Math.sin(timeSec * CONFIG.TORCH_FLICKER_SPEED) * CONFIG.TORCH_FLICKER_AMOUNT +
       Math.sin(timeSec * 14.3) * (CONFIG.TORCH_FLICKER_AMOUNT * 0.45);
 
-    // Pass 2: Dynamic door leaves (closed or swung open) for visible/explored doors only
+    // Pass 2: Dynamic door leaves (closed or swung open) & collapsed rubble on crushed doorways
     for (let ty = startY; ty <= endY; ty++) {
       for (let tx = startX; tx <= endX; tx++) {
         const idx = map.idx(tx, ty);
@@ -300,6 +300,9 @@ export class Renderer {
         const tile = map.tiles[idx];
         if (tile === TILE.DOOR_CLOSED || tile === TILE.DOOR_OPEN) {
           this._drawDoorLeaf(ctx, map, tx, ty, tile, tx * tileSize - cam.x, ty * tileSize - cam.y, tileSize);
+          if (map.isCrushedDoor(tx, ty)) {
+            this._drawCrushedDoorRubble(ctx, map, tx, ty, tx * tileSize - cam.x, ty * tileSize - cam.y, tileSize);
+          }
         }
       }
     }
@@ -307,7 +310,7 @@ export class Renderer {
     // Pass 3: Batched fog-of-war & dynamic torchlight shading
     this._drawLightingAndFog(ctx, map, startX, endX, startY, endY, cam, tileSize, flicker);
 
-    // Pass 4: Flickering wall torches, locked Savras door seals, & searchable container glints
+    // Pass 4: Flickering wall torches, Avowed riddle wards / iron locks, & searchable container glints
     this._drawTorches(ctx, map, cam, tileSize, timeSec);
     this._drawLockedDoorSeals(ctx, map, startX, endX, startY, endY, cam, tileSize, timeSec);
     this._drawSearchableGlints(ctx, map, cam, tileSize, timeSec);
@@ -1020,6 +1023,48 @@ export class Renderer {
     }
   }
 
+  _drawCrushedDoorRubble(ctx, map, tx, ty, sx, sy, tileSize) {
+    const cx = sx + tileSize / 2;
+    const cy = sy + tileSize / 2;
+    const orient = map.getDoorOrientation(tx, ty);
+    const rubbleImg = this.assets.getFurniture('rubble_1x1');
+    const woodRubble = this.assets.getFurniture('nest_small');
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    if (orient === 'v') ctx.rotate(HALF_PI);
+
+    // Dark collapsed debris shadow beneath the fallen masonry
+    ctx.fillStyle = 'rgba(10, 8, 7, 0.56)';
+    ctx.beginPath();
+    ctx.ellipse(0, 2, tileSize * 0.56, tileSize * 0.44, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (rubbleImg) {
+      const sz = tileSize * 1.32;
+      ctx.drawImage(rubbleImg, -sz / 2, -sz / 2, sz, sz);
+    } else if (woodRubble) {
+      const sz = tileSize * 1.24;
+      ctx.drawImage(woodRubble, -sz / 2, -sz / 2, sz, sz);
+    } else {
+      ctx.fillStyle = '#5a5049';
+      ctx.fillRect(-tileSize * 0.44, -tileSize * 0.34, tileSize * 0.88, tileSize * 0.68);
+    }
+
+    // Splintered timber cross-beam accent to read clearly as a caved-in doorway
+    ctx.strokeStyle = 'rgba(106, 74, 46, 0.92)';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(-tileSize * 0.36, -tileSize * 0.2);
+    ctx.lineTo(tileSize * 0.34, tileSize * 0.18);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(54, 38, 26, 0.85)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
   _drawLockedDoorSeals(ctx, map, startX, endX, startY, endY, cam, tileSize, timeSec) {
     if (!map.lockedDoors || map.lockedDoors.size === 0) return;
     const pulse = 0.72 + Math.sin(timeSec * 4.2) * 0.28;
@@ -1034,28 +1079,80 @@ export class Renderer {
       const py = (lock.y + 0.5) * tileSize - cam.y;
 
       ctx.save();
-      const grad = ctx.createRadialGradient(px, py, 2, px, py, tileSize * 0.52);
-      grad.addColorStop(0, `rgba(255, 214, 96, ${(0.55 * pulse).toFixed(2)})`);
-      grad.addColorStop(0.55, `rgba(214, 154, 42, ${(0.22 * pulse).toFixed(2)})`);
-      grad.addColorStop(1, 'rgba(214, 154, 42, 0)');
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(px, py, tileSize * 0.52, 0, Math.PI * 2);
-      ctx.fill();
+      if (lock.kind === 'key') {
+        // Physical wrought-iron & brass lock emblem (requires Avowed Iron Key)
+        const grad = ctx.createRadialGradient(px, py, 2, px, py, tileSize * 0.48);
+        grad.addColorStop(0, `rgba(255, 206, 92, ${(0.48 * pulse).toFixed(2)})`);
+        grad.addColorStop(0.55, `rgba(196, 134, 38, ${(0.2 * pulse).toFixed(2)})`);
+        grad.addColorStop(1, 'rgba(196, 134, 38, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(px, py, tileSize * 0.48, 0, Math.PI * 2);
+        ctx.fill();
 
-      // Savras Third Eye golden medallion on the locked door
-      ctx.strokeStyle = `rgba(255, 224, 128, ${(0.9 * pulse).toFixed(2)})`;
-      ctx.fillStyle = 'rgba(28, 18, 10, 0.88)';
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.ellipse(px, py, 10, 6.5, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
+        // Padlock shackle
+        ctx.strokeStyle = `rgba(226, 212, 184, ${(0.92 * pulse).toFixed(2)})`;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(px, py - 4, 4.5, Math.PI, 0);
+        ctx.stroke();
 
-      ctx.fillStyle = '#ffe58f';
-      ctx.beginPath();
-      ctx.arc(px, py, 3.2, 0, Math.PI * 2);
-      ctx.fill();
+        // Padlock body
+        ctx.fillStyle = 'rgba(34, 24, 16, 0.94)';
+        ctx.strokeStyle = `rgba(242, 194, 96, ${(0.95 * pulse).toFixed(2)})`;
+        ctx.lineWidth = 1.6;
+        ctx.fillRect(px - 7, py - 3, 14, 11);
+        ctx.strokeRect(px - 7, py - 3, 14, 11);
+
+        // Glowing brass keyhole
+        ctx.fillStyle = '#ffe28a';
+        ctx.beginPath();
+        ctx.arc(px, py + 1.2, 2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillRect(px - 1, py + 2.2, 2, 3.6);
+      } else {
+        // Ancient Avowed Riddle / Secret Passage Ward (silver-blue & candlelight gold)
+        const grad = ctx.createRadialGradient(px, py, 2, px, py, tileSize * 0.56);
+        grad.addColorStop(0, `rgba(148, 222, 255, ${(0.52 * pulse).toFixed(2)})`);
+        grad.addColorStop(0.55, `rgba(74, 154, 218, ${(0.22 * pulse).toFixed(2)})`);
+        grad.addColorStop(1, 'rgba(74, 154, 218, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(px, py, tileSize * 0.56, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (lock.secret) {
+          ctx.strokeStyle = `rgba(148, 222, 255, ${(0.55 * pulse).toFixed(2)})`;
+          ctx.lineWidth = 1.2;
+          ctx.setLineDash([3, 3]);
+          ctx.beginPath();
+          ctx.arc(px, py, 14, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+
+        // Deneir's Avowed Scribe Glyph: open eye beneath a small lit candle flame
+        ctx.strokeStyle = `rgba(176, 232, 255, ${(0.94 * pulse).toFixed(2)})`;
+        ctx.fillStyle = 'rgba(14, 22, 34, 0.9)';
+        ctx.lineWidth = 1.7;
+        ctx.beginPath();
+        ctx.ellipse(px, py + 2.5, 9.5, 5.4, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#9be2ff';
+        ctx.beginPath();
+        ctx.arc(px, py + 2.5, 2.7, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Tiny golden candle flame above the eye
+        ctx.fillStyle = '#ffd978';
+        ctx.beginPath();
+        ctx.moveTo(px, py - 9.5);
+        ctx.quadraticCurveTo(px + 3.2, py - 5.2, px, py - 3.6);
+        ctx.quadraticCurveTo(px - 3.2, py - 5.2, px, py - 9.5);
+        ctx.fill();
+      }
       ctx.restore();
     }
   }
@@ -1977,7 +2074,16 @@ export class Renderer {
           } else if (tile === TILE.FURNITURE) {
             mctx.fillStyle = map.visible[idx] ? '#4c3c2e' : '#2a221b';
           } else if (tile === TILE.DOOR_CLOSED) {
-            mctx.fillStyle = map.getDoorLock(x, y) ? '#ffd65a' : '#c9883a';
+            if (map.isCrushedDoor(x, y)) {
+              mctx.fillStyle = '#665448';
+            } else {
+              const lock = map.getDoorLock(x, y);
+              if (lock) {
+                mctx.fillStyle = lock.kind === 'riddle' ? '#7ed6ff' : '#ffd65a';
+              } else {
+                mctx.fillStyle = '#c9883a';
+              }
+            }
           } else if (tile === TILE.DOOR_OPEN) {
             mctx.fillStyle = '#735634';
           } else if (tile === TILE.STAIRS_DOWN) {
