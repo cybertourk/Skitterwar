@@ -84,4 +84,21 @@ export class Input {
     }
     return { dx, dy };
   }
+
+  /**
+   * Cursor-steered movement axes:
+   * - W / ArrowUp: forward toward the mouse cursor (+1)
+   * - S / ArrowDown: backpedal away from cursor (-1)
+   * - D / ArrowRight: strafe right perpendicular to cursor (+1)
+   * - A / ArrowLeft: strafe left perpendicular to cursor (-1)
+   */
+  getCursorMovementInput() {
+    let forward = 0;
+    let strafe = 0;
+    if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) forward += 1;
+    if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) forward -= 1;
+    if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) strafe += 1;
+    if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) strafe -= 1;
+    return { forward, strafe };
+  }
 }

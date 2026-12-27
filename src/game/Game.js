@@ -17,7 +17,6 @@ import { SteelDefender } from '../entities/SteelDefender.js';
 import { Renderer } from '../render/Renderer.js';
 import { HUD } from '../ui/HUD.js';
 import { generateDungeon, getFloorDisplayName } from '../world/DungeonGenerator.js';
-import { findPath } from '../world/Pathfinding.js';
 import { TILE, blocksSightTile, isDoorTile, isSolidTile } from '../world/TileTypes.js';
 import { computeVisibility } from '../world/Visibility.js';
 
@@ -367,6 +366,39 @@ export class Game {
     else if (code === 'KeyE' || code === 'Space') this.interactNearby();
   }
 
+  _getCursorAim() {
+    if (this.hoverTile && this.input.mouse.inside) {
+      const worldX = this.hoverTile.worldX / CONFIG.TILE_SIZE;
+      const worldY = this.hoverTile.worldY / CONFIG.TILE_SIZE;
+      const dx = worldX - this.player.x;
+      const dy = worldY - this.player.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 0.08) {
+        return {
+          angle: Math.atan2(dy, dx),
+          dist,
+          worldX,
+          worldY,
+          hasCursor: true,
+        };
+      }
+      return {
+        angle: this.player.facingAngle,
+        dist,
+        worldX,
+        worldY,
+        hasCursor: true,
+      };
+    }
+    return {
+      angle: this.player.facingAngle,
+      dist: 0,
+      worldX: this.player.x + Math.cos(this.player.facingAngle),
+      worldY: this.player.y + Math.sin(this.player.facingAngle),
+      hasCursor: false,
+    };
+  }
+
   handleCanvasClick(screenX, screenY) {
     if (this.player.isIncapacitated || this.hud.isAnyModalOpen()) return;
 
@@ -376,114 +408,16 @@ export class Game {
       this.renderer.width,
       this.renderer.height
     );
-    const clickWorldTileX = world.worldX / CONFIG.TILE_SIZE;
-    const clickWorldTileY = world.worldY / CONFIG.TILE_SIZE;
+    this.hoverTile = world;
+    this.input.mouse.inside = true;
 
-    // 0. Clicked on the Modron Quartermaster NPC
-    if (this.map.merchant) {
-      const m = this.map.merchant;
-      const mx = Math.floor(m.x);
-      const my = Math.floor(m.y);
-      if (
-        this.map.inBounds(mx, my) &&
-        this.map.visible[this.map.idx(mx, my)] &&
-        Math.hypot(m.x - clickWorldTileX, m.y - clickWorldTileY) <= 0.85
-      ) {
-        if (this._isNearMerchant(2.3)) {
-          this._openMerchantShop();
-        } else {
-          this.player.targetEnemy = null;
-          this.player.path = findPath(
-            this.map,
-            this.player.tileX,
-            this.player.tileY,
-            mx,
-            my,
-            true
-          );
-        }
-        return;
-      }
+    const aim = this._getCursorAim();
+    if (aim.dist > 0.08 && this.player.stunTimer <= 0) {
+      this.player.facingAngle = aim.angle;
     }
 
-    // 1. Clicked on a visible enemy or destructible Brood Nest
-    const clickedTarget = this._getCombatTargets().find((e) => {
-      if (e.dead) return false;
-      const ex = Math.floor(e.x);
-      const ey = Math.floor(e.y);
-      if (!this.map.inBounds(ex, ey) || !this.map.visible[this.map.idx(ex, ey)]) return false;
-      const hitRadius = e.isNest ? e.radius + 0.35 : 0.72;
-      return Math.hypot(e.x - clickWorldTileX, e.y - clickWorldTileY) <= hitRadius;
-    });
-
-    if (clickedTarget) {
-      this.player.targetEnemy = clickedTarget;
-      this.player.path = [];
-      const dist = Math.hypot(clickedTarget.x - this.player.x, clickedTarget.y - this.player.y);
-      if (dist <= this.player.attackRange && this._hasClearShot(clickedTarget)) {
-        this._fireHeroAttack(clickedTarget);
-      } else {
-        this.player.path = findPath(
-          this.map,
-          this.player.tileX,
-          this.player.tileY,
-          Math.floor(clickedTarget.x),
-          Math.floor(clickedTarget.y),
-          true
-        );
-      }
-      return;
-    }
-
-    if (!this.map.inBounds(world.tx, world.ty)) return;
-
-    // 2. Adjacent door click (supports normal & Savras locked doors)
-    const clickedTile = this.map.getTile(world.tx, world.ty);
-    const tileDist = Math.hypot(
-      world.tx + 0.5 - this.player.x,
-      world.ty + 0.5 - this.player.y
-    );
-
-    if (isDoorTile(clickedTile) && tileDist <= 1.85) {
-      this._toggleDoorAt(world.tx, world.ty);
-      return;
-    }
-
-    // 2b. Adjacent searchable furniture click (must have clear line of sight — never through walls)
-    const clickedSearchable = this.map.searchables.find((s) => {
-      if (s.searched) return false;
-      const inside =
-        world.tx >= s.x && world.tx < s.x + s.w && world.ty >= s.y && world.ty < s.y + s.h;
-      if (!inside) return false;
-      return this._canReachSearchable(s, 2.0) !== null;
-    });
-    if (clickedSearchable) {
-      this._searchContainer(clickedSearchable);
-      return;
-    }
-
-    // 3. Down transition (stairs or broken grate) click
-    if (clickedTile === TILE.STAIRS_DOWN && distToTransition(this.player, this.map.downTransition) <= 1.25) {
-      this._descendLevel();
-      return;
-    }
-
-    // 4. Up transition (stairs or broken grate) click
-    if (clickedTile === TILE.STAIRS_UP && distToTransition(this.player, this.map.upTransition) <= 1.25) {
-      this._ascendLevel();
-      return;
-    }
-
-    // 5. Click-to-move A* path
-    this.player.targetEnemy = null;
-    this.player.path = findPath(
-      this.map,
-      this.player.tileX,
-      this.player.tileY,
-      world.tx,
-      world.ty,
-      true
-    );
+    // Free-aim primary attack straight toward the cursor (moving or standing still)
+    this._fireHeroAttackAtAngle(aim.angle);
   }
 
   useHealthPotion() {
@@ -601,30 +535,8 @@ export class Game {
     else this.castConjureBarrage();
   }
 
-  _getWizbangAimAngle(maxRange = 6.0) {
-    if (
-      this.player.targetEnemy &&
-      !this.player.targetEnemy.dead &&
-      Math.hypot(this.player.targetEnemy.x - this.player.x, this.player.targetEnemy.y - this.player.y) <= maxRange + 1.5 &&
-      this._hasClearShot(this.player.targetEnemy)
-    ) {
-      return Math.atan2(
-        this.player.targetEnemy.y - this.player.y,
-        this.player.targetEnemy.x - this.player.x
-      );
-    }
-    const nearest = this._findNearestVisibleEnemy(maxRange, true);
-    if (nearest) {
-      return Math.atan2(nearest.y - this.player.y, nearest.x - this.player.x);
-    }
-    if (this.hoverTile && this.input.mouse.inside) {
-      const wx = this.hoverTile.worldX / CONFIG.TILE_SIZE;
-      const wy = this.hoverTile.worldY / CONFIG.TILE_SIZE;
-      if (Math.hypot(wx - this.player.x, wy - this.player.y) > 0.25) {
-        return Math.atan2(wy - this.player.y, wx - this.player.x);
-      }
-    }
-    return this.player.facingAngle;
+  _getWizbangAimAngle() {
+    return this._getCursorAim().angle;
   }
 
   _spawnGunshotRound(angle, opts = {}) {
@@ -1255,16 +1167,26 @@ export class Game {
       return;
     }
 
-    // Prefer targeted enemy if in range with LOS, else nearest visible enemy in range
+    // Pick visible construct in range closest to the mouse cursor (with clear LOS)
+    const aim = this._getCursorAim();
     let primary = null;
-    if (
-      this.player.targetEnemy &&
-      !this.player.targetEnemy.dead &&
-      Math.hypot(this.player.targetEnemy.x - this.player.x, this.player.targetEnemy.y - this.player.y) <= spec.range &&
-      this._hasClearShot(this.player.targetEnemy)
-    ) {
-      primary = this.player.targetEnemy;
-    } else {
+    if (aim.hasCursor) {
+      let bestCursorDist = Infinity;
+      for (const foe of this._getCombatTargets()) {
+        if (foe.dead) continue;
+        const fx = Math.floor(foe.x);
+        const fy = Math.floor(foe.y);
+        if (!this.map.inBounds(fx, fy) || !this.map.visible[this.map.idx(fx, fy)]) continue;
+        const dPlayer = Math.hypot(foe.x - this.player.x, foe.y - this.player.y);
+        if (dPlayer > spec.range || !this._hasClearShot(foe)) continue;
+        const dCursor = Math.hypot(foe.x - aim.worldX, foe.y - aim.worldY);
+        if (dCursor < bestCursorDist) {
+          bestCursorDist = dCursor;
+          primary = foe;
+        }
+      }
+    }
+    if (!primary) {
       primary = this._findNearestVisibleEnemy(spec.range, true);
     }
 
@@ -1392,10 +1314,7 @@ export class Game {
       return;
     }
 
-    const foe = this._findNearestVisibleEnemy(this.player.attackRange);
-    if (foe && this._hasClearShot(foe)) {
-      this._fireHeroAttack(foe);
-    }
+    this._fireHeroAttackAtAngle(this._getCursorAim().angle);
   }
 
   _isNearMerchant(maxDist = 2.15) {
@@ -2044,19 +1963,54 @@ export class Game {
     return true;
   }
 
-  _spawnHeroProjectile(enemy, angleOffset = 0) {
-    const dx = enemy.x - this.player.x;
-    const dy = enemy.y - this.player.y;
-    const angle = Math.atan2(dy, dx) + angleOffset;
+  _traceRayEndpoint(angle, maxRange) {
+    const steps = Math.max(8, Math.ceil(maxRange * 6));
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    const targets = this._getCombatTargets();
+    let endX = this.player.x + cos * maxRange;
+    let endY = this.player.y + sin * maxRange;
+    let hitTarget = null;
 
+    for (let i = 1; i <= steps; i++) {
+      const d = (i / steps) * maxRange;
+      const rx = this.player.x + cos * d;
+      const ry = this.player.y + sin * d;
+      if (blocksSightTile(this.map.getTile(Math.floor(rx), Math.floor(ry)))) {
+        endX = rx;
+        endY = ry;
+        break;
+      }
+      for (const foe of targets) {
+        if (foe.dead) continue;
+        if (Math.hypot(foe.x - rx, foe.y - ry) <= foe.radius + 0.24) {
+          endX = foe.x;
+          endY = foe.y;
+          hitTarget = foe;
+          break;
+        }
+      }
+      if (hitTarget) break;
+    }
+
+    return { x: endX, y: endY, target: hitTarget };
+  }
+
+  _spawnHeroProjectileAtAngle(baseAngle, angleOffset = 0) {
+    const angle = baseAngle + angleOffset;
     const { amount, crit } = this.player.rollDamage();
     const spec = this.player.hero.attack;
     const isCorval = this.player.heroId === 'corval';
     const metaMult = isCorval && this.player.hasMetamagic ? 1.18 : 1.0;
+    const maxRange = this.player.attackRange + 0.6;
+    const life = Math.max(0.42, maxRange / spec.speed);
+
+    const startX = this.player.x + Math.cos(angle) * 0.4;
+    const startY = this.player.y + Math.sin(angle) * 0.4;
 
     this.projectiles.push({
-      x: this.player.x + Math.cos(angle) * 0.38,
-      y: this.player.y + Math.sin(angle) * 0.38,
+      x: startX,
+      y: startY,
       vx: Math.cos(angle) * spec.speed,
       vy: Math.sin(angle) * spec.speed,
       damage: Math.round(amount * metaMult),
@@ -2068,29 +2022,39 @@ export class Game {
       bullet: Boolean(spec.bullet),
       appliesMindSliver: isCorval,
       smokeTimer: 0,
-      life: spec.bullet ? 0.56 : 0.78,
+      life,
     });
 
     if (isCorval) {
+      const ray = this._traceRayEndpoint(angle, this.player.attackRange);
       this.effects.push({
         kind: 'mind_sliver_arc',
         fromX: this.player.x,
         fromY: this.player.y,
-        x: enemy.x,
-        y: enemy.y,
-        target: enemy,
-        life: 0.42,
-        maxLife: 0.42,
+        x: ray.x,
+        y: ray.y,
+        target: ray.target,
+        life: 0.36,
+        maxLife: 0.36,
+      });
+    } else if (spec.bullet) {
+      // Crisp brass muzzle flash on Repeating Shot Revolver
+      this.effects.push({
+        kind: 'impact',
+        x: startX,
+        y: startY,
+        color: '#ffce66',
+        smoky: false,
+        life: 0.11,
+        maxLife: 0.11,
       });
     }
   }
 
-  _fireHeroAttack(enemy) {
-    if (this.player.attackCooldown > 0 || this.player.stunTimer > 0 || enemy.dead) return;
-
-    const dx = enemy.x - this.player.x;
-    const dy = enemy.y - this.player.y;
-    const angle = Math.atan2(dy, dx);
+  _fireHeroAttackAtAngle(angle) {
+    if (this.player.attackCooldown > 0 || this.player.stunTimer > 0 || this.player.isIncapacitated) {
+      return;
+    }
 
     const cdScale = this.player.hasMetamagic
       ? 0.75
@@ -2101,25 +2065,23 @@ export class Game {
     this.player.facingAngle = angle;
     this.player.castFlash = 0.16;
 
-    this._spawnHeroProjectile(enemy, 0);
-
     if (this.player.heroId === 'corval') {
+      if (this.player.hasMetamagic) {
+        // Twinned Spell: twin dark-purple Mind Sliver bolts along the aim direction
+        this._spawnHeroProjectileAtAngle(angle, -0.055);
+        this._spawnHeroProjectileAtAngle(angle, 0.055);
+      } else {
+        this._spawnHeroProjectileAtAngle(angle, 0);
+      }
+
       this._spawnTenebrisSmoke(
         this.player.x + Math.cos(angle) * 0.34,
         this.player.y + Math.sin(angle) * 0.34,
         3,
         { angle, spread: 0.9, speedMin: 0.5, speedMax: 1.4, sizeMin: 0.12, sizeMax: 0.22, lifeMin: 0.2, lifeMax: 0.38, embers: 1 }
       );
-
-      // Twinned Spell (Metamagic): twin Mind Sliver onto a second visible construct (or twin lance)
-      if (this.player.hasMetamagic) {
-        const second = this._findSecondVisibleEnemy(enemy, this.player.attackRange + 0.8);
-        if (second) {
-          this._spawnHeroProjectile(second, 0);
-        } else {
-          this._spawnHeroProjectile(enemy, 0.08);
-        }
-      }
+    } else {
+      this._spawnHeroProjectileAtAngle(angle, 0);
     }
   }
 
@@ -2407,6 +2369,10 @@ export class Game {
 
     if (!this.player.isIncapacitated && !this.hud.isAnyModalOpen()) {
       this._updatePlayerMovement(dt);
+      if (this.input.mouse.down) {
+        const aim = this._getCursorAim();
+        this._fireHeroAttackAtAngle(aim.angle);
+      }
       this._collectNearbyLoot();
     }
 
@@ -2738,63 +2704,38 @@ export class Game {
   }
 
   _updatePlayerMovement(dt) {
-    const move = this.input.getMovementVector();
+    this.player.path = [];
+    this.player.targetEnemy = null;
 
-    if (move.dx !== 0 || move.dy !== 0) {
-      this.player.path = [];
-      this.player.targetEnemy = null;
-      this.player.moveBy(move.dx, move.dy, dt, this.map);
+    const aim = this._getCursorAim();
+    if (aim.hasCursor && aim.dist > 0.12 && this.player.stunTimer <= 0) {
+      this.player.facingAngle = aim.angle;
+    }
+
+    const { forward, strafe } = this.input.getCursorMovementInput();
+    if (forward === 0 && strafe === 0) return;
+
+    // Avoid jittering/spinning directly under the cursor when walking straight forward into it
+    let effForward = forward;
+    if (effForward > 0 && strafe === 0 && aim.hasCursor && aim.dist <= 0.18) {
       return;
     }
 
-    if (this.player.targetEnemy) {
-      const target = this.player.targetEnemy;
-      if (target.dead) {
-        this.player.targetEnemy = null;
-        this.player.path = [];
-      } else {
-        const dist = Math.hypot(target.x - this.player.x, target.y - this.player.y);
-        if (dist <= this.player.attackRange && this._hasClearShot(target)) {
-          this.player.path = [];
-          this._fireHeroAttack(target);
-          return;
-        }
-        if (this.player.path.length === 0) {
-          this.player.path = findPath(
-            this.map,
-            this.player.tileX,
-            this.player.tileY,
-            Math.floor(target.x),
-            Math.floor(target.y),
-            true
-          );
-        }
-      }
-    }
+    const angle = aim.angle;
+    const fx = Math.cos(angle);
+    const fy = Math.sin(angle);
+    // Right perpendicular to facing direction (in screen/world coordinates where +y is down)
+    const rx = -fy;
+    const ry = fx;
 
-    if (this.player.path.length > 0) {
-      const next = this.player.path[0];
-      const ntx = Math.floor(next.x);
-      const nty = Math.floor(next.y);
+    let vx = fx * effForward + rx * strafe;
+    let vy = fy * effForward + ry * strafe;
+    const len = Math.hypot(vx, vy);
+    if (len < 0.001) return;
+    vx /= len;
+    vy /= len;
 
-      if (this.map.getTile(ntx, nty) === TILE.DOOR_CLOSED) {
-        const distToDoor = Math.hypot(next.x - this.player.x, next.y - this.player.y);
-        if (distToDoor <= 1.25) {
-          this._toggleDoorAt(ntx, nty);
-          if (this.map.isCrushedDoor(ntx, nty) || this.map.getDoorLock(ntx, nty)) return;
-        }
-      }
-
-      const dx = next.x - this.player.x;
-      const dy = next.y - this.player.y;
-      const dist = Math.hypot(dx, dy);
-
-      if (dist < 0.14) {
-        this.player.path.shift();
-      } else {
-        this.player.moveBy(dx / dist, dy / dist, dt, this.map);
-      }
-    }
+    this.player.moveBy(vx, vy, dt, this.map, true);
   }
 
   _collectNearbyLoot() {

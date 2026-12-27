@@ -328,7 +328,7 @@ export class HUD {
             tag: this.el.slot3Tag,
             iconClass: 'skill-icon skill-icon--k9-deploy',
             label: 'K-9',
-            title: 'Deploy K-9 (Attack Whistle) — 16 MP · 12s CD: Summons Steel Defender K-9 to fight for 14s (3)',
+            title: 'Deploy K-9 (Attack Whistle) — 16 MP · 14s CD: Summons Steel Defender K-9 to fight for 28s (3)',
           },
           {
             slot: this.el.slot4,
@@ -336,7 +336,7 @@ export class HUD {
             tag: this.el.slot4Tag,
             iconClass: 'skill-icon skill-icon--k9-ride',
             label: 'Ride',
-            title: 'Mount K-9 (Ride & Fire) — 14 MP · 10s CD: +48% Speed, +20% Fire Rate & Deflect Attack for 6.5s (4)',
+            title: 'Mount K-9 (Ride & Fire) — 14 MP · 16s CD: +48% Speed, +20% Fire Rate & Deflect Attack for 13s (4)',
           },
           {
             slot: this.el.slot5,
@@ -380,8 +380,8 @@ export class HUD {
     }
 
     this.el.controlsStrip.innerHTML = isCorval
-      ? '<span><kbd>WASD</kbd>/<kbd>Click</kbd> Move &amp; Mind Sliver</span><span><kbd>1</kbd>-<kbd>2</kbd> Potions</span><span><kbd>3</kbd>-<kbd>8</kbd> Spells</span><span><kbd>R</kbd> Rest</span><span><kbd>E</kbd> Interact</span><span><kbd>B</kbd> Books</span><span><kbd>C</kbd> Sheet</span>'
-      : '<span><kbd>WASD</kbd>/<kbd>Click</kbd> Move &amp; Revolver</span><span><kbd>1</kbd>-<kbd>2</kbd> Vials</span><span><kbd>3</kbd>-<kbd>4</kbd> K-9 &amp; Ride</span><span><kbd>5</kbd>-<kbd>8</kbd> Gun Tech</span><span><kbd>R</kbd> Rest</span><span><kbd>E</kbd> Use</span><span><kbd>C</kbd> Sheet</span>';
+      ? '<span><kbd>Mouse</kbd> Aim &amp; <kbd>Click</kbd> Fire</span><span><kbd>W</kbd> Forward (<kbd>WASD</kbd>)</span><span><kbd>1</kbd>-<kbd>2</kbd> Potions</span><span><kbd>3</kbd>-<kbd>8</kbd> Spells</span><span><kbd>R</kbd> Rest</span><span><kbd>E</kbd> Interact</span><span><kbd>B</kbd> Books</span><span><kbd>C</kbd> Sheet</span>'
+      : '<span><kbd>Mouse</kbd> Aim &amp; <kbd>Click</kbd> Fire</span><span><kbd>W</kbd> Forward (<kbd>WASD</kbd>)</span><span><kbd>1</kbd>-<kbd>2</kbd> Vials</span><span><kbd>3</kbd>-<kbd>4</kbd> K-9 &amp; Ride</span><span><kbd>5</kbd>-<kbd>8</kbd> Gun Tech</span><span><kbd>R</kbd> Rest</span><span><kbd>E</kbd> Use</span><span><kbd>C</kbd> Sheet</span>';
 
     // Highlight active card in hero modal
     this.el.heroGrid.querySelectorAll('.hero-card').forEach((card) => {

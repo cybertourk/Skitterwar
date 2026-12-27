@@ -329,25 +329,49 @@ export class Renderer {
       }
     }
 
-    if (hoverTile && map.inBounds(hoverTile.tx, hoverTile.ty)) {
-      const hIdx = map.idx(hoverTile.tx, hoverTile.ty);
-      const hTile = map.tiles[hIdx];
-      if (
-        map.explored[hIdx] &&
-        hTile !== TILE.VOID &&
-        hTile !== TILE.WALL &&
-        hTile !== TILE.PILLAR &&
-        hTile !== TILE.FURNITURE
-      ) {
-        const hx = hoverTile.tx * tileSize - cam.x;
-        const hy = hoverTile.ty * tileSize - cam.y;
-        const isSpecial = isDoorTile(hTile) || isTransitionTile(hTile);
-        ctx.strokeStyle = isSpecial
-          ? 'rgba(235, 185, 86, 0.82)'
-          : 'rgba(231, 220, 200, 0.28)';
-        ctx.lineWidth = isSpecial ? 2 : 1;
-        ctx.strokeRect(hx + 1, hy + 1, tileSize - 2, tileSize - 2);
+    if (hoverTile && !player.isIncapacitated) {
+      const px = player.x * tileSize - cam.x;
+      const py = player.y * tileSize - cam.y;
+      const cx = hoverTile.worldX - cam.x;
+      const cy = hoverTile.worldY - cam.y;
+      const aimDistPx = Math.hypot(cx - px, cy - py);
+      const isCorval = player.heroId === 'corval';
+      const lineStroke = isCorval ? 'rgba(182, 130, 255, 0.24)' : 'rgba(244, 188, 86, 0.24)';
+      const ringStroke = isCorval ? 'rgba(204, 160, 255, 0.62)' : 'rgba(255, 210, 114, 0.65)';
+
+      ctx.save();
+      if (aimDistPx > tileSize * 0.45) {
+        const nx = (cx - px) / aimDistPx;
+        const ny = (cy - py) / aimDistPx;
+        const startOff = tileSize * 0.42;
+        const endOff = Math.max(startOff, aimDistPx - 12);
+        ctx.strokeStyle = lineStroke;
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 6]);
+        ctx.beginPath();
+        ctx.moveTo(px + nx * startOff, py + ny * startOff);
+        ctx.lineTo(px + nx * endOff, py + ny * endOff);
+        ctx.stroke();
+        ctx.setLineDash([]);
       }
+
+      // Crisp aiming reticle right at cursor world position
+      ctx.strokeStyle = ringStroke;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 8, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx - 12, cy);
+      ctx.lineTo(cx - 5, cy);
+      ctx.moveTo(cx + 5, cy);
+      ctx.lineTo(cx + 12, cy);
+      ctx.moveTo(cx, cy - 12);
+      ctx.lineTo(cx, cy - 5);
+      ctx.moveTo(cx, cy + 5);
+      ctx.lineTo(cx, cy + 12);
+      ctx.stroke();
+      ctx.restore();
     }
 
     // Pass 6: Visible destructible Brood Nests & loot pickups

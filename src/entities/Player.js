@@ -195,7 +195,7 @@ export class Player {
     }
   }
 
-  moveBy(dx, dy, dt, map) {
+  moveBy(dx, dy, dt, map, preserveFacing = false) {
     if (dx === 0 && dy === 0) return false;
     if (this.stunTimer > 0 || this.isIncapacitated) return false;
 
@@ -207,7 +207,9 @@ export class Player {
     const stepX = dx * this.speed * mountBoost * slowFactor * dt;
     const stepY = dy * this.speed * mountBoost * slowFactor * dt;
 
-    this.facingAngle = Math.atan2(dy, dx);
+    if (!preserveFacing) {
+      this.facingAngle = Math.atan2(dy, dx);
+    }
     this.walkCycle += dt * (this.isMounted ? 14 : 10);
 
     // Independent axis sliding for silky doorway & wall navigation
