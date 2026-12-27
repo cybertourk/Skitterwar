@@ -862,46 +862,52 @@ kbd {
   box-shadow: 0 0 10px rgba(224, 118, 36, 0.6);
 }
 
-.skill-icon--wither {
-  background: radial-gradient(circle, #f1ccff 0%, #8e32db 52%, #290944 100%);
-  box-shadow: 0 0 10px rgba(146, 54, 228, 0.72);
-  border: 1px solid rgba(218, 162, 255, 0.55);
+.skill-icon--mind-sliver,
+.skill-icon--shove,
+.skill-icon--shield,
+.skill-icon--wings,
+.skill-icon--wither,
+.skill-icon--misty,
+.skill-icon--meta,
+.skill-icon--drain {
+  width: 28px;
+  height: 28px;
+  border-radius: 4px;
+  background-repeat: no-repeat;
+  background-size: cover;
+  background-position: center;
+  border: 1px solid rgba(196, 134, 255, 0.55);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.8), 0 0 8px rgba(132, 54, 214, 0.45);
+}
+
+.skill-icon--mind-sliver {
+  background-image: url('../assets/icons/corval/mind_sliver.webp');
 }
 
 .skill-icon--shove {
-  background: radial-gradient(circle, #e5caff 0%, #6a24b2 48%, #200738 100%);
-  box-shadow: 0 0 8px rgba(132, 54, 214, 0.65);
-  border: 2px dashed rgba(214, 168, 255, 0.72);
+  background-image: url('../assets/icons/corval/telekinetic_shove.webp');
+}
+
+.skill-icon--shield,
+.skill-icon--wings {
+  background-image: url('../assets/icons/corval/shield.webp');
+}
+
+.skill-icon--wither {
+  background-image: url('../assets/icons/corval/wither_bloom.webp');
 }
 
 .skill-icon--misty {
-  background: radial-gradient(circle at 35% 35%, #d9a4ff 0%, #52178a 58%, #180529 100%);
-  box-shadow: 0 0 10px rgba(120, 40, 196, 0.72);
-}
-
-.skill-icon--wings {
-  width: 22px;
-  height: 18px;
-  border-radius: 10px 10px 3px 3px;
-  background: radial-gradient(circle at 50% 30%, #f3d8ff 0%, #8632d4 55%, #24083c 100%);
-  box-shadow: 0 0 10px rgba(162, 82, 240, 0.72);
-  border: 1px solid rgba(228, 182, 255, 0.65);
-}
-
-.skill-icon--drain {
-  background: linear-gradient(135deg, #2a0848 0%, #a242f5 52%, #f4d6ff 100%);
-  box-shadow: 0 0 10px rgba(166, 68, 245, 0.72);
-  border: 1px solid rgba(224, 174, 255, 0.55);
+  background-image: url('../assets/icons/corval/misty_step.webp');
 }
 
 .skill-icon--meta {
-  border-radius: 3px;
-  transform: rotate(45deg);
-  width: 16px;
-  height: 16px;
-  background: radial-gradient(circle, #ffe4be 0%, #c858ff 50%, #3a0d64 100%);
-  box-shadow: 0 0 10px rgba(202, 88, 255, 0.78);
-  border: 1px solid rgba(255, 206, 152, 0.7);
+  background-image: url('../assets/icons/corval/metamagic.webp');
+  border-color: rgba(242, 186, 116, 0.68);
+}
+
+.skill-icon--drain {
+  background-image: url('../assets/icons/corval/enervation.webp');
 }
 
 .skill-icon--interact {
@@ -1384,8 +1390,8 @@ kbd {
 
 .sheet-ability-icon {
   flex-shrink: 0;
-  width: 18px;
-  height: 18px;
+  width: 26px;
+  height: 26px;
 }
 
 .sheet-ability-name {
