@@ -336,27 +336,27 @@ export const CUTSCENES = {
     lines: [
       {
         speaker: 'npc',
-        text: 'Do not look so startled, Shaedmokker. I argued—at length—against sending the Peculiar Periodicals straight back underground when you have barely returned from the Fields of the Dead.',
+        text: 'Stand up straight, Shaedmokker. The council—over my formal objection—has once again decided to outsource Candlekeep’s hazards to your “Peculiar Periodicals” barely days after your return from the Fields of the Dead.',
       },
       {
         speaker: 'player',
-        text: 'Oh! Er—thank you, Great Reader? Wait—that *was* you looking out for us, right? Not just hoping the rest of us don’t blow up another tower? Because technically Stonky lit the rockets, not—',
+        text: 'Er—yes, Great Reader. Still brushing rocket soot out of my feathers, actually. Wait—did you really object? Usually you’re eager to send me out of sight—uh, not that I’m complaining!',
       },
       {
         speaker: 'npc',
-        text: 'Hush. I have not forgotten who pulled me clear when that alchemical abomination tore apart the Court of Air. What troubles me is the Great Readers’ habit of throwing your little troupe into every hazard so the Avowed stay safe.',
+        text: 'Do not flatter yourself. The existence of a standing troupe of expendable errand-runners offends proper Avowed discipline. Since the Great Readers would not listen to reason, I have at least amended the mandate.',
       },
       {
         speaker: 'npc',
-        text: 'Yet the council voted, and the lower stacks beneath the Inner Ward are crawling with Stonky’s Skitterwidgets. Their brood nests are undermining foundations and collapsing doorways.',
+        text: 'Stonky Noptopper’s mechanical pests—Skitterwidgets—have built brood nests throughout the lower stacks beneath the Inner Ward, undermining stonework and collapsing doorways. You are to clear them at a measured pace—not hurl yourself blindly into unstable masonry.',
       },
       {
         speaker: 'npc',
-        text: 'I have tempered the mandate as far as protocol allows: clear the nests at your own pace, carry iron keys where doors are bolted, and use the ancient Avowed riddle-passages if rubble blocks a corridor. Do not be reckless.',
+        text: 'Search desks and chests for iron keys where chambers are bolted. Where rubble bars a hallway, look to adjoining rooms for our ancestors’ ancient Avowed riddle-passages. Mind your rations, and do not force me to file a casualty ledger with the Keeper of Tomes.',
       },
       {
         speaker: 'player',
-        text: 'Right! Smash brood nests, keep our rations handy, don’t get eaten by clockwork roaches, and report back alive. *The Tenebris Devoratem* and I can—probably—handle that.',
+        text: 'Clear brood nests, check side rooms for old Avowed passages, keep rations handy, and don’t die. Got it. *The Tenebris Devoratem* and I will try to keep the paperwork minimal.',
       },
     ],
   },
@@ -368,23 +368,23 @@ export const CUTSCENES = {
     lines: [
       {
         speaker: 'npc',
-        text: 'Coppertop-Bronzebeard. Good—if the Great Readers insist on throwing another Peculiar Periodical into harm’s way so soon after the Barn Door crash, at least it is one who understands clockwork.',
+        text: 'Coppertop-Bronzebeard. The Great Readers—against my dissent—have voted to dispatch the Peculiar Periodicals straight back underground so soon after the Barn Door debacle. At least they sent someone who understands clockwork.',
       },
       {
         speaker: 'player',
-        text: 'Always happy to help, Great Reader! Though I still say Stonky’s Skitterwidgets had a clever little chassis—just terribly calibrated, self-replicating, and very rude to stonework.',
+        text: 'Happy to assist, Great Reader! Though I still maintain Stonky’s Skitterwidgets had a clever little chassis—just terribly calibrated, self-replicating, and awfully rough on load-bearing stonework.',
       },
       {
         speaker: 'npc',
-        text: 'Spare me the engineering praise and listen carefully. I have softened the council’s orders: you are not to push deeper than your supplies allow. The nests below have already collapsed several doorways.',
+        text: 'Spare me the engineering commentary and attend to the amended brief. I struck the council’s ridiculous deadline from the order; proceed only as your supplies permit. Several doorways below have already collapsed.',
       },
       {
         speaker: 'npc',
-        text: 'If rubble bars your way, check adjoining chambers for our ancestors’ ancient Avowed riddle-passages, and search desks or chests for iron keys. Return to the Court of Air in one piece—K-9 would be insufferable if you did not.',
+        text: 'When rubble blocks a hall, inspect adjoining rooms for older Avowed riddle-passages, and check furnishings for iron keys. Dismantle the brood nests and return intact—I have no patience for explaining another reckless loss to the Keeper of Tomes.',
       },
       {
         speaker: 'player',
-        text: 'Dismantle the brood nests, watch the structural integrity, mind my rations, and come back with all bolts intact. Logged and prioritized, Great Reader!',
+        text: 'Dismantle brood nests, watch the stonework, use the Avowed bypasses, and return with every bolt accounted for. Logged and prioritized, Great Reader!',
       },
     ],
   },
@@ -396,23 +396,23 @@ export const CUTSCENES = {
     lines: [
       {
         speaker: 'player',
-        text: 'Uh—Great Reader? Sorry to bother you on the Sending stone, I know you’re busy—but I just found a book hidden down here. Dry, intact… with a weird faded yellow eye stamped inside the cover.',
+        text: 'Uh—Great Reader? Sorry to interrupt over the Sending stone, I know you’re busy—but I just pulled a book out of a hiding spot down here. Dry, intact… with a faded yellow eye stamped inside the cover.',
       },
       {
         speaker: 'npc',
-        text: 'Wait—read me that title again, Shaedmokker! Impossible. That volume was marked lost—presumed destroyed—in the Candlekeep master catalogs more than a century ago!',
+        text: 'Read me that title again, Shaedmokker! Impossible. That volume was struck from the master catalogs over a century ago as lost—wait. Did you say a faded yellow eye?',
       },
       {
         speaker: 'player',
-        text: 'Seriously? Because it looks like someone deliberately tucked it away down here around 1371 DR. Whoever hid it knew the lower stacks well—and maybe even used Candlekeep’s old secret chambers.',
+        text: 'Yeah, right on the flyleaf, alongside marginalia dated around 1371 DR. Whoever hid it knew these lower cellars well—even tucked it near the old Avowed passages.',
       },
       {
         speaker: 'npc',
-        text: 'Disturbing… and extraordinary. Keep your eyes open for any other lost volumes hidden on each tier—there may be more tucked into nests, false panels, or sealed rooms. And read every book you recover (press B)!',
+        text: 'Hmph. Do not jump to conclusions without evidence—we assumed the single vault uncovered beneath the Court of Air after that circus fiasco was an isolated anomaly. Still… bring back any other lost volumes you uncover.',
       },
       {
         speaker: 'npc',
-        text: 'Their pages preserve Candlekeep histories and temple lore that may answer our ancestors’ riddle-wards cleanly—without getting yourself shocked by a misfired glyph. Stay sharp down there, Corval.',
+        text: 'And actually *read* the books you recover (press B), Shaedmokker. Their pages hold Candlekeep histories and divine lore that will help you pass our ancestors’ riddle-wards without getting yourself jolted like an amateur.',
       },
     ],
   },
@@ -424,19 +424,19 @@ export const CUTSCENES = {
     lines: [
       {
         speaker: 'player',
-        text: 'Great Reader, transmitting an unexpected find: I just uncovered a hidden volume down in the lower stacks—completely intact, stamped with an unfamiliar faded yellow eye on the flyleaf.',
+        text: 'Great Reader, transmitting an anomaly: I just uncovered a hidden volume down in the lower stacks—dry, intact, and marked with a faded yellow eye stamp on the flyleaf.',
       },
       {
         speaker: 'npc',
-        text: 'Hold on—confirm that title, Wizbang! By Oghma’s ink, that volume was struck from the active catalogs over a century ago as lost! How on Toril did it end up concealed beneath the Inner Ward?',
+        text: 'Confirm that catalog title at once, Wizbang! That volume has been listed as lost for more than a century. A yellow eye stamp… hmph. We believed the archive beneath the Court of Air was the only such cache.',
       },
       {
         speaker: 'player',
-        text: 'No accidental misfiling here, Great Reader—it was stashed deliberately, and the marginalia date back near 1371 DR. Someone inside Candlekeep was hiding books down here.',
+        text: 'The marginalia date near 1371 DR, Great Reader. It was definitely concealed on purpose, not misfiled by a clumsy novice.',
       },
       {
         speaker: 'npc',
-        text: 'Then this infestation has uncovered a very old secret. Recover any other lost volumes you find—and review their pages (press B). The archival lore inside them can help you unlock our older Avowed riddle-passages safely.',
+        text: 'I will not speculate on a single specimen. Secure any other lost volumes you encounter, and inspect their pages (press B)—the Realmslore inside them can unlock our older Avowed riddle-passages safely.',
       },
     ],
   },
@@ -448,15 +448,15 @@ export const CUTSCENES = {
     lines: [
       {
         speaker: 'npc',
-        text: 'Shaedmokker—report. Our ward-stones show you descended to the second underlevel. The masonry down there is far older and less stable; I told the council we should shore up the ceiling before sending anyone lower.',
+        text: 'Shaedmokker. The ward-stones show you descended to the second underlevel. The masonry down there is centuries older and far less sound—expect heavier collapses and larger brood nests.',
       },
       {
         speaker: 'player',
-        text: 'Aw, you *do* check the ward-stones for me! Er—I mean, noted, Great Reader! Crushed doorways, bigger metal roach nests, and ancient Avowed pop-quizzes. At least *The Tenebris Devoratem* seems weirdly enthusiastic.',
+        text: 'Oh, lovely. Crumbled ceilings, bigger clockwork roaches, and ancient Avowed trivia wards. At least *The Tenebris Devoratem* seems strangely eager.',
       },
       {
         speaker: 'npc',
-        text: 'Keep that unsettling alabaster book pointed strictly at the constructs, rest whenever your rations allow, and watch for more of those mysteriously hidden volumes. Do not make me explain to the Periodicals why you got cornered.',
+        text: 'Keep that dreadful alabaster book aimed strictly at the constructs, and rest before your rations run thin. Also—I have been comparing the ink on that eye-stamped book against our records from beneath the Court of Air. Report immediately if you find more.',
       },
     ],
   },
@@ -468,15 +468,15 @@ export const CUTSCENES = {
     lines: [
       {
         speaker: 'npc',
-        text: 'Wizbang—the ward-stones indicate you have reached the second underlevel. Expect heavier structural damage, larger brood nests, and older Avowed riddle-wards guarding the lower halls.',
+        text: 'Wizbang. The ward-stones confirm you have entered the second underlevel. Expect poorer masonry, larger brood nests, and older Avowed riddle-wards.',
       },
       {
         speaker: 'player',
-        text: 'Structural integrity is definitely degrading down here, Great Reader. I’ll keep the sidearm warm, monitor my supplies, and catalog any other lost volumes I uncover.',
+        text: 'Noted, Great Reader—structural degradation is already measurable down here. I’ll watch my supplies and log any further misplaced volumes.',
       },
       {
         speaker: 'npc',
-        text: 'Good. Take no needless chances—the Great Readers may forget you are not expendable, but I do not.',
+        text: 'See that you do. I am cross-referencing that 1371 DR stamp against the ledgers from the Court of Air vault, and I want hard evidence before I brief the other Great Readers.',
       },
     ],
   },
@@ -488,11 +488,15 @@ export const CUTSCENES = {
     lines: [
       {
         speaker: 'player',
-        text: 'Great Reader! I just found a third long-lost volume on this tier—that looks like every hidden stash on this floor accounted for, and not a single singed page!',
+        text: 'Great Reader! That makes three long-lost volumes recovered on this tier alone—every single one bearing that same yellow eye stamp and 1371 DR archivist ink.',
       },
       {
         speaker: 'npc',
-        text: 'Three lost volumes on a single level… whoever concealed them in 1371 DR was staggeringly thorough. I have entered an official commendation in the Avowed ledger for you, Corval. Now catch your breath before going any deeper.',
+        text: 'Three hidden caches on one underlevel… By Oghma, the records match. The Benign Order of the Third Eye did not stop at their secret archive under the Court of Air—those heretical Savrans salted stolen tomes throughout our entire lower foundation!',
+      },
+      {
+        speaker: 'npc',
+        text: 'Adequate work, Shaedmokker—I have entered a formal commendation in the Avowed ledger. Do not get cocky; check your rations and rest before descending further.',
       },
     ],
   },
@@ -504,11 +508,15 @@ export const CUTSCENES = {
     lines: [
       {
         speaker: 'player',
-        text: 'Update, Great Reader: that makes three long-lost volumes recovered and logged on this level. Whoever hid these beneath the stacks left quite a trail.',
+        text: 'Update, Great Reader: three long-lost volumes secured on this level—all stamped with the same yellow eye and 1371 DR catalog markings.',
       },
       {
         speaker: 'npc',
-        text: 'Remarkable work, Coppertop-Bronzebeard. I have logged a Renown commendation with the Avowed and begun cross-referencing that yellow eye stamp in the upper archives. Mind your plating if you proceed downward.',
+        text: 'Then the conclusion is inescapable. The Benign Order of the Third Eye did not confine their hoarding to the single secret archive we uncovered beneath the Court of Air—they hid caches across the deep stacks as well.',
+      },
+      {
+        speaker: 'npc',
+        text: 'Competent work, Coppertop-Bronzebeard. Your Avowed Renown ledger has been updated accordingly. Repair and restock before you venture any deeper.',
       },
     ],
   },
