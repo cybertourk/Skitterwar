@@ -3,6 +3,7 @@ import {
   FURNITURE_MANIFEST,
   HERO_MANIFEST,
   ITEM_MANIFEST,
+  PORTRAIT_MANIFEST,
   TILE_MANIFEST,
   VFX_MANIFEST,
 } from '../assets/tileManifest.js';
@@ -66,6 +67,8 @@ export class AssetLoader {
     this.furniture = {};
     this.vfx = {};
     this.items = {};
+    this.portraits = {};
+    this.portraitUrls = {};
     this.heroes = {};
     this.heroUrls = {};
     this.enemies = {};
@@ -172,6 +175,28 @@ export class AssetLoader {
       });
     }
 
+    // 2d. Load cutscene character portraits
+    const loadedPortraits = new Map();
+    await Promise.all(
+      PORTRAIT_MANIFEST.map(async (entry) => {
+        const url = resolveRepoUrl(entry.path);
+        this.portraitUrls[entry.key] = url;
+        const img = await loadImage(url);
+        if (img) loadedPortraits.set(entry.key, img);
+      })
+    );
+
+    for (const entry of PORTRAIT_MANIFEST) {
+      const img = loadedPortraits.get(entry.key) || null;
+      this.portraits[entry.key] = img;
+      this.status.push({
+        ...entry,
+        category: 'portrait',
+        source: img ? 'custom' : 'fallback',
+        note: img ? 'Loaded cutscene portrait' : 'Missing portrait PNG',
+      });
+    }
+
     // 3. Load playable hero tokens
     await Promise.all(
       HERO_MANIFEST.map(async (hero) => {
@@ -247,6 +272,10 @@ export class AssetLoader {
 
   getItem(key) {
     return this.items[key] || null;
+  }
+
+  getPortraitUrl(key) {
+    return this.portraitUrls[key] || '';
   }
 
   getHero(heroId) {

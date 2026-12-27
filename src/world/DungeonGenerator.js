@@ -1,4 +1,5 @@
 import { CONFIG } from '../config.js';
+import { SAVRAS_RIDDLES, THIRD_EYE_TOMES } from '../data/LoreData.js';
 import { populateDungeonFurniture } from './FurniturePlacer.js';
 import { getLevelTheme } from './LevelThemes.js';
 import { getFloorBlueprintSet } from './RoomBlueprints.js';
@@ -52,6 +53,7 @@ export class DungeonMap {
     this.damagedMask = new Uint8Array(width * height);
     this.zoneIds = new Int16Array(width * height).fill(-1);
     this.doorOrientations = new Map();
+    this.lockedDoors = new Map(); // "x,y" -> { x, y, unlocked, riddle, roomName }
     this.explored = new Uint8Array(width * height);
     this.visible = new Uint8Array(width * height);
     this.lightLevel = new Float32Array(width * height);
@@ -59,13 +61,17 @@ export class DungeonMap {
     this.zones = []; // Rooms & hallways with semantic names and furniture anchors
     this.rooms = []; // Room zones only (subset of zones)
     this.furniture = []; // Placed rugs and solid room furniture props
+    this.searchables = []; // Interactive furniture caches (tomes, keys, rations, gold)
     this.torches = [];
     this.spawn = { x: 2.5, y: 2.5 };
     this.returnSpawn = { x: 2.5, y: 2.5 };
     this.upTransition = null;
     this.downTransition = null;
     this.enemySpawns = [];
+    this.nestSpawns = [];
     this.lootSpawns = [];
+    this.tomesTotal = 3;
+    this.tomesFound = 0;
   }
 
   idx(x, y) {
@@ -101,7 +107,25 @@ export class DungeonMap {
     return this.doorOrientations.get(`${x},${y}`) || 'h';
   }
 
+  getDoorLock(x, y) {
+    const lock = this.lockedDoors.get(`${x},${y}`);
+    return lock && !lock.unlocked ? lock : null;
+  }
+
+  unlockDoor(x, y) {
+    const lock = this.lockedDoors.get(`${x},${y}`);
+    if (lock) {
+      lock.unlocked = true;
+    }
+    if (this.getTile(x, y) === TILE.DOOR_CLOSED) {
+      this.setTile(x, y, TILE.DOOR_OPEN);
+      return true;
+    }
+    return false;
+  }
+
   toggleDoor(x, y) {
+    if (this.getDoorLock(x, y)) return 'locked';
     const t = this.getTile(x, y);
     if (t === TILE.DOOR_CLOSED) {
       this.setTile(x, y, TILE.DOOR_OPEN);
@@ -678,6 +702,253 @@ export function generateDungeon(depth = 1, options = {}) {
         y: py + 0.5,
         kind: p === 0 ? 'kiddywidget' : 'skitterwidget',
       });
+    }
+  }
+
+  // 14. Benign Order of the Third Eye: 3 hidden tomes, 1 locked Savras riddle vault,
+  //     2-3 destructible Brood Nests, and searchable furniture caches (with 1 bypass Key).
+  const usedTomeIds = options.usedTomeIds instanceof Set ? options.usedTomeIds : new Set();
+  const usedRiddleIds = options.usedRiddleIds instanceof Set ? options.usedRiddleIds : new Set();
+
+  const pickTomes = (count) => {
+    let pool = shuffle(THIRD_EYE_TOMES.filter((t) => !usedTomeIds.has(t.id)));
+    if (pool.length < count) {
+      pool = pool.concat(shuffle(THIRD_EYE_TOMES.filter((t) => usedTomeIds.has(t.id))));
+    }
+    const chosen = pool.slice(0, count).map((t) => ({ ...t }));
+    for (const t of chosen) usedTomeIds.add(t.id);
+    return chosen;
+  };
+
+  const pickRiddle = () => {
+    let pool = shuffle(SAVRAS_RIDDLES.filter((r) => !usedRiddleIds.has(r.id)));
+    if (pool.length === 0) pool = shuffle(SAVRAS_RIDDLES);
+    const chosen = pool[0];
+    usedRiddleIds.add(chosen.id);
+    return chosen;
+  };
+
+  const floorTomes = pickTomes(3);
+  map.tomesTotal = floorTomes.length;
+  map.tomesFound = 0;
+
+  // Helper: collect all door coordinates along a room's 1-tile perimeter wall
+  const getRoomDoors = (room) => {
+    const doors = [];
+    for (let x = room.x; x < room.x + room.w; x++) {
+      if (map.getTile(x, room.y - 1) === TILE.DOOR_CLOSED) doors.push({ x, y: room.y - 1 });
+      if (map.getTile(x, room.y + room.h) === TILE.DOOR_CLOSED) doors.push({ x, y: room.y + room.h });
+    }
+    for (let y = room.y; y < room.y + room.h; y++) {
+      if (map.getTile(room.x - 1, y) === TILE.DOOR_CLOSED) doors.push({ x: room.x - 1, y });
+      if (map.getTile(room.x + room.w, y) === TILE.DOOR_CLOSED) doors.push({ x: room.x + room.w, y });
+    }
+    return doors;
+  };
+
+  const findOpenFloorInRoom = (room, avoidDoors = true) => {
+    const spots = [];
+    for (let ry = room.y + 1; ry <= room.y + room.h - 2; ry++) {
+      for (let rx = room.x + 1; rx <= room.x + room.w - 2; rx++) {
+        if (map.getTile(rx, ry) !== TILE.FLOOR) continue;
+        if (avoidDoors && touchesDoor(map, rx, ry)) continue;
+        spots.push({ x: rx + 0.5, y: ry + 0.5, tx: rx, ty: ry });
+      }
+    }
+    if (spots.length === 0) {
+      for (let ry = room.y; ry < room.y + room.h; ry++) {
+        for (let rx = room.x; rx < room.x + room.w; rx++) {
+          if (map.getTile(rx, ry) === TILE.FLOOR) {
+            spots.push({ x: rx + 0.5, y: ry + 0.5, tx: rx, ty: ry });
+          }
+        }
+      }
+    }
+    return spots.length > 0 ? spots[Math.floor(Math.random() * spots.length)] : null;
+  };
+
+  // 14a. Seal 1 single-door side room with a Savras Riddle / Key lock holding Tome #1
+  let lockedVaultRoom = null;
+  const sideRooms = shuffle(map.rooms.filter((r) => r.kind === 'room' && r !== startRoom && r !== exitRoom));
+  for (const r of sideRooms) {
+    const doors = getRoomDoors(r);
+    if (doors.length === 1) {
+      const d = doors[0];
+      const riddle = pickRiddle();
+      map.lockedDoors.set(`${d.x},${d.y}`, {
+        x: d.x,
+        y: d.y,
+        unlocked: false,
+        riddle,
+        roomName: r.name,
+      });
+      r.lockedVault = true;
+      lockedVaultRoom = r;
+
+      // Place Tome #1 + bonus ration/gold inside the sealed chamber
+      const spot = findOpenFloorInRoom(r, true);
+      if (spot && floorTomes[0]) {
+        map.lootSpawns.push({
+          x: spot.x,
+          y: spot.y,
+          kind: 'tome',
+          tome: floorTomes[0],
+          amount: 1,
+        });
+        floorTomes[0]._placed = true;
+      }
+      const bonusSpot = findOpenFloorInRoom(r, false);
+      if (bonusSpot) {
+        map.lootSpawns.push({
+          x: bonusSpot.x + 0.16,
+          y: bonusSpot.y - 0.12,
+          kind: 'ration',
+          amount: 1,
+        });
+      }
+      break;
+    }
+  }
+
+  // 14b. Spawn 2-3 destructible Brood Nests (small/medium/large slate & wood piles)
+  const nestRooms = shuffle(
+    map.rooms.filter((r) => r !== startRoom && r !== lockedVaultRoom)
+  );
+  const desiredNests = depth >= 2 ? 3 : 2;
+  const nestSizes = depth >= 3 ? ['large', 'medium', 'small'] : depth === 2 ? ['large', 'medium', 'small'] : ['medium', 'small'];
+
+  for (const r of nestRooms) {
+    if (map.nestSpawns.length >= desiredNests) break;
+    const spot = findOpenFloorInRoom(r, true);
+    if (!spot) continue;
+    const sizeIdx = Math.min(map.nestSpawns.length, nestSizes.length - 1);
+    const size = r.w >= 6 && r.h >= 6 && map.nestSpawns.length === 0 ? 'large' : nestSizes[sizeIdx];
+    const hasTome = map.nestSpawns.length === 0 && floorTomes[2] && !floorTomes[2]._placed;
+    map.nestSpawns.push({
+      x: spot.x,
+      y: spot.y,
+      size,
+      roomId: r.id,
+      tome: hasTome ? floorTomes[2] : null,
+    });
+    if (hasTome) floorTomes[2]._placed = true;
+  }
+
+  // 14c. Mark searchable furniture pieces (chests, bookcases, desks, crates, barrels, sacks)
+  const SEARCHABLE_LABELS = {
+    chest_a: 'Ironbound Chest',
+    chest_b: 'Locked Archive Chest',
+    crate_a: 'Supply Crate',
+    crate_b: 'Marked Crate',
+    barrel_a: 'Oak Barrel',
+    barrel_b: 'Sealed Barrel',
+    sack_f1: 'Provision Sack',
+    sack_h1: 'Burlap Sack',
+    bookcase_4x1: 'Restricted Bookcase',
+    bookcase_2x1: 'Tall Bookcase',
+    bookcase_scrolls_4x1: 'Scroll Bookcase',
+    bookcase_scrolls_2x1: 'Scroll Case',
+    bookshelf_4x1: 'Archive Shelf',
+    bookshelf_2x1: 'Catalog Shelf',
+    scroll_shelf_2x1: 'Scroll Rack',
+    scroll_shelf_1x1: 'Scroll Cubby',
+    desk_curved_3x2: 'Scribe’s Desk',
+    desk_rect_2x1: 'Reading Desk',
+    cupboard_a_2x1: 'Custodial Cupboard',
+    cupboard_a2_2x1: 'Supply Cupboard',
+    wardrobe_2x1: 'Avowed Wardrobe',
+  };
+
+  let nextSearchId = 1;
+  const unlockedCandidates = [];
+  for (const prop of map.furniture) {
+    if (!prop.solid) continue;
+    const label = SEARCHABLE_LABELS[prop.key];
+    if (!label) continue;
+    const zone = map.getZoneAt(prop.x, prop.y);
+    if (!zone || zone === startRoom || zone === lockedVaultRoom) continue;
+    const isHighPriority = /^(chest|bookcase|bookshelf|desk|scroll_shelf)/.test(prop.key);
+    unlockedCandidates.push({
+      prop,
+      label,
+      zone,
+      isHighPriority,
+    });
+  }
+
+  // Prioritize chests, bookcases & desks, then sample up to 8 interactive caches per floor
+  const highPrio = shuffle(unlockedCandidates.filter((c) => c.isHighPriority));
+  const lowPrio = shuffle(unlockedCandidates.filter((c) => !c.isHighPriority));
+  const pickedCaches = [...highPrio, ...lowPrio].slice(0, 8);
+
+  pickedCaches.forEach((entry, idx) => {
+    const p = entry.prop;
+    let rewardKind = 'gold';
+    let tome = null;
+    let amount = randInt(10, 24) * depth;
+
+    if (idx === 0 && floorTomes[1] && !floorTomes[1]._placed) {
+      rewardKind = 'tome';
+      tome = floorTomes[1];
+      floorTomes[1]._placed = true;
+      amount = 1;
+    } else if (idx === 1 && lockedVaultRoom) {
+      rewardKind = 'key';
+      amount = 1;
+    } else if (idx === 2) {
+      rewardKind = 'ration';
+      amount = 1;
+    } else if (idx === 3) {
+      rewardKind = Math.random() < 0.55 ? 'hp_potion' : 'mp_potion';
+      amount = 1;
+    } else if (idx === 4) {
+      rewardKind = 'ambush';
+      amount = 1;
+    } else {
+      const r = Math.random();
+      if (r < 0.35) {
+        rewardKind = 'ration';
+        amount = 1;
+      } else if (r < 0.72) {
+        rewardKind = 'gold';
+        amount = randInt(12, 28) * depth;
+      } else {
+        rewardKind = 'lore';
+        amount = 0;
+      }
+    }
+
+    map.searchables.push({
+      id: nextSearchId++,
+      x: p.x,
+      y: p.y,
+      w: p.w,
+      h: p.h,
+      cx: p.x + p.w / 2,
+      cy: p.y + p.h / 2,
+      key: p.key,
+      label: entry.label,
+      roomName: entry.zone.name,
+      searched: false,
+      rewardKind,
+      tome,
+      amount,
+    });
+  });
+
+  // Safety guarantee: ensure all 3 floor tomes are placed even on unusual layouts
+  for (const t of floorTomes) {
+    if (!t._placed) {
+      const fallbackRoom = sideRooms[0] || exitRoom;
+      const spot = findOpenFloorInRoom(fallbackRoom, false) || { x: map.spawn.x + 1, y: map.spawn.y };
+      map.lootSpawns.push({
+        x: spot.x,
+        y: spot.y,
+        kind: 'tome',
+        tome: t,
+        amount: 1,
+      });
+      t._placed = true;
     }
   }
 

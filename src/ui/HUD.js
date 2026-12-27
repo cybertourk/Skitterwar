@@ -1,6 +1,17 @@
+import { getPortraitSpec } from '../assets/tileManifest.js';
+
+function formatDialogueHtml(raw) {
+  const escaped = String(raw || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+  return escaped.replace(/\*([^*]+)\*/g, '<em>$1</em>');
+}
+
 /**
  * Synchronizes the Diablo-inspired gothic DOM HUD, automap toggle,
- * combat log, Loaded Art Assets drawer, and Hero Selection modal.
+ * combat log, Loaded Art Assets drawer, Hero Selection modal,
+ * Savras Riddle modal, and Portrait Cutscene overlay.
  */
 export class HUD {
   constructor(callbacks) {
@@ -14,6 +25,12 @@ export class HUD {
       level: document.getElementById('hud-level'),
       restBtn: document.getElementById('btn-rest'),
       rations: document.getElementById('hud-rations'),
+      avowedTracker: document.getElementById('avowed-tracker'),
+      tomesFloor: document.getElementById('hud-tomes-floor'),
+      renown: document.getElementById('hud-renown'),
+      renownRank: document.getElementById('hud-renown-rank'),
+      keysRow: document.getElementById('hud-keys-row'),
+      keys: document.getElementById('hud-keys'),
       tomeHp: document.getElementById('tome-hp'),
       hpCur: document.getElementById('hud-hp-cur'),
       hpMax: document.getElementById('hud-hp-max'),
@@ -64,13 +81,34 @@ export class HUD {
       sheetStatsBar: document.getElementById('sheet-stats-bar'),
       sheetScoresRow: document.getElementById('sheet-scores-row'),
       sheetAbilitiesGrid: document.getElementById('sheet-abilities-grid'),
+      sheetTomesWrap: document.getElementById('sheet-tomes-wrap'),
+      sheetTomesList: document.getElementById('sheet-tomes-list'),
       sheetPassivesWrap: document.getElementById('sheet-passives-wrap'),
       sheetPassivesList: document.getElementById('sheet-passives-list'),
+      riddleModal: document.getElementById('riddle-modal'),
+      riddleTitle: document.getElementById('riddle-title'),
+      riddleInscription: document.getElementById('riddle-inscription'),
+      riddlePrompt: document.getElementById('riddle-prompt'),
+      riddleChoices: document.getElementById('riddle-choices'),
+      riddleFeedback: document.getElementById('riddle-feedback'),
+      riddleKeyBtn: document.getElementById('btn-riddle-key'),
+      cutsceneOverlay: document.getElementById('cutscene-overlay'),
+      cutsceneNpcWrap: document.getElementById('cutscene-npc-wrap'),
+      cutsceneNpcImg: document.getElementById('cutscene-npc-img'),
+      cutscenePlayerWrap: document.getElementById('cutscene-player-wrap'),
+      cutscenePlayerImg: document.getElementById('cutscene-player-img'),
+      cutsceneSpeaker: document.getElementById('cutscene-speaker'),
+      cutsceneRole: document.getElementById('cutscene-speaker-role'),
+      cutsceneProgress: document.getElementById('cutscene-progress'),
+      cutsceneText: document.getElementById('cutscene-text'),
+      cutsceneNextBtn: document.getElementById('btn-cutscene-next'),
       gameoverOverlay: document.getElementById('gameover-overlay'),
       gameoverSummary: document.getElementById('gameover-summary'),
     };
 
     this.maxLogEntries = 26;
+    this._cutscene = null;
+    this._riddleState = null;
 
     this.el.restBtn.addEventListener('click', () => callbacks.onRest());
     document.getElementById('btn-sheet').addEventListener('click', () => callbacks.onToggleSheet());
@@ -85,6 +123,22 @@ export class HUD {
     document.getElementById('btn-switch-hero-dead').addEventListener('click', () => {
       this.el.gameoverOverlay.classList.add('hidden');
       this.toggleHeroModal(true);
+    });
+
+    document.getElementById('btn-close-riddle').addEventListener('click', () => this.closeRiddleModal());
+    document.getElementById('btn-riddle-leave').addEventListener('click', () => this.closeRiddleModal());
+    this.el.riddleKeyBtn.addEventListener('click', () => {
+      if (this._riddleState && this._riddleState.onUseKey) {
+        this._riddleState.onUseKey();
+      }
+    });
+
+    this.el.cutsceneNextBtn.addEventListener('click', () => this.advanceCutscene());
+    document.getElementById('btn-cutscene-skip').addEventListener('click', () => this.skipCutscene());
+    this.el.cutsceneOverlay.addEventListener('click', (e) => {
+      if (e.target === this.el.cutsceneOverlay || e.target.closest('.cutscene-dialogue-box')) {
+        if (!e.target.closest('button')) this.advanceCutscene();
+      }
     });
 
     // Click outside sheet card to dismiss cleanly
@@ -241,7 +295,7 @@ export class HUD {
     }
   }
 
-  update(player, floorName, depth, interactPrompt, currentZone) {
+  update(player, floorName, depth, interactPrompt, currentZone, map = null) {
     if (!this._prev) this._prev = {};
     const prev = this._prev;
 
@@ -269,6 +323,35 @@ export class HUD {
     }
 
     const modalOpen = this.isAnyModalOpen();
+
+    if (map) {
+      const tomesStr = `${map.tomesFound || 0} / ${map.tomesTotal || 3}`;
+      if (prev.tomesStr !== tomesStr) {
+        prev.tomesStr = tomesStr;
+        this.el.tomesFloor.textContent = tomesStr;
+      }
+    }
+    const renownStr = String(player.renown || 0);
+    if (prev.renownStr !== renownStr) {
+      prev.renownStr = renownStr;
+      this.el.renown.textContent = renownStr;
+    }
+    const rankStr = player.renownRank;
+    if (prev.rankStr !== rankStr) {
+      prev.rankStr = rankStr;
+      this.el.renownRank.textContent = rankStr;
+    }
+    const keyCount = player.keys || 0;
+    if (prev.keyCount !== keyCount) {
+      prev.keyCount = keyCount;
+      this.el.keys.textContent = String(keyCount);
+      this.el.keysRow.classList.toggle('hidden', keyCount <= 0);
+    }
+    const showTracker = !modalOpen;
+    if (prev.showTracker !== showTracker) {
+      prev.showTracker = showTracker;
+      this.el.avowedTracker.classList.toggle('hidden', !showTracker);
+    }
 
     if (currentZone) {
       const rName = currentZone.name;
@@ -452,6 +535,7 @@ export class HUD {
     }
     statChips.push(
       `<span class="sheet-stat-chip sheet-stat-chip--rations">Rations <strong>${player.rations}</strong></span>`,
+      `<span class="sheet-stat-chip sheet-stat-chip--rations">Renown <strong>${player.renown} · ${player.renownRank}</strong></span>`,
       `<span class="sheet-stat-chip">Attack <strong>${player.minDamage}–${player.maxDamage}</strong></span>`,
       `<span class="sheet-stat-chip">XP <strong>${player.xp} / ${player.xpToNext}</strong></span>`
     );
@@ -500,6 +584,21 @@ export class HUD {
       })
       .join('');
 
+    const tomes = player.recoveredTomes || [];
+    this.el.sheetTomesWrap.classList.toggle('hidden', tomes.length === 0);
+    this.el.sheetTomesList.innerHTML = tomes
+      .map(
+        (t) => `
+          <div class="sheet-tome-item">
+            <div>
+              <div class="sheet-tome-title">${t.title}</div>
+              <div class="sheet-tome-note">${t.note}</div>
+            </div>
+          </div>
+        `
+      )
+      .join('');
+
     const passives = sheet.passives || [];
     this.el.sheetPassivesWrap.classList.toggle('hidden', passives.length === 0);
     this.el.sheetPassivesList.innerHTML = passives
@@ -512,6 +611,135 @@ export class HUD {
         `
       )
       .join('');
+  }
+
+  openRiddleModal(lock, player, handlers) {
+    this._riddleState = { lock, ...handlers };
+    this.el.riddleTitle.textContent = `Sealed Vault — ${lock.roomName}`;
+    this.el.riddleInscription.textContent = lock.riddle.inscription;
+    this.el.riddlePrompt.textContent = lock.riddle.prompt;
+    this.el.riddleFeedback.classList.add('hidden');
+    this.el.riddleFeedback.textContent = '';
+
+    this.el.riddleChoices.innerHTML = '';
+    lock.riddle.choices.forEach((choiceText, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'riddle-choice-btn';
+      btn.textContent = choiceText;
+      btn.addEventListener('click', () => {
+        if (this._riddleState && this._riddleState.onAnswer) {
+          this._riddleState.onAnswer(idx);
+        }
+      });
+      this.el.riddleChoices.appendChild(btn);
+    });
+
+    const hasKey = player.keys > 0;
+    this.el.riddleKeyBtn.classList.toggle('hidden', !hasKey);
+    if (hasKey) {
+      this.el.riddleKeyBtn.textContent = `Use Third Eye Seal Key (${player.keys})`;
+    }
+
+    this.toggleHeroModal(false);
+    this.toggleSheetModal(false);
+    this.el.riddleModal.classList.remove('hidden');
+  }
+
+  showRiddleFeedback(message) {
+    this.el.riddleFeedback.textContent = message;
+    this.el.riddleFeedback.className = 'riddle-feedback riddle-feedback--wrong';
+    this.el.riddleFeedback.classList.remove('hidden');
+  }
+
+  closeRiddleModal() {
+    this._riddleState = null;
+    this.el.riddleModal.classList.add('hidden');
+  }
+
+  isRiddleModalOpen() {
+    return !this.el.riddleModal.classList.contains('hidden');
+  }
+
+  playCutscene(script, hero, assets, onComplete = null) {
+    if (!script || !script.lines || script.lines.length === 0) {
+      if (onComplete) onComplete();
+      return;
+    }
+
+    const npcId = script.npcId || 'aivenmore';
+    const npcSpec = getPortraitSpec(npcId);
+    const playerSpec = getPortraitSpec(hero.id);
+
+    this.el.cutsceneNpcImg.src = assets.getPortraitUrl(npcId);
+    this.el.cutsceneNpcImg.alt = script.npcName;
+    this.el.cutsceneNpcImg.classList.toggle('cutscene-portrait--flip', Boolean(npcSpec.flipForLeft));
+
+    this.el.cutscenePlayerImg.src = assets.getPortraitUrl(hero.id);
+    this.el.cutscenePlayerImg.alt = hero.fullName;
+    this.el.cutscenePlayerImg.classList.toggle('cutscene-portrait--flip', Boolean(playerSpec.flipForRight));
+
+    this._cutscene = {
+      script,
+      hero,
+      index: 0,
+      onComplete,
+    };
+
+    this.toggleHeroModal(false);
+    this.toggleSheetModal(false);
+    this.closeRiddleModal();
+    this.el.cutsceneOverlay.classList.remove('hidden');
+    this._renderCutsceneLine();
+  }
+
+  _renderCutsceneLine() {
+    if (!this._cutscene) return;
+    const { script, hero, index } = this._cutscene;
+    const line = script.lines[index];
+    if (!line) {
+      this.skipCutscene();
+      return;
+    }
+
+    const isPlayer = line.speaker === 'player';
+    this.el.cutsceneSpeaker.textContent = isPlayer ? hero.fullName : script.npcName;
+    this.el.cutsceneSpeaker.classList.toggle('cutscene-speaker--player', isPlayer);
+    this.el.cutsceneRole.textContent = isPlayer ? hero.classTitle : script.npcTitle;
+    this.el.cutsceneProgress.textContent = `${index + 1} / ${script.lines.length}`;
+    this.el.cutsceneText.innerHTML = formatDialogueHtml(line.text);
+
+    this.el.cutsceneNpcWrap.classList.toggle('cutscene-portrait-wrap--speaking', !isPlayer);
+    this.el.cutsceneNpcWrap.classList.toggle('cutscene-portrait-wrap--listening', isPlayer);
+    this.el.cutscenePlayerWrap.classList.toggle('cutscene-portrait-wrap--speaking', isPlayer);
+    this.el.cutscenePlayerWrap.classList.toggle('cutscene-portrait-wrap--listening', !isPlayer);
+
+    const isLast = index >= script.lines.length - 1;
+    this.el.cutsceneNextBtn.innerHTML = isLast
+      ? 'Begin <kbd>Space</kbd>'
+      : 'Continue <kbd>Space</kbd>';
+  }
+
+  advanceCutscene() {
+    if (!this._cutscene) return;
+    this._cutscene.index += 1;
+    if (this._cutscene.index >= this._cutscene.script.lines.length) {
+      this.skipCutscene();
+    } else {
+      this._renderCutsceneLine();
+    }
+  }
+
+  skipCutscene() {
+    if (!this._cutscene) return;
+    const cb = this._cutscene.onComplete;
+    this._cutscene = null;
+    this.el.cutsceneOverlay.classList.add('hidden');
+    if (cb) cb();
+  }
+
+  isCutsceneOpen() {
+    return !this.el.cutsceneOverlay.classList.contains('hidden');
   }
 
   toggleSheetModal(force) {
@@ -547,6 +775,11 @@ export class HUD {
   }
 
   isAnyModalOpen() {
-    return this.isHeroModalOpen() || this.isSheetModalOpen();
+    return (
+      this.isHeroModalOpen() ||
+      this.isSheetModalOpen() ||
+      this.isRiddleModalOpen() ||
+      this.isCutsceneOpen()
+    );
   }
 }

@@ -232,6 +232,7 @@ export class Renderer {
       map,
       player,
       enemies,
+      nests = [],
       loot,
       projectiles,
       effects,
@@ -306,8 +307,10 @@ export class Renderer {
     // Pass 3: Batched fog-of-war & dynamic torchlight shading
     this._drawLightingAndFog(ctx, map, startX, endX, startY, endY, cam, tileSize, flicker);
 
-    // Pass 4: Flickering wall torches
+    // Pass 4: Flickering wall torches, locked Savras door seals, & searchable container glints
     this._drawTorches(ctx, map, cam, tileSize, timeSec);
+    this._drawLockedDoorSeals(ctx, map, startX, endX, startY, endY, cam, tileSize, timeSec);
+    this._drawSearchableGlints(ctx, map, cam, tileSize, timeSec);
 
     // Pass 5: Click-to-move waypoints & hovered tile highlight
     if (player.path.length > 0) {
@@ -342,7 +345,15 @@ export class Renderer {
       }
     }
 
-    // Pass 6: Visible loot pickups
+    // Pass 6: Visible destructible Brood Nests & loot pickups
+    for (const nest of nests) {
+      if (nest.dead) continue;
+      const nx = Math.floor(nest.x);
+      const ny = Math.floor(nest.y);
+      if (!map.inBounds(nx, ny) || !map.visible[map.idx(nx, ny)]) continue;
+      this._drawBroodNest(ctx, nest, cam, tileSize, player.targetEnemy === nest, timeSec);
+    }
+
     for (const item of loot) {
       const ix = Math.floor(item.x);
       const iy = Math.floor(item.y);
@@ -1009,13 +1020,205 @@ export class Renderer {
     }
   }
 
+  _drawLockedDoorSeals(ctx, map, startX, endX, startY, endY, cam, tileSize, timeSec) {
+    if (!map.lockedDoors || map.lockedDoors.size === 0) return;
+    const pulse = 0.72 + Math.sin(timeSec * 4.2) * 0.28;
+
+    for (const lock of map.lockedDoors.values()) {
+      if (lock.unlocked) continue;
+      if (lock.x < startX || lock.x > endX || lock.y < startY || lock.y > endY) continue;
+      const idx = map.idx(lock.x, lock.y);
+      if (!map.explored[idx]) continue;
+
+      const px = (lock.x + 0.5) * tileSize - cam.x;
+      const py = (lock.y + 0.5) * tileSize - cam.y;
+
+      ctx.save();
+      const grad = ctx.createRadialGradient(px, py, 2, px, py, tileSize * 0.52);
+      grad.addColorStop(0, `rgba(255, 214, 96, ${(0.55 * pulse).toFixed(2)})`);
+      grad.addColorStop(0.55, `rgba(214, 154, 42, ${(0.22 * pulse).toFixed(2)})`);
+      grad.addColorStop(1, 'rgba(214, 154, 42, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(px, py, tileSize * 0.52, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Savras Third Eye golden medallion on the locked door
+      ctx.strokeStyle = `rgba(255, 224, 128, ${(0.9 * pulse).toFixed(2)})`;
+      ctx.fillStyle = 'rgba(28, 18, 10, 0.88)';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.ellipse(px, py, 10, 6.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffe58f';
+      ctx.beginPath();
+      ctx.arc(px, py, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  _drawSearchableGlints(ctx, map, cam, tileSize, timeSec) {
+    if (!map.searchables || map.searchables.length === 0) return;
+
+    for (const s of map.searchables) {
+      if (s.searched) continue;
+      const tx = Math.floor(s.cx);
+      const ty = Math.floor(s.cy);
+      // Check if container or any adjacent tile is currently visible
+      let vis = map.inBounds(tx, ty) && map.visible[map.idx(tx, ty)] === 1;
+      if (!vis) {
+        for (let dy = -1; dy <= 1 && !vis; dy++) {
+          for (let dx = -1; dx <= 1 && !vis; dx++) {
+            const nx = tx + dx;
+            const ny = ty + dy;
+            if (map.inBounds(nx, ny) && map.visible[map.idx(nx, ny)] === 1) vis = true;
+          }
+        }
+      }
+      if (!vis) continue;
+
+      const px = s.cx * tileSize - cam.x;
+      const py = s.cy * tileSize - cam.y;
+      if (px < -tileSize || px > this.width + tileSize || py < -tileSize || py > this.height + tileSize) {
+        continue;
+      }
+
+      const phase = timeSec * 3.8 + s.id * 1.7;
+      const pulse = 0.45 + Math.sin(phase) * 0.55;
+      const isSpecial = s.rewardKind === 'tome' || s.rewardKind === 'key';
+      const r = (isSpecial ? 6.5 : 4.5) * (0.75 + pulse * 0.35);
+
+      ctx.save();
+      ctx.translate(px, py - 4);
+      ctx.globalAlpha = 0.45 + pulse * 0.5;
+      ctx.fillStyle = isSpecial ? '#ffe27a' : '#e8d8b5';
+      // Four-point star sparkle
+      ctx.beginPath();
+      ctx.moveTo(0, -r);
+      ctx.lineTo(r * 0.28, -r * 0.28);
+      ctx.lineTo(r, 0);
+      ctx.lineTo(r * 0.28, r * 0.28);
+      ctx.lineTo(0, r);
+      ctx.lineTo(-r * 0.28, r * 0.28);
+      ctx.lineTo(-r, 0);
+      ctx.lineTo(-r * 0.28, -r * 0.28);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  _drawBroodNest(ctx, nest, cam, tileSize, isTargeted, timeSec) {
+    const px = nest.x * tileSize - cam.x;
+    const py = nest.y * tileSize - cam.y;
+    const dw = nest.drawW * tileSize;
+    const dh = nest.drawH * tileSize;
+    const r = nest.radius * tileSize;
+    const pulse = 0.65 + Math.sin(nest.pulsePhase) * 0.35;
+
+    if (isTargeted) {
+      ctx.strokeStyle = 'rgba(232, 68, 60, 0.92)';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.ellipse(px, py + r * 0.15, r + 6, r * 0.78 + 4, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    if (nest.isMindSlivered) {
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(timeSec * 2.2);
+      ctx.strokeStyle = 'rgba(176, 98, 255, 0.85)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 4, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Ground shadow
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+    ctx.beginPath();
+    ctx.ellipse(px, py + dh * 0.22, dw * 0.44, dh * 0.28, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Slate & timber rubble pile sprite
+    const sprite = this.assets.getFurniture(nest.spriteKey);
+    if (sprite) {
+      ctx.drawImage(sprite, px - dw / 2, py - dh / 2, dw, dh);
+    } else {
+      ctx.fillStyle = '#575049';
+      ctx.beginPath();
+      ctx.arc(px, py, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Warm mechanical brood glow pulsing from within the rubble cracks
+    const glowGrad = ctx.createRadialGradient(px, py, 2, px, py, r * 0.95);
+    glowGrad.addColorStop(0, `rgba(255, 168, 52, ${(0.42 * pulse).toFixed(2)})`);
+    glowGrad.addColorStop(0.6, `rgba(210, 96, 22, ${(0.18 * pulse).toFixed(2)})`);
+    glowGrad.addColorStop(1, 'rgba(180, 72, 16, 0)');
+    ctx.fillStyle = glowGrad;
+    ctx.beginPath();
+    ctx.arc(px, py, r * 0.95, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Faint golden glint if a hidden Third Eye Tome is buried inside this nest
+    if (nest.tome) {
+      const sp = 4.5 + Math.sin(timeSec * 5 + nest.id) * 1.6;
+      ctx.save();
+      ctx.translate(px + r * 0.28, py - r * 0.2);
+      ctx.fillStyle = 'rgba(255, 226, 122, 0.88)';
+      ctx.beginPath();
+      ctx.arc(0, 0, sp * 0.55, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    if (nest.hitFlash > 0) {
+      ctx.fillStyle = 'rgba(255, 236, 200, 0.45)';
+      ctx.beginPath();
+      ctx.arc(px, py, r * 0.85, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Nest HP bar (always shown once damaged or targeted)
+    if (nest.hp < nest.maxHp || isTargeted) {
+      const bw = 46;
+      const bh = 5;
+      const bx = px - bw / 2;
+      const by = py - dh * 0.48 - 8;
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.84)';
+      ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
+      ctx.fillStyle = '#d98829';
+      ctx.fillRect(bx, by, Math.max(0, (nest.hp / nest.maxHp) * bw), bh);
+    }
+  }
+
   _drawLoot(ctx, item, cam, tileSize, timeSec) {
     const px = item.x * tileSize - cam.x;
     const py = item.y * tileSize - cam.y + Math.sin(timeSec * 3.6 + item.x * 1.7) * 1.3;
 
     let spriteKey = null;
     let drawScale = 0.54;
-    if (item.kind === 'gold') {
+    if (item.kind === 'tome') {
+      spriteKey = (item.tome && item.tome.color) || 'book_yellow';
+      drawScale = 0.62;
+      // Golden Savras halo beneath hidden Third Eye tomes
+      const pulse = 0.72 + Math.sin(timeSec * 4.5 + item.x) * 0.28;
+      const grad = ctx.createRadialGradient(px, py, 2, px, py, tileSize * 0.48);
+      grad.addColorStop(0, `rgba(255, 224, 118, ${(0.58 * pulse).toFixed(2)})`);
+      grad.addColorStop(0.6, `rgba(218, 164, 48, ${(0.22 * pulse).toFixed(2)})`);
+      grad.addColorStop(1, 'rgba(218, 164, 48, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(px, py, tileSize * 0.48, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (item.kind === 'gold') {
       const amt = item.amount || 10;
       if (amt < 15) {
         spriteKey = 'gold_small';
@@ -1048,6 +1251,29 @@ export class Renderer {
     if (sprite) {
       const drawSize = tileSize * drawScale;
       ctx.drawImage(sprite, px - drawSize / 2, py - drawSize / 2, drawSize, drawSize);
+      return;
+    }
+
+    if (item.kind === 'key') {
+      // Gleaming Third Eye crystal-gold seal key
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.strokeStyle = '#ffe082';
+      ctx.fillStyle = '#c8922c';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(-4, 0, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(9, 0);
+      ctx.moveTo(6, 0);
+      ctx.lineTo(6, 3.5);
+      ctx.moveTo(9, 0);
+      ctx.lineTo(9, 3.5);
+      ctx.stroke();
+      ctx.restore();
       return;
     }
 
@@ -1751,7 +1977,7 @@ export class Renderer {
           } else if (tile === TILE.FURNITURE) {
             mctx.fillStyle = map.visible[idx] ? '#4c3c2e' : '#2a221b';
           } else if (tile === TILE.DOOR_CLOSED) {
-            mctx.fillStyle = '#c9883a';
+            mctx.fillStyle = map.getDoorLock(x, y) ? '#ffd65a' : '#c9883a';
           } else if (tile === TILE.DOOR_OPEN) {
             mctx.fillStyle = '#735634';
           } else if (tile === TILE.STAIRS_DOWN) {

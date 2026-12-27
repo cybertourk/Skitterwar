@@ -1,8 +1,10 @@
 import { HERO_MANIFEST } from '../assets/tileManifest.js';
 import { CONFIG } from '../config.js';
+import { CUTSCENES } from '../data/LoreData.js';
 import { AssetLoader } from '../engine/AssetLoader.js';
 import { Camera } from '../engine/Camera.js';
 import { Input } from '../engine/Input.js';
+import { BroodNest } from '../entities/BroodNest.js';
 import { Enemy } from '../entities/Enemy.js';
 import { Player } from '../entities/Player.js';
 import { Renderer } from '../render/Renderer.js';
@@ -42,12 +44,16 @@ export class Game {
     this.map = null;
     this.player = null;
     this.enemies = [];
+    this.nests = [];
     this.loot = [];
     this.projectiles = [];
     this.effects = [];
     this.floatingTexts = [];
     this.hoverTile = null;
     this.currentZone = null;
+    this.usedTomeIds = new Set();
+    this.usedRiddleIds = new Set();
+    this.playedCutscenes = new Set();
 
     this._lastVisTileX = -1;
     this._lastVisTileY = -1;
@@ -60,7 +66,7 @@ export class Game {
     this._perfWindowStart = 0;
 
     this.hud = new HUD({
-      onNewRun: () => this.startNewRun(),
+      onNewRun: () => this.startNewRun(this.selectedHeroId, false),
       onSelectHero: (heroId) => this.selectHero(heroId),
       onToggleSheet: () => this.toggleCharacterSheet(),
       onRest: () => this.restAtCamp(),
@@ -93,7 +99,7 @@ export class Game {
     this.input.onCanvasClick = (sx, sy) => this.handleCanvasClick(sx, sy);
     this.input.onKeyAction = (code) => this.handleKeyAction(code);
 
-    this.startNewRun(this.selectedHeroId);
+    this.startNewRun(this.selectedHeroId, false);
     this.hud.toggleHeroModal(true);
 
     this._running = true;
@@ -105,26 +111,42 @@ export class Game {
   selectHero(heroId) {
     this.selectedHeroId = heroId;
     this.hud.toggleHeroModal(false);
-    this.startNewRun(heroId);
+    this.startNewRun(heroId, true);
   }
 
-  startNewRun(heroId = this.selectedHeroId) {
+  _playCutsceneOnce(baseKey) {
+    const heroKey = `${baseKey}_${this.player.heroId}`;
+    if (this.playedCutscenes.has(baseKey)) return;
+    const script = CUTSCENES[heroKey] || CUTSCENES[`${baseKey}_corval`];
+    if (!script) return;
+    this.playedCutscenes.add(baseKey);
+    this.hud.playCutscene(script, this.player.hero, this.assets);
+  }
+
+  startNewRun(heroId = this.selectedHeroId, playIntro = false) {
     this.selectedHeroId = heroId;
     this.depth = 1;
     this.floors.clear();
     this.usedRoomNames = new Set();
+    this.usedTomeIds = new Set();
+    this.usedRiddleIds = new Set();
+    this.playedCutscenes = new Set();
     this.player = new Player(0, 0, heroId);
     this.hud.clearLog();
     this.hud.setActiveHero(this.player.hero, this.assets);
     this._enterFloor(1, 'fromAbove');
     this.hud.log(
-      `Weeks after the Barn Door incident, the Great Readers dispatch ${this.player.hero.fullName} into Candlekeep's lower levels.`,
+      `Great Reader A’lai Aivenmore dispatches ${this.player.hero.fullName} into Candlekeep’s lower levels.`,
       'system'
     );
     this.hud.log(
-      `Unculled Skitterwidgets and Kiddywidgets have overrun the ${this.map.displayName}.`,
+      `Destroy Skitterwidget Brood Nests and recover ${this.map.tomesTotal} hidden Benign Order of the Third Eye tomes on this level.`,
       'default'
     );
+
+    if (playIntro) {
+      this._playCutsceneOnce('intro');
+    }
   }
 
   _refreshVisibility(force = false) {
@@ -145,6 +167,7 @@ export class Game {
       this.floors.set(this.depth, {
         map: this.map,
         enemies: this.enemies,
+        nests: this.nests,
         loot: this.loot,
       });
     }
@@ -155,17 +178,26 @@ export class Game {
     if (saved) {
       this.map = saved.map;
       this.enemies = saved.enemies;
+      this.nests = saved.nests || [];
       this.loot = saved.loot;
     } else {
       if (!this.usedRoomNames) this.usedRoomNames = new Set();
-      this.map = generateDungeon(targetDepth, { usedRoomNames: this.usedRoomNames });
+      this.map = generateDungeon(targetDepth, {
+        usedRoomNames: this.usedRoomNames,
+        usedTomeIds: this.usedTomeIds,
+        usedRiddleIds: this.usedRiddleIds,
+      });
       this.enemies = this.map.enemySpawns.map(
         (s) => new Enemy(s.x, s.y, s.kind, targetDepth)
+      );
+      this.nests = this.map.nestSpawns.map(
+        (n) => new BroodNest(n.x, n.y, n.size, targetDepth, n.tome)
       );
       this.loot = this.map.lootSpawns.map((l) => ({ ...l }));
       this.floors.set(targetDepth, {
         map: this.map,
         enemies: this.enemies,
+        nests: this.nests,
         loot: this.loot,
       });
     }
@@ -188,6 +220,10 @@ export class Game {
     );
   }
 
+  _getCombatTargets() {
+    return this.nests.length > 0 ? [...this.enemies, ...this.nests] : this.enemies;
+  }
+
   toggleCharacterSheet(force) {
     const willOpen =
       typeof force === 'boolean' ? force : !this.hud.isSheetModalOpen();
@@ -198,6 +234,22 @@ export class Game {
   }
 
   handleKeyAction(code) {
+    if (this.hud.isCutsceneOpen()) {
+      if (code === 'Space' || code === 'Enter') {
+        this.hud.advanceCutscene();
+      } else if (code === 'Escape') {
+        this.hud.skipCutscene();
+      }
+      return;
+    }
+
+    if (this.hud.isRiddleModalOpen()) {
+      if (code === 'Escape') {
+        this.hud.closeRiddleModal();
+      }
+      return;
+    }
+
     if (code === 'KeyM') {
       this.hud.toggleMinimap();
       return;
@@ -225,6 +277,7 @@ export class Game {
       this.hud.toggleHeroModal(false);
       this.hud.toggleSheetModal(false);
       this.hud.toggleAssetDrawer(false);
+      this.hud.closeRiddleModal();
       return;
     }
 
@@ -232,7 +285,7 @@ export class Game {
 
     if (this.player.dead) {
       if (code === 'Enter' || code === 'Space') {
-        this.startNewRun();
+        this.startNewRun(this.selectedHeroId, false);
       }
       return;
     }
@@ -262,28 +315,29 @@ export class Game {
     const clickWorldTileX = world.worldX / CONFIG.TILE_SIZE;
     const clickWorldTileY = world.worldY / CONFIG.TILE_SIZE;
 
-    // 1. Clicked on a visible enemy
-    const clickedEnemy = this.enemies.find((e) => {
+    // 1. Clicked on a visible enemy or destructible Brood Nest
+    const clickedTarget = this._getCombatTargets().find((e) => {
       if (e.dead) return false;
       const ex = Math.floor(e.x);
       const ey = Math.floor(e.y);
       if (!this.map.inBounds(ex, ey) || !this.map.visible[this.map.idx(ex, ey)]) return false;
-      return Math.hypot(e.x - clickWorldTileX, e.y - clickWorldTileY) <= 0.72;
+      const hitRadius = e.isNest ? e.radius + 0.35 : 0.72;
+      return Math.hypot(e.x - clickWorldTileX, e.y - clickWorldTileY) <= hitRadius;
     });
 
-    if (clickedEnemy) {
-      this.player.targetEnemy = clickedEnemy;
+    if (clickedTarget) {
+      this.player.targetEnemy = clickedTarget;
       this.player.path = [];
-      const dist = Math.hypot(clickedEnemy.x - this.player.x, clickedEnemy.y - this.player.y);
-      if (dist <= this.player.attackRange && this._hasClearShot(clickedEnemy)) {
-        this._fireHeroAttack(clickedEnemy);
+      const dist = Math.hypot(clickedTarget.x - this.player.x, clickedTarget.y - this.player.y);
+      if (dist <= this.player.attackRange && this._hasClearShot(clickedTarget)) {
+        this._fireHeroAttack(clickedTarget);
       } else {
         this.player.path = findPath(
           this.map,
           this.player.tileX,
           this.player.tileY,
-          Math.floor(clickedEnemy.x),
-          Math.floor(clickedEnemy.y),
+          Math.floor(clickedTarget.x),
+          Math.floor(clickedTarget.y),
           true
         );
       }
@@ -292,7 +346,7 @@ export class Game {
 
     if (!this.map.inBounds(world.tx, world.ty)) return;
 
-    // 2. Adjacent door click
+    // 2. Adjacent door click (supports normal & Savras locked doors)
     const clickedTile = this.map.getTile(world.tx, world.ty);
     const tileDist = Math.hypot(
       world.tx + 0.5 - this.player.x,
@@ -301,6 +355,19 @@ export class Game {
 
     if (isDoorTile(clickedTile) && tileDist <= 1.85) {
       this._toggleDoorAt(world.tx, world.ty);
+      return;
+    }
+
+    // 2b. Adjacent searchable furniture click
+    const clickedSearchable = this.map.searchables.find((s) => {
+      if (s.searched) return false;
+      const inside =
+        world.tx >= s.x && world.tx < s.x + s.w && world.ty >= s.y && world.ty < s.y + s.h;
+      if (!inside) return false;
+      return Math.hypot(s.cx - this.player.x, s.cy - this.player.y) <= 2.1;
+    });
+    if (clickedSearchable) {
+      this._searchContainer(clickedSearchable);
       return;
     }
 
@@ -516,7 +583,7 @@ export class Game {
       this.camera.triggerShake(5.5, 0.16);
 
       let hits = 0;
-      for (const enemy of this.enemies) {
+      for (const enemy of this._getCombatTargets()) {
         if (enemy.dead) continue;
         const d = Math.hypot(enemy.x - this.player.x, enemy.y - this.player.y);
         if (d <= spec.radius) {
@@ -549,7 +616,7 @@ export class Game {
 
       this.hud.log(
         hits > 0
-          ? `Wither and Bloom erupts from The Tenebris Devoratem — ${hits} foe${hits === 1 ? '' : 's'} withered${healed > 0 ? ` (+${healed} HP)` : ''}!`
+          ? `Wither and Bloom erupts from The Tenebris Devoratem — ${hits} target${hits === 1 ? '' : 's'} withered${healed > 0 ? ` (+${healed} HP)` : ''}!`
           : 'Dark purple smoke of Wither and Bloom unfurls — no foes nearby to siphon.',
         'combat'
       );
@@ -572,7 +639,7 @@ export class Game {
     this.camera.triggerShake(6, 0.16);
 
     let hits = 0;
-    for (const enemy of this.enemies) {
+    for (const enemy of this._getCombatTargets()) {
       if (enemy.dead) continue;
       const d = Math.hypot(enemy.x - this.player.x, enemy.y - this.player.y);
       if (d <= nova.radius) {
@@ -584,7 +651,7 @@ export class Game {
 
     this.hud.log(
       hits > 0
-        ? `${nova.name} blasts ${hits} foe${hits === 1 ? '' : 's'}!`
+        ? `${nova.name} blasts ${hits} target${hits === 1 ? '' : 's'}!`
         : `${nova.name} ripples through the stone halls.`,
       'combat'
     );
@@ -611,7 +678,7 @@ export class Game {
     // Aim the directional purple Thunderwave shockwave toward the nearest construct in range (or facing dir)
     let shoveAngle = this.player.facingAngle;
     let nearestDist = spec.radius + 1;
-    for (const enemy of this.enemies) {
+    for (const enemy of this._getCombatTargets()) {
       if (enemy.dead) continue;
       const d = Math.hypot(enemy.x - this.player.x, enemy.y - this.player.y);
       if (d <= spec.radius && d < nearestDist) {
@@ -641,7 +708,7 @@ export class Game {
 
     const pushDist = spec.pushDist + (meta ? 0.85 : 0);
     let pushed = 0;
-    for (const enemy of this.enemies) {
+    for (const enemy of this._getCombatTargets()) {
       if (enemy.dead) continue;
       const dx = enemy.x - this.player.x;
       const dy = enemy.y - this.player.y;
@@ -651,7 +718,9 @@ export class Game {
         enemy.applyStagger(meta ? 0.85 : 0.6);
         const forceDmg = Math.round(this.player.minDamage * (enemy.isMindSlivered ? 0.85 : 0.65));
         this._damageEnemy(enemy, forceDmg, false, 'force');
-        this._spawnFloatingText(enemy.x, enemy.y - 0.72, 'SHOVED!', '#caa6ff', false);
+        if (!enemy.isNest) {
+          this._spawnFloatingText(enemy.x, enemy.y - 0.72, 'SHOVED!', '#caa6ff', false);
+        }
         pushed++;
       }
     }
@@ -912,6 +981,12 @@ export class Game {
       return;
     }
 
+    const searchable = this._findNearestSearchable(1.85);
+    if (searchable) {
+      this._searchContainer(searchable);
+      return;
+    }
+
     const foe = this._findNearestVisibleEnemy(this.player.attackRange);
     if (foe && this._hasClearShot(foe)) {
       this._fireHeroAttack(foe);
@@ -919,6 +994,13 @@ export class Game {
   }
 
   _toggleDoorAt(tx, ty) {
+    const lock = this.map.getDoorLock(tx, ty);
+    if (lock) {
+      this.player.path = [];
+      this._openLockedDoor(lock);
+      return;
+    }
+
     if (this.map.getTile(tx, ty) === TILE.DOOR_OPEN) {
       const playerInside = this.player.tileX === tx && this.player.tileY === ty;
       const enemyInside = this.enemies.some(
@@ -940,6 +1022,235 @@ export class Game {
     }
   }
 
+  _openLockedDoor(lock) {
+    this.hud.openRiddleModal(lock, this.player, {
+      onUseKey: () => {
+        if (this.player.keys <= 0) return;
+        this.player.keys -= 1;
+        this.map.unlockDoor(lock.x, lock.y);
+        this.hud.closeRiddleModal();
+        this._refreshVisibility(true);
+        this.effects.push({
+          kind: 'rest_glow',
+          x: lock.x + 0.5,
+          y: lock.y + 0.5,
+          maxRadius: 1.5,
+          life: 0.55,
+          maxLife: 0.55,
+        });
+        this._spawnFloatingText(lock.x + 0.5, lock.y + 0.2, 'SEAL KEY USED!', '#ffe488', true);
+        this.hud.log(`Used a Third Eye Seal Key to unlock ${lock.roomName}!`, 'loot');
+      },
+      onAnswer: (choiceIdx) => {
+        if (choiceIdx === lock.riddle.answerIndex) {
+          this.map.unlockDoor(lock.x, lock.y);
+          this.hud.closeRiddleModal();
+          this._refreshVisibility(true);
+          this.effects.push({
+            kind: 'rest_glow',
+            x: lock.x + 0.5,
+            y: lock.y + 0.5,
+            maxRadius: 1.7,
+            life: 0.65,
+            maxLife: 0.65,
+          });
+          this._spawnFloatingText(lock.x + 0.5, lock.y + 0.2, 'WARD UNSEALED!', '#ffe488', true);
+          this.hud.log(lock.riddle.successText, 'loot');
+          const renownRes = this.player.addRenown(10);
+          this._awardXp(25);
+          if (renownRes.rankedUp) {
+            this._spawnFloatingText(
+              this.player.x,
+              this.player.y - 0.9,
+              `RANK: ${renownRes.rankTitle.toUpperCase()}`,
+              '#ffe28a',
+              true
+            );
+            this.hud.log(`Avowed Standing Raised: ${renownRes.rankTitle}!`, 'loot');
+          }
+        } else {
+          // Non-lethal divination ward shock for a wrong guess
+          const shock = Math.min(6, Math.max(0, Math.floor(this.player.hp) - 1));
+          if (shock > 0) {
+            this.player.hp -= shock;
+            this.player.hitFlash = 0.16;
+          }
+          this.camera.triggerShake(3.5, 0.12);
+          this.hud.showRiddleFeedback(
+            shock > 0
+              ? `Incorrect! Savras’s crystal eye jolts you (-${shock} HP). Ponder the riddle or search nearby chambers for a Seal Key.`
+              : 'Incorrect! Ponder the riddle again or search nearby chambers for a Third Eye Seal Key.'
+          );
+          this.hud.log('The Third Eye seal rejects the false answer with a sharp arcane spark.', 'danger');
+        }
+      },
+    });
+  }
+
+  _findNearestSearchable(maxDist) {
+    if (!this.map || !this.map.searchables) return null;
+    let best = null;
+    let bestDist = maxDist;
+    for (const s of this.map.searchables) {
+      if (s.searched) continue;
+      // Compute distance to closest point of furniture bounding box
+      const clampedX = Math.max(s.x, Math.min(this.player.x, s.x + s.w));
+      const clampedY = Math.max(s.y, Math.min(this.player.y, s.y + s.h));
+      const d = Math.hypot(this.player.x - clampedX, this.player.y - clampedY);
+      if (d < bestDist) {
+        bestDist = d;
+        best = s;
+      }
+    }
+    return best;
+  }
+
+  _searchContainer(s) {
+    if (!s || s.searched) return;
+    s.searched = true;
+
+    if (s.rewardKind === 'tome' && s.tome) {
+      this.hud.log(`You uncover a false compartment inside the ${s.label}!`, 'system');
+      this._collectTome(s.tome, s.cx, s.cy);
+      return;
+    }
+
+    if (s.rewardKind === 'key') {
+      this.player.keys += 1;
+      this._spawnFloatingText(s.cx, s.cy - 0.35, '+1 SEAL KEY', '#ffe488', true);
+      this.hud.log(
+        `Searched the ${s.label} — found a Third Eye Seal Key (unlocks the sealed vault door on this level)!`,
+        'loot'
+      );
+      return;
+    }
+
+    if (s.rewardKind === 'ration') {
+      this.player.rations += 1;
+      this._spawnFloatingText(s.cx, s.cy - 0.35, '+1 Ration', '#f2d59b', false);
+      this.hud.log(`Searched the ${s.label} — recovered Travel Rations.`, 'loot');
+      return;
+    }
+
+    if (s.rewardKind === 'hp_potion') {
+      this.player.hpPotions += 1;
+      this._spawnFloatingText(s.cx, s.cy - 0.35, '+1 HP Vial', '#f26a6a', false);
+      this.hud.log(`Searched the ${s.label} — found a Health Potion.`, 'loot');
+      return;
+    }
+
+    if (s.rewardKind === 'mp_potion') {
+      this.player.mpPotions += 1;
+      this._spawnFloatingText(s.cx, s.cy - 0.35, '+1 MP Vial', '#6aaeff', false);
+      this.hud.log(`Searched the ${s.label} — found a Mana Potion.`, 'loot');
+      return;
+    }
+
+    if (s.rewardKind === 'ambush') {
+      const kiddy = new Enemy(this.player.x + (s.cx - this.player.x) * 0.45, this.player.y + (s.cy - this.player.y) * 0.45, 'kiddywidget', this.depth);
+      kiddy.alerted = true;
+      this.enemies.push(kiddy);
+      const coins = 8 * this.depth;
+      this.player.gold += coins;
+      this._spawnFloatingText(s.cx, s.cy - 0.4, 'AMBUSH!', '#f09436', true);
+      this.hud.log(
+        `A Kiddywidget leaps out of the ${s.label}! (+${coins}g scattered in the dust.)`,
+        'danger'
+      );
+      return;
+    }
+
+    if (s.rewardKind === 'lore') {
+      const renownRes = this.player.addRenown(5);
+      this._spawnFloatingText(s.cx, s.cy - 0.35, '+5 Renown', '#f4d68c', false);
+      this.hud.log(
+        `Inside the ${s.label}, you find yellow-inked Savran cipher notes from 1371 DR (+5 Avowed Renown).`,
+        'system'
+      );
+      if (renownRes.rankedUp) {
+        this.hud.log(`Avowed Standing Raised: ${renownRes.rankTitle}!`, 'loot');
+      }
+      return;
+    }
+
+    const amt = s.amount || 14;
+    this.player.gold += amt;
+    this._spawnFloatingText(s.cx, s.cy - 0.35, `+${amt}g`, '#e8c05a', false);
+    this.hud.log(`Searched the ${s.label} — found ${amt} gold.`, 'loot');
+  }
+
+  _collectTome(tome, x, y) {
+    if (!tome) return;
+    this.map.tomesFound = Math.min(this.map.tomesTotal, (this.map.tomesFound || 0) + 1);
+    this.player.booksFoundTotal += 1;
+    this.player.recoveredTomes.push(tome);
+
+    const renownGain = tome.renown || 15;
+    const renownRes = this.player.addRenown(renownGain);
+    this._spawnFloatingText(x, y - 0.45, `+${renownGain} RENOWN`, '#ffe27a', true);
+    this.hud.log(
+      `Recovered Third Eye Tome (${this.map.tomesFound}/${this.map.tomesTotal}): “${tome.title}” (+${renownGain} Avowed Renown).`,
+      'loot'
+    );
+    this.hud.log(tome.note, 'system');
+    this._awardXp(20);
+
+    if (renownRes.rankedUp) {
+      this._spawnFloatingText(
+        this.player.x,
+        this.player.y - 0.92,
+        `RANK: ${renownRes.rankTitle.toUpperCase()}`,
+        '#ffe28a',
+        true
+      );
+      this.hud.log(`Avowed Standing Raised: ${renownRes.rankTitle}!`, 'loot');
+    }
+
+    if (this.player.booksFoundTotal === 1) {
+      this._playCutsceneOnce('first_tome');
+    } else if (this.map.tomesFound >= this.map.tomesTotal) {
+      const bonus = this.player.addRenown(25);
+      this._awardXp(40);
+      this.hud.log(
+        `All ${this.map.tomesTotal} Benign Order of the Third Eye tomes recovered on ${this.map.displayName}! (+25 Bonus Avowed Renown, +40 XP)`,
+        'loot'
+      );
+      if (bonus.rankedUp) {
+        this.hud.log(`Avowed Standing Raised: ${bonus.rankTitle}!`, 'loot');
+      }
+      this._playCutsceneOnce('floor_tomes_complete');
+    }
+  }
+
+  _awardXp(xpAmount) {
+    if (!xpAmount || xpAmount <= 0) return;
+    const { leveledUp, unlockedAbilities } = this.player.gainXp(xpAmount);
+    if (leveledUp) {
+      this._spawnFloatingText(
+        this.player.x,
+        this.player.y - 0.78,
+        `LEVEL ${this.player.level}!`,
+        '#f5cf6e',
+        true
+      );
+      this.hud.log(
+        `Level Up! ${this.player.hero.name} reached Level ${this.player.level} — Max HP, MP & spell power increased (Rest with a ration to recover).`,
+        'loot'
+      );
+      for (let idx = 0; idx < unlockedAbilities.length; idx++) {
+        const ab = unlockedAbilities[idx];
+        this._spawnFloatingText(
+          this.player.x,
+          this.player.y - 1.15 - idx * 0.34,
+          `UNLOCKED: ${ab.name.toUpperCase()}!`,
+          '#e4a8ff',
+          true
+        );
+        this.hud.log(`New Spell Unlocked: [${ab.key}] ${ab.name}!`, 'loot');
+      }
+    }
+  }
+
   _descendLevel() {
     const usedGrate = this.map.downTransition && this.map.downTransition.kind === 'grate';
     const nextDepth = this.depth + 1;
@@ -950,6 +1261,9 @@ export class Game {
         : `You descend the slate stairs into ${this.map.displayName}.`,
       'system'
     );
+    if (nextDepth === 2) {
+      this._playCutsceneOnce('floor_2');
+    }
   }
 
   _ascendLevel() {
@@ -1077,6 +1391,43 @@ export class Game {
       crit
     );
 
+    if (enemy.isNest) {
+      if (killed) {
+        if (this.player.targetEnemy === enemy) {
+          this.player.targetEnemy = null;
+        }
+        this._spawnTenebrisSmoke(enemy.x, enemy.y, 12, { speedMax: 2.2, embers: 8 });
+        this.camera.triggerShake(5, 0.16);
+        this.loot.push({
+          x: enemy.x - 0.2,
+          y: enemy.y + 0.1,
+          kind: 'gold',
+          amount: 14 + Math.floor(Math.random() * 14) * this.depth,
+        });
+        if (Math.random() < 0.35) {
+          this.loot.push({ x: enemy.x + 0.22, y: enemy.y + 0.12, kind: 'ration', amount: 1 });
+        }
+        if (enemy.tome) {
+          this.loot.push({
+            x: enemy.x,
+            y: enemy.y - 0.08,
+            kind: 'tome',
+            tome: enemy.tome,
+            amount: 1,
+          });
+          this._spawnFloatingText(enemy.x, enemy.y - 0.72, 'THIRD EYE TOME!', '#ffe27a', true);
+          this.hud.log(
+            `Shattered the ${enemy.name} (+${enemy.xpValue} XP) — a hidden Third Eye tome tumbles out of the rubble!`,
+            'loot'
+          );
+        } else {
+          this.hud.log(`Shattered the ${enemy.name} (+${enemy.xpValue} XP)!`, 'combat');
+        }
+        this._awardXp(enemy.xpValue);
+      }
+      return;
+    }
+
     if (enemy.kind === 'kiddywidget') {
       let alertedParents = 0;
       for (const other of this.enemies) {
@@ -1132,33 +1483,8 @@ export class Game {
         });
       }
 
-      const { leveledUp, unlockedAbilities } = this.player.gainXp(enemy.xpValue);
       this.hud.log(`Destroyed ${enemy.name} (+${enemy.xpValue} XP).`, 'combat');
-
-      if (leveledUp) {
-        this._spawnFloatingText(
-          this.player.x,
-          this.player.y - 0.78,
-          `LEVEL ${this.player.level}!`,
-          '#f5cf6e',
-          true
-        );
-        this.hud.log(
-          `Level Up! ${this.player.hero.name} reached Level ${this.player.level} — Max HP, MP & spell power increased (Rest with a ration to recover).`,
-          'loot'
-        );
-        for (let idx = 0; idx < unlockedAbilities.length; idx++) {
-          const ab = unlockedAbilities[idx];
-          this._spawnFloatingText(
-            this.player.x,
-            this.player.y - 1.15 - idx * 0.34,
-            `UNLOCKED: ${ab.name.toUpperCase()}!`,
-            '#e4a8ff',
-            true
-          );
-          this.hud.log(`New Spell Unlocked: [${ab.key}] ${ab.name}!`, 'loot');
-        }
-      }
+      this._awardXp(enemy.xpValue);
     }
   }
 
@@ -1186,7 +1512,7 @@ export class Game {
   _findNearestVisibleEnemy(maxDist, requireClearShot = false) {
     let best = null;
     let bestDist = maxDist;
-    for (const enemy of this.enemies) {
+    for (const enemy of this._getCombatTargets()) {
       if (enemy.dead) continue;
       const ex = Math.floor(enemy.x);
       const ey = Math.floor(enemy.y);
@@ -1203,7 +1529,7 @@ export class Game {
   _findSecondVisibleEnemy(excludeEnemy, maxDist) {
     let best = null;
     let bestDist = maxDist;
-    for (const enemy of this.enemies) {
+    for (const enemy of this._getCombatTargets()) {
       if (enemy.dead || enemy === excludeEnemy) continue;
       const ex = Math.floor(enemy.x);
       const ey = Math.floor(enemy.y);
@@ -1242,6 +1568,7 @@ export class Game {
         map: this.map,
         player: this.player,
         enemies: this.enemies,
+        nests: this.nests,
         loot: this.loot,
         projectiles: this.projectiles,
         effects: this.effects,
@@ -1310,6 +1637,18 @@ export class Game {
     this._updateProjectiles(dt);
 
     if (!this.hud.isAnyModalOpen()) {
+      for (const nest of this.nests) {
+        if (nest.dead) continue;
+        nest.update(dt, this.player, this.map, this.enemies, (parentNest, hx, hy) => {
+          const hatchling = new Enemy(hx, hy, 'kiddywidget', this.depth);
+          hatchling.alerted = true;
+          this.enemies.push(hatchling);
+          this._spawnFloatingText(parentNest.x, parentNest.y - 0.65, 'HATCHED!', '#f0a642', false);
+          this.hud.log(`A ${parentNest.name} hatches a Kiddywidget!`, 'danger');
+          return hatchling;
+        });
+      }
+
       for (const enemy of this.enemies) {
         enemy.update(dt, this.player, this.map, (attacker, hit) => {
           if (hit.attackType === 'tail') {
@@ -1435,7 +1774,8 @@ export class Game {
       this.map.displayName,
       this.depth,
       interactPrompt,
-      this.currentZone
+      this.currentZone,
+      this.map
     );
   }
 
@@ -1475,7 +1815,7 @@ export class Game {
       }
 
       let hit = false;
-      for (const enemy of this.enemies) {
+      for (const enemy of this._getCombatTargets()) {
         if (enemy.dead) continue;
         if (Math.hypot(enemy.x - p.x, enemy.y - p.y) <= enemy.radius + 0.24) {
           this._damageEnemy(enemy, p.damage, p.crit, p.appliesMindSliver ? 'psychic' : 'default');
@@ -1542,6 +1882,7 @@ export class Game {
         const distToDoor = Math.hypot(next.x - this.player.x, next.y - this.player.y);
         if (distToDoor <= 1.25) {
           this._toggleDoorAt(ntx, nty);
+          if (this.map.getDoorLock(ntx, nty)) return;
         }
       }
 
@@ -1560,8 +1901,14 @@ export class Game {
   _collectNearbyLoot() {
     for (let i = this.loot.length - 1; i >= 0; i--) {
       const item = this.loot[i];
-      if (Math.hypot(item.x - this.player.x, item.y - this.player.y) <= 0.65) {
-        if (item.kind === 'gold') {
+      if (Math.hypot(item.x - this.player.x, item.y - this.player.y) <= 0.68) {
+        if (item.kind === 'tome' && item.tome) {
+          this._collectTome(item.tome, item.x, item.y);
+        } else if (item.kind === 'key') {
+          this.player.keys += 1;
+          this._spawnFloatingText(item.x, item.y - 0.3, '+1 SEAL KEY', '#ffe488', true);
+          this.hud.log('Picked up a Third Eye Seal Key.', 'loot');
+        } else if (item.kind === 'gold') {
           this.player.gold += item.amount;
           this._spawnFloatingText(item.x, item.y - 0.3, `+${item.amount}g`, '#e8c05a', false);
           this.hud.log(`Picked up ${item.amount} gold.`, 'loot');
@@ -1601,10 +1948,21 @@ export class Game {
 
     const door = this._findNearestDoor(1.55);
     if (door) {
+      if (this.map.getDoorLock(door.x, door.y)) {
+        return this.player.keys > 0
+          ? 'Press E or Click — Sealed Vault Door (Solve Riddle or Use Seal Key)'
+          : 'Press E or Click — Sealed Vault Door (Inspect Savras Riddle)';
+      }
       return door.tile === TILE.DOOR_CLOSED
         ? 'Press E or Click Door — Open Door'
         : 'Press E or Click Door — Close Door';
     }
+
+    const searchable = this._findNearestSearchable(1.75);
+    if (searchable) {
+      return `Press E or Click — Search ${searchable.label}`;
+    }
+
     return '';
   }
 }

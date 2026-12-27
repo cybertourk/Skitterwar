@@ -78,6 +78,24 @@
         <span id="hud-room-note" class="room-plaque-note">Flagstone landing beneath the Emerald Door</span>
       </div>
 
+      <!-- Avowed Renown & Benign Order of the Third Eye Floor Tracker -->
+      <aside id="avowed-tracker" class="avowed-tracker" aria-label="Avowed mission progress">
+        <div class="tracker-row">
+          <span class="tracker-book-icon" aria-hidden="true"></span>
+          <span class="tracker-label">Third Eye Tomes</span>
+          <span id="hud-tomes-floor" class="tracker-val">0 / 3</span>
+        </div>
+        <div class="tracker-row tracker-row--renown">
+          <span class="tracker-label">Avowed Renown</span>
+          <span id="hud-renown" class="tracker-val">0</span>
+        </div>
+        <div id="hud-renown-rank" class="tracker-rank">Provisionally Tolerated</div>
+        <div id="hud-keys-row" class="tracker-row tracker-row--key hidden">
+          <span class="tracker-label">Third Eye Seal Key</span>
+          <span id="hud-keys" class="tracker-val">0</span>
+        </div>
+      </aside>
+
       <!-- Subtle floating interaction prompt -->
       <div id="interact-hint" class="interact-hint hidden" aria-live="polite"></div>
 
@@ -100,8 +118,7 @@
           <button id="btn-close-assets" class="icon-close" type="button" aria-label="Close panel">&times;</button>
         </div>
         <p class="drawer-note">
-          Dungeon tiles and character tokens are loaded directly from <code>assets/tiles/</code> and
-          <code>assets/sprites/</code> in this GitHub repository.
+          Dungeon tiles, furniture, items, and character art are loaded directly from <code>assets/</code> in this GitHub repository.
         </p>
         <ul id="asset-slot-list" class="asset-slot-list"></ul>
       </aside>
@@ -113,8 +130,8 @@
             <div>
               <h2 id="hero-modal-title">Choose Your Adventurer</h2>
               <p class="hero-modal-subtitle">
-                Weeks after <em>Kandlekeep Dekonstruktion</em>, the Great Readers have discovered an unchecked
-                Skitterwidget infestation breeding in Candlekeep’s lower levels.
+                Weeks after <em>Kandlekeep Dekonstruktion</em>, Great Reader A’lai Aivenmore dispatches an adventurer
+                to destroy Skitterwidget brood nests and recover volumes hidden by the Benign Order of the Third Eye.
               </p>
             </div>
             <button id="btn-close-hero" class="icon-close" type="button" aria-label="Close hero selector">&times;</button>
@@ -146,9 +163,65 @@
           <div class="sheet-section-title">Abilities &amp; Spells (Unlock by Level)</div>
           <div id="sheet-abilities-grid" class="sheet-abilities-grid"></div>
 
+          <div id="sheet-tomes-wrap" class="sheet-tomes-wrap hidden">
+            <div class="sheet-section-title">Recovered Third Eye Tomes</div>
+            <div id="sheet-tomes-list" class="sheet-tomes-list"></div>
+          </div>
+
           <div id="sheet-passives-wrap" class="sheet-passives-wrap">
             <div class="sheet-section-title">Features &amp; Attuned Items</div>
             <div id="sheet-passives-list" class="sheet-passives-list"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Savras Riddle / Locked Third Eye Door Modal -->
+      <div id="riddle-modal" class="riddle-modal hidden" role="dialog" aria-modal="true" aria-labelledby="riddle-title">
+        <div class="riddle-card">
+          <div class="riddle-header">
+            <div>
+              <div class="riddle-kicker">Benign Order of the Third Eye · Warded Seal</div>
+              <h2 id="riddle-title">Sealed Chamber</h2>
+            </div>
+            <button id="btn-close-riddle" class="icon-close" type="button" aria-label="Step back from door">&times;</button>
+          </div>
+          <p id="riddle-inscription" class="riddle-inscription"></p>
+          <blockquote id="riddle-prompt" class="riddle-prompt"></blockquote>
+          <div id="riddle-choices" class="riddle-choices"></div>
+          <p id="riddle-feedback" class="riddle-feedback hidden"></p>
+          <div class="riddle-footer">
+            <button id="btn-riddle-key" class="stone-btn stone-btn--rest hidden" type="button">
+              Use Third Eye Seal Key
+            </button>
+            <button id="btn-riddle-leave" class="stone-btn" type="button">Step Back</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Visual-Novel Portrait Cutscene Overlay (NPC bottom-left, Player bottom-right) -->
+      <div id="cutscene-overlay" class="cutscene-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="cutscene-speaker">
+        <div class="cutscene-stage">
+          <div id="cutscene-npc-wrap" class="cutscene-portrait-wrap cutscene-portrait-wrap--left">
+            <img id="cutscene-npc-img" class="cutscene-portrait" alt="NPC portrait" />
+          </div>
+
+          <div class="cutscene-dialogue-box">
+            <div class="cutscene-speaker-row">
+              <div>
+                <div id="cutscene-speaker" class="cutscene-speaker">Great Reader A’lai Aivenmore</div>
+                <div id="cutscene-speaker-role" class="cutscene-speaker-role">Great Reader of Candlekeep</div>
+              </div>
+              <span id="cutscene-progress" class="cutscene-progress">1 / 5</span>
+            </div>
+            <p id="cutscene-text" class="cutscene-text"></p>
+            <div class="cutscene-actions">
+              <button id="btn-cutscene-skip" class="stone-btn" type="button">Skip <kbd>Esc</kbd></button>
+              <button id="btn-cutscene-next" class="stone-btn stone-btn--accent" type="button">Continue <kbd>Space</kbd></button>
+            </div>
+          </div>
+
+          <div id="cutscene-player-wrap" class="cutscene-portrait-wrap cutscene-portrait-wrap--right">
+            <img id="cutscene-player-img" class="cutscene-portrait" alt="Player hero portrait" />
           </div>
         </div>
       </div>
@@ -189,7 +262,7 @@
           <div class="xp-track">
             <div id="hud-xp-fill" class="xp-fill" style="width: 0%"></div>
           </div>
-          <span id="hud-xp-text" class="mono-text">0 / 50</span>
+          <span id="hud-xp-text" class="mono-text">0 / 150</span>
         </div>
 
         <div class="hud-middle">

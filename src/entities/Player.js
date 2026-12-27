@@ -1,6 +1,16 @@
 import { getHeroSpec } from '../assets/tileManifest.js';
 import { CONFIG } from '../config.js';
+import { getRenownRank } from '../data/LoreData.js';
 import { isSolidTile } from '../world/TileTypes.js';
+
+// Paced to ~1 level per cleared floor so spell unlocks span the delve
+const XP_TABLE = [150, 280, 460, 720, 1050, 1450, 1950, 2550];
+
+function xpRequiredForNextLevel(level) {
+  const idx = Math.max(0, level - 1);
+  if (idx < XP_TABLE.length) return XP_TABLE[idx];
+  return XP_TABLE[XP_TABLE.length - 1] + (idx - XP_TABLE.length + 1) * 650;
+}
 
 /**
  * Playable hero state parameterized by hero spec (Corval the Kenku Sorcerer
@@ -19,8 +29,14 @@ export class Player {
     // Core Diablo-style RPG stats initialized from hero archetype
     this.level = 1;
     this.xp = 0;
-    this.xpToNext = 50;
+    this.xpToNext = xpRequiredForNextLevel(1);
     this.gold = 0;
+
+    // Candlekeep Avowed Renown & Benign Order of the Third Eye tracking
+    this.renown = 0;
+    this.booksFoundTotal = 0;
+    this.recoveredTomes = [];
+    this.keys = 0;
 
     this.maxHp = this.hero.stats.maxHp;
     this.hp = this.maxHp;
@@ -80,6 +96,22 @@ export class Player {
 
   get hasShieldWard() {
     return this.shieldTimer > 0 && this.shieldCharges > 0;
+  }
+
+  get renownRank() {
+    return getRenownRank(this.renown, this.heroId);
+  }
+
+  addRenown(amount) {
+    if (amount <= 0) return { gained: 0, rankedUp: false, rankTitle: this.renownRank };
+    const beforeRank = this.renownRank;
+    this.renown += amount;
+    const afterRank = this.renownRank;
+    return {
+      gained: amount,
+      rankedUp: afterRank !== beforeRank,
+      rankTitle: afterRank,
+    };
   }
 
   getAbilityUnlockLevel(abilityId) {
@@ -265,7 +297,7 @@ export class Player {
     while (this.xp >= this.xpToNext) {
       this.xp -= this.xpToNext;
       this.level += 1;
-      this.xpToNext = Math.round(this.xpToNext * 1.45);
+      this.xpToNext = xpRequiredForNextLevel(this.level);
       this.maxHp += this.heroId === 'wizbang' ? 20 : 12;
       this.maxMp += this.heroId === 'corval' ? 14 : 8;
       if (this.maxSp > 0) {

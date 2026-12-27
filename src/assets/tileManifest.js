@@ -511,6 +511,9 @@ export const FURNITURE_MANIFEST = [
   { key: 'washtub_1x1', label: 'Wooden Wash Tub (1x1)', path: './assets/furniture/Wash_Tub_Wood_Dark_A_1x1.png' },
   { key: 'rubble_1x1', label: 'Slate Rubble Pile (1x1)', path: './assets/furniture/Rubble_Pile_Stone_Slate_A1_1x1.png' },
   { key: 'rubble_2x2', label: 'Slate Rubble Pile (2x2)', path: './assets/furniture/Rubble_Pile_Stone_Slate_A10_2x2.png' },
+  { key: 'nest_small', label: 'Brood Nest: Small Slate & Wood Pile (2x2)', path: './assets/furniture/Rubble_Pile_Stone_Slate_Wood_Ashen_A12_2x2.png' },
+  { key: 'nest_medium', label: 'Brood Nest: Medium Slate & Wood Pile (2x2)', path: './assets/furniture/Rubble_Pile_Stone_Slate_Wood_Ashen_A14_2x2.png' },
+  { key: 'nest_large', label: 'Brood Nest: Large Slate & Wood Pile (3x2)', path: './assets/furniture/Rubble_Pile_Stone_Slate_Wood_Ashen_A15_3x2.png' },
   { key: 'wall_torch', label: 'Lit Wall Torch (1x1)', path: './assets/furniture/Wall_Torch_01_A_Lit_1x1.png' },
   { key: 'wall_sconce', label: 'Lit Wall Sconce (1x1)', path: './assets/furniture/Sconce_Orange_A_Lit_1x1.png' },
 ];
@@ -532,6 +535,19 @@ export const ITEM_MANIFEST = [
   { key: 'ration', label: 'Loot: Travel Rations Pack', path: './assets/items/Food_Ration_Cloth_White_F_1x1.png', crop: { x: 64, y: 60, w: 74, h: 82 } },
   { key: 'hp_potion', label: 'Loot: Red Health Potion Bottle', path: './assets/items/Glassware_Red_Potion_Bottle_D_1x1.png', crop: { x: 66, y: 60, w: 68, h: 72 } },
   { key: 'mp_potion', label: 'Loot: Blue Mana Potion Bottle', path: './assets/items/Glassware_Blue_Potion_Bottle_D_1x1.png', crop: { x: 66, y: 60, w: 68, h: 72 } },
+  { key: 'book_black', label: 'Third Eye Tome: Black Leather', path: './assets/items/Book_A_Black_1x1.png', crop: { x: 56, y: 56, w: 88, h: 88 } },
+  { key: 'book_blue', label: 'Third Eye Tome: Sapphire Binding', path: './assets/items/Book_A_Blue_1x1.png', crop: { x: 56, y: 56, w: 88, h: 88 } },
+  { key: 'book_brown', label: 'Third Eye Tome: Aged Calfskin', path: './assets/items/Book_A_Brown_1x1.png', crop: { x: 56, y: 56, w: 88, h: 88 } },
+  { key: 'book_green', label: 'Third Eye Tome: Emerald Folio', path: './assets/items/Book_A_Green_1x1.png', crop: { x: 56, y: 56, w: 88, h: 88 } },
+  { key: 'book_purple', label: 'Third Eye Tome: Amethyst Codex', path: './assets/items/Book_A_Purple_1x1.png', crop: { x: 56, y: 56, w: 88, h: 88 } },
+  { key: 'book_red', label: 'Third Eye Tome: Crimson Volume', path: './assets/items/Book_A_Red_1x1.png', crop: { x: 56, y: 56, w: 88, h: 88 } },
+  { key: 'book_yellow', label: 'Third Eye Tome: Savras Gold', path: './assets/items/Book_A_Yellow_1x1.png', crop: { x: 56, y: 56, w: 88, h: 88 } },
+];
+
+export const PORTRAIT_MANIFEST = [
+  { key: 'aivenmore', label: 'Portrait: Great Reader A’lai Aivenmore', path: './assets/portraits/Alai_Aivenmore.png', flipForLeft: false, flipForRight: true, opaqueBg: true },
+  { key: 'corval', label: 'Portrait: Corval Shaedmokker', path: './assets/portraits/Corval_Chat.png', flipForLeft: true, flipForRight: false, opaqueBg: false },
+  { key: 'wizbang', label: 'Portrait: Wizbang', path: './assets/portraits/Wizbang_Chat.png', flipForLeft: false, flipForRight: true, opaqueBg: false },
 ];
 
 export function getHeroSpec(heroId) {
@@ -540,4 +556,8 @@ export function getHeroSpec(heroId) {
 
 export function getEnemySpriteSpec(kind) {
   return ENEMY_MANIFEST.find((e) => e.kind === kind) || ENEMY_MANIFEST[0];
+}
+
+export function getPortraitSpec(key) {
+  return PORTRAIT_MANIFEST.find((p) => p.key === key) || PORTRAIT_MANIFEST[0];
 }
