@@ -3,13 +3,13 @@ import { CONFIG } from '../config.js';
 import { getRenownRank } from '../data/LoreData.js';
 import { isSolidTile } from '../world/TileTypes.js';
 
-// Paced to ~1 level per cleared floor so spell unlocks span the delve
-const XP_TABLE = [150, 280, 460, 720, 1050, 1450, 1950, 2550];
+// Paced to ~1 full cleared floor per level so spell unlocks span the entire delve
+const XP_TABLE = [420, 620, 880, 1200, 1600, 2100, 2700, 3400];
 
 function xpRequiredForNextLevel(level) {
   const idx = Math.max(0, level - 1);
   if (idx < XP_TABLE.length) return XP_TABLE[idx];
-  return XP_TABLE[XP_TABLE.length - 1] + (idx - XP_TABLE.length + 1) * 650;
+  return XP_TABLE[XP_TABLE.length - 1] + (idx - XP_TABLE.length + 1) * 750;
 }
 
 /**
@@ -32,7 +32,7 @@ export class Player {
     this.xpToNext = xpRequiredForNextLevel(1);
     this.gold = 0;
 
-    // Candlekeep Avowed Renown & Benign Order of the Third Eye tracking
+    // Candlekeep Avowed Renown & lost volume tracking
     this.renown = 0;
     this.booksFoundTotal = 0;
     this.recoveredTomes = [];
@@ -53,8 +53,8 @@ export class Player {
     this.attackCooldownMax = this.hero.stats.attackCooldown;
     this.speed = this.hero.stats.speed;
 
-    this.hpPotions = 3;
-    this.mpPotions = 2;
+    this.hpPotions = 2;
+    this.mpPotions = 1;
     this.rations = 1;
 
     // Combat & ability timers
@@ -150,15 +150,15 @@ export class Player {
     if (this.grappleTimer > 0) this.grappleTimer = Math.max(0, this.grappleTimer - dt);
     if (this.stunTimer > 0) this.stunTimer = Math.max(0, this.stunTimer - dt);
 
-    // Measured passive mana regeneration so spell costs & Sapphire Vials matter
+    // Slow ambient mana trickle so Mana Vials & Resting with Rations genuinely matter
     if (!this.dead && this.mp < this.maxMp) {
-      const regen = this.heroId === 'corval' ? 1.8 : 1.5;
+      const regen = this.heroId === 'corval' ? 0.35 : 0.3;
       this.mp = Math.min(this.maxMp, this.mp + regen * dt);
     }
 
-    // Slow Sorcery Point trickle via Bloodwell Vial +2 (main gains come from kills & Mana Vials)
+    // Very slow Sorcery Point trickle via Bloodwell Vial +2 (main gains come from kills & Mana Vials)
     if (!this.dead && this.maxSp > 0 && this.sp < this.maxSp) {
-      this.sp = Math.min(this.maxSp, this.sp + 0.04 * dt);
+      this.sp = Math.min(this.maxSp, this.sp + 0.02 * dt);
     }
   }
 

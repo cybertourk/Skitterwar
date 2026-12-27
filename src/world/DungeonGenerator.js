@@ -621,6 +621,7 @@ export function generateDungeon(depth = 1, options = {}) {
   });
 
   // 13. Spawn Skitterwidget & Kiddywidget broods and loot on remaining open floor tiles
+  let floorProvisionRations = 0;
   map.rooms.forEach((room) => {
     if (room === startRoom) return; // keep entry landing safe
 
@@ -652,8 +653,8 @@ export function generateDungeon(depth = 1, options = {}) {
         `${room.name} ${room.note || ''}`
       );
 
-    // Provision, dining, and sleeping rooms often hold Travel Rations for resting
-    if (isProvisionRoom && Math.random() < 0.72) {
+    // At most 1 loose Travel Ration in provision/sleeping rooms per floor so resting stays tactical
+    if (isProvisionRoom && floorProvisionRations < 1 && Math.random() < 0.28) {
       for (let tries = 0; tries < 8; tries++) {
         const rx = randInt(room.x + 1, room.x + room.w - 2);
         const ry = randInt(room.y + 1, room.y + room.h - 2);
@@ -664,23 +665,21 @@ export function generateDungeon(depth = 1, options = {}) {
             kind: 'ration',
             amount: 1,
           });
+          floorProvisionRations += 1;
           break;
         }
       }
     }
 
-    if (Math.random() < 0.68) {
+    if (Math.random() < 0.30) {
       for (let tries = 0; tries < 8; tries++) {
         const lx = randInt(room.x + 1, room.x + room.w - 2);
         const ly = randInt(room.y + 1, room.y + room.h - 2);
         if (map.getTile(lx, ly) === TILE.FLOOR) {
           const roll = Math.random();
           let kind = 'gold';
-          let amount = randInt(8, 22) * depth;
-          if (roll >= 0.58 && roll < 0.78) {
-            kind = 'ration';
-            amount = 1;
-          } else if (roll >= 0.78 && roll < 0.91) {
+          let amount = randInt(4, 9) * depth;
+          if (roll >= 0.78 && roll < 0.91) {
             kind = 'hp_potion';
             amount = 1;
           } else if (roll >= 0.91) {
@@ -948,8 +947,8 @@ export function generateDungeon(depth = 1, options = {}) {
       map.lootSpawns.push({
         x: bonusSpot.x + 0.16,
         y: bonusSpot.y - 0.12,
-        kind: 'ration',
-        amount: 1,
+        kind: 'gold',
+        amount: randInt(6, 12) * depth,
       });
     }
   }
@@ -974,14 +973,14 @@ export function generateDungeon(depth = 1, options = {}) {
       r.keyVault = true;
       keyLockedRoom = r;
 
-      // Stock the key-locked chamber with gold, potion, and a Travel Ration
+      // Stock the key-locked chamber with gold, potion, and 1 prized Travel Ration
       const spotA = findOpenFloorInRoom(r, true);
       if (spotA) {
         map.lootSpawns.push({
           x: spotA.x,
           y: spotA.y,
           kind: 'gold',
-          amount: randInt(24, 42) * depth,
+          amount: randInt(12, 22) * depth,
         });
       }
       const spotB = findOpenFloorInRoom(r, false);
@@ -1080,7 +1079,7 @@ export function generateDungeon(depth = 1, options = {}) {
     const p = entry.prop;
     let rewardKind = 'gold';
     let tome = null;
-    let amount = randInt(10, 24) * depth;
+    let amount = randInt(5, 11) * depth;
 
     if (idx === 0 && floorTomes[1] && !floorTomes[1]._placed) {
       // Guaranteed unlocked clue tome for this floor's Avowed riddle!
@@ -1103,12 +1102,9 @@ export function generateDungeon(depth = 1, options = {}) {
       amount = 1;
     } else {
       const r = Math.random();
-      if (r < 0.35) {
-        rewardKind = 'ration';
-        amount = 1;
-      } else if (r < 0.72) {
+      if (r < 0.65) {
         rewardKind = 'gold';
-        amount = randInt(12, 28) * depth;
+        amount = randInt(5, 11) * depth;
       } else {
         rewardKind = 'lore';
         amount = 0;

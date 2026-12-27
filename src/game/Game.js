@@ -1117,7 +1117,7 @@ export class Game {
           );
           this.hud.log(lock.riddle.successText, 'loot');
           const renownRes = this.player.addRenown(10);
-          this._awardXp(25);
+          this._awardXp(15);
           if (renownRes.rankedUp) {
             this._spawnFloatingText(
               this.player.x,
@@ -1292,7 +1292,7 @@ export class Game {
       const kiddy = new Enemy(spawnPt.x, spawnPt.y, 'kiddywidget', this.depth);
       kiddy.alerted = true;
       this.enemies.push(kiddy);
-      const coins = 8 * this.depth;
+      const coins = 4 * this.depth;
       this.player.gold += coins;
       this._spawnFloatingText(spawnPt.x, spawnPt.y - 0.4, 'AMBUSH!', '#f09436', true);
       this.hud.log(
@@ -1315,7 +1315,7 @@ export class Game {
       return;
     }
 
-    const amt = s.amount || 14;
+    const amt = s.amount || 8;
     this.player.gold += amt;
     this._spawnFloatingText(s.cx, s.cy - 0.35, `+${amt}g`, '#e8c05a', false);
     this.hud.log(`Searched the ${s.label} — found ${amt} gold.`, 'loot');
@@ -1335,7 +1335,7 @@ export class Game {
       'loot'
     );
     this.hud.log(tome.note, 'system');
-    this._awardXp(20);
+    this._awardXp(15);
 
     if (renownRes.rankedUp) {
       this._spawnFloatingText(
@@ -1352,9 +1352,9 @@ export class Game {
       this._playCutsceneOnce('first_tome');
     } else if (this.map.tomesFound >= this.map.tomesTotal) {
       const bonus = this.player.addRenown(25);
-      this._awardXp(40);
+      this._awardXp(25);
       this.hud.log(
-        `All ${this.map.tomesTotal} lost volumes on ${this.map.displayName} have been recovered! (+25 Bonus Avowed Renown, +40 XP)`,
+        `All ${this.map.tomesTotal} lost volumes on ${this.map.displayName} have been recovered! (+25 Bonus Avowed Renown, +25 XP)`,
         'loot'
       );
       if (bonus.rankedUp) {
@@ -1544,9 +1544,9 @@ export class Game {
           x: enemy.x - 0.2,
           y: enemy.y + 0.1,
           kind: 'gold',
-          amount: 14 + Math.floor(Math.random() * 14) * this.depth,
+          amount: (6 + Math.floor(Math.random() * 7)) * this.depth,
         });
-        if (Math.random() < 0.35) {
+        if (Math.random() < 0.12) {
           this.loot.push({ x: enemy.x + 0.22, y: enemy.y + 0.12, kind: 'ration', amount: 1 });
         }
         if (enemy.tome) {
@@ -1557,9 +1557,9 @@ export class Game {
             tome: enemy.tome,
             amount: 1,
           });
-          this._spawnFloatingText(enemy.x, enemy.y - 0.72, 'THIRD EYE TOME!', '#ffe27a', true);
+          this._spawnFloatingText(enemy.x, enemy.y - 0.72, 'LOST VOLUME!', '#ffe27a', true);
           this.hud.log(
-            `Shattered the ${enemy.name} (+${enemy.xpValue} XP) — a hidden Third Eye tome tumbles out of the rubble!`,
+            `Shattered the ${enemy.name} (+${enemy.xpValue} XP) — a hidden volume tumbles out of the rubble!`,
             'loot'
           );
         } else {
@@ -1604,19 +1604,24 @@ export class Game {
         }
       }
 
-      const goldDrop = 5 + Math.floor(Math.random() * 12) * this.depth;
-      this.loot.push({ x: enemy.x, y: enemy.y, kind: 'gold', amount: goldDrop });
+      const isAdult = enemy.kind === 'skitterwidget';
+      if (Math.random() < (isAdult ? 0.62 : 0.32)) {
+        const goldDrop = isAdult
+          ? (5 + Math.floor(Math.random() * 6)) * this.depth
+          : (2 + Math.floor(Math.random() * 4)) * this.depth;
+        this.loot.push({ x: enemy.x, y: enemy.y, kind: 'gold', amount: goldDrop });
+      }
 
-      if (Math.random() < 0.22) {
+      if (Math.random() < 0.06) {
         this.loot.push({
           x: enemy.x + 0.18,
           y: enemy.y + 0.12,
-          kind: Math.random() < 0.65 ? 'hp_potion' : 'mp_potion',
+          kind: Math.random() < 0.6 ? 'hp_potion' : 'mp_potion',
           amount: 1,
         });
       }
 
-      if (Math.random() < 0.18) {
+      if (isAdult && Math.random() < 0.03) {
         this.loot.push({
           x: enemy.x - 0.18,
           y: enemy.y + 0.15,
@@ -1783,6 +1788,7 @@ export class Game {
         if (nest.dead) continue;
         nest.update(dt, this.player, this.map, this.enemies, (parentNest, hx, hy) => {
           const hatchling = new Enemy(hx, hy, 'kiddywidget', this.depth);
+          hatchling.xpValue = Math.max(4, Math.round(hatchling.xpValue * 0.5));
           hatchling.alerted = true;
           this.enemies.push(hatchling);
           this._spawnFloatingText(parentNest.x, parentNest.y - 0.65, 'HATCHED!', '#f0a642', false);
