@@ -75,6 +75,12 @@ export class Player {
     this.grappleTimer = 0;
     this.stunTimer = 0;
     this.walkCycle = 0;
+    this.dying = false;
+    this.deathTimer = 0;
+    this.deathDuration = 1.75;
+    this.invulnTimer = 0;
+    this.resurrections = 0;
+    this.shopUpgrades = { maxHp: 0, maxMp: 0, damage: 0 };
     this.dead = false;
 
     // Click-to-move / chase state
@@ -88,6 +94,10 @@ export class Player {
 
   get tileY() {
     return Math.floor(this.y);
+  }
+
+  get isIncapacitated() {
+    return this.dead || this.dying;
   }
 
   get hasMetamagic() {
@@ -147,24 +157,25 @@ export class Player {
     if (this.metamagicTimer > 0) this.metamagicTimer = Math.max(0, this.metamagicTimer - dt);
     if (this.castFlash > 0) this.castFlash = Math.max(0, this.castFlash - dt);
     if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt);
+    if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dt);
     if (this.grappleTimer > 0) this.grappleTimer = Math.max(0, this.grappleTimer - dt);
     if (this.stunTimer > 0) this.stunTimer = Math.max(0, this.stunTimer - dt);
 
     // Slow ambient mana trickle so Mana Vials & Resting with Rations genuinely matter
-    if (!this.dead && this.mp < this.maxMp) {
+    if (!this.isIncapacitated && this.mp < this.maxMp) {
       const regen = this.heroId === 'corval' ? 0.35 : 0.3;
       this.mp = Math.min(this.maxMp, this.mp + regen * dt);
     }
 
     // Very slow Sorcery Point trickle via Bloodwell Vial +2 (main gains come from kills & Mana Vials)
-    if (!this.dead && this.maxSp > 0 && this.sp < this.maxSp) {
+    if (!this.isIncapacitated && this.maxSp > 0 && this.sp < this.maxSp) {
       this.sp = Math.min(this.maxSp, this.sp + 0.02 * dt);
     }
   }
 
   moveBy(dx, dy, dt, map) {
     if (dx === 0 && dy === 0) return false;
-    if (this.stunTimer > 0) return false;
+    if (this.stunTimer > 0 || this.isIncapacitated) return false;
 
     const slowFactor = this.grappleTimer > 0 ? 0.45 : 1;
     const stepX = dx * this.speed * slowFactor * dt;
@@ -215,36 +226,63 @@ export class Player {
   }
 
   heal(amount) {
-    if (this.dead || amount <= 0) return 0;
+    if (this.isIncapacitated || amount <= 0) return 0;
     const before = this.hp;
     this.hp = Math.min(this.maxHp, this.hp + Math.round(amount));
     return Math.round(this.hp - before);
   }
 
   takeDamage(amount) {
-    if (this.dead) return { taken: 0, blocked: false };
+    if (this.isIncapacitated) return { taken: 0, blocked: false, fatal: false, invulnerable: false };
+    if (this.invulnTimer > 0) {
+      return { taken: 0, blocked: false, fatal: false, invulnerable: true };
+    }
 
-    // Shield / Protective Wings deflects incoming construct strikes
+    // Shield deflects incoming construct strikes
     if (this.hasShieldWard) {
       this.shieldCharges -= 1;
       if (this.shieldCharges <= 0) this.shieldTimer = 0;
       const chip = Math.max(1, Math.round(amount * 0.2));
       this.hp = Math.max(1, this.hp - chip);
-      return { taken: chip, blocked: true };
+      return { taken: chip, blocked: true, fatal: false, invulnerable: false };
     }
 
     this.hp = Math.max(0, this.hp - amount);
-    this.hitFlash = 0.18;
+    this.hitFlash = 0.2;
+    let fatal = false;
     if (this.hp <= 0) {
-      this.dead = true;
+      // Begin dramatic slow-death phase instead of an abrupt instant Game Over
+      this.dying = true;
+      this.deathTimer = this.deathDuration;
       this.path = [];
       this.targetEnemy = null;
+      this.grappleTimer = 0;
+      this.stunTimer = 0;
+      fatal = true;
     }
-    return { taken: amount, blocked: false };
+    return { taken: amount, blocked: false, fatal, invulnerable: false };
+  }
+
+  reviveInPlace() {
+    this.dying = false;
+    this.dead = false;
+    this.deathTimer = 0;
+    this.hp = Math.max(1, Math.round(this.maxHp * 0.5));
+    this.mp = Math.round(this.maxMp * 0.5);
+    if (this.maxSp > 0) {
+      this.sp = Math.max(this.sp, Math.floor(this.maxSp * 0.5));
+    }
+    this.invulnTimer = 2.6;
+    this.hitFlash = 0;
+    this.grappleTimer = 0;
+    this.stunTimer = 0;
+    this.path = [];
+    this.targetEnemy = null;
+    this.resurrections += 1;
   }
 
   drinkHealthPotion() {
-    if (this.dead || this.hpPotions <= 0 || this.hp >= this.maxHp) return false;
+    if (this.isIncapacitated || this.hpPotions <= 0 || this.hp >= this.maxHp) return false;
     this.hpPotions -= 1;
     const heal = Math.round(this.maxHp * 0.45);
     this.hp = Math.min(this.maxHp, this.hp + heal);
@@ -252,7 +290,7 @@ export class Player {
   }
 
   drinkManaPotion() {
-    if (this.dead || this.mpPotions <= 0) return false;
+    if (this.isIncapacitated || this.mpPotions <= 0) return false;
     if (this.mp >= this.maxMp && (this.maxSp === 0 || this.sp >= this.maxSp)) return false;
     this.mpPotions -= 1;
     const restore = Math.round(this.maxMp * 0.55);
@@ -264,7 +302,7 @@ export class Player {
   }
 
   restWithRation() {
-    if (this.dead || this.rations <= 0) return null;
+    if (this.isIncapacitated || this.rations <= 0) return null;
     const needsHp = this.hp < this.maxHp;
     const needsMp = this.mp < this.maxMp;
     const needsSp = this.maxSp > 0 && this.sp < this.maxSp;

@@ -1,4 +1,4 @@
-import { getEnemySpriteSpec } from '../assets/tileManifest.js';
+import { getEnemySpriteSpec, getNpcSpriteSpec } from '../assets/tileManifest.js';
 import { CONFIG } from '../config.js';
 import { TILE, isDoorTile, isTransitionTile } from '../world/TileTypes.js';
 
@@ -240,6 +240,7 @@ export class Renderer {
       camera,
       hoverTile,
       visibilityVersion,
+      orrinNpc = null,
     } = state;
     const ctx = this.ctx;
     const tileSize = CONFIG.TILE_SIZE;
@@ -376,6 +377,22 @@ export class Renderer {
       this._drawEnemy(ctx, enemy, cam, tileSize, player.targetEnemy === enemy, timeSec);
     }
 
+    // Pass 7b: Friendly NPCs (Modron Quartermaster & visiting Orrin Glass)
+    if (map.merchant) {
+      const mx = Math.floor(map.merchant.x);
+      const my = Math.floor(map.merchant.y);
+      if (map.inBounds(mx, my) && map.visible[map.idx(mx, my)]) {
+        this._drawFriendlyNpc(ctx, map.merchant, player, cam, tileSize, timeSec);
+      }
+    }
+    if (orrinNpc && orrinNpc.life > 0) {
+      const ox = Math.floor(orrinNpc.x);
+      const oy = Math.floor(orrinNpc.y);
+      if (map.inBounds(ox, oy) && map.visible[map.idx(ox, oy)]) {
+        this._drawFriendlyNpc(ctx, orrinNpc, player, cam, tileSize, timeSec);
+      }
+    }
+
     // Pass 8: Playable Hero Token
     this._drawPlayer(ctx, player, cam, tileSize, timeSec);
 
@@ -383,7 +400,7 @@ export class Renderer {
     this._drawProjectiles(ctx, projectiles, cam, tileSize);
     this._drawEffects(ctx, effects, player, cam, tileSize, timeSec, 'over');
 
-    // Pass 10: Warm radial torchlight aura + pre-baked viewport vignette
+    // Pass 10: Warm radial torchlight aura + pre-baked viewport vignette + slow-death vignette
     this._drawAtmosphere(ctx, player, cam, tileSize, flicker);
 
     // Pass 11: Floating combat text
@@ -1483,15 +1500,119 @@ export class Renderer {
     }
   }
 
+  _drawFriendlyNpc(ctx, npc, player, cam, tileSize, timeSec = 0) {
+    const px = npc.x * tileSize - cam.x;
+    const py = npc.y * tileSize - cam.y;
+    const spec = getNpcSpriteSpec(npc.kind);
+    const sprite = this.assets.getNpc(npc.kind);
+    const isModron = npc.kind === 'modron';
+
+    // Smooth fade-out only during the final 1.1s for temporary visiting Orrin Glass
+    let alpha = 1;
+    if (typeof npc.life === 'number') {
+      alpha = Math.min(1, npc.life / 1.1);
+    }
+
+    const bob = isModron ? Math.sin(timeSec * 3.4) * 3.0 : Math.sin(timeSec * 2.0) * 0.7;
+    const dist = Math.hypot(player.x - npc.x, player.y - npc.y);
+    const angle =
+      dist <= 5.5
+        ? Math.atan2(player.y - npc.y, player.x - npc.x)
+        : npc.facingAngle ?? HALF_PI;
+
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+
+    // Soft aura ring distinguishing friendly Candlekeep personnel
+    const pulse = 0.74 + Math.sin(timeSec * 3.2) * 0.22;
+    const auraR = tileSize * 0.56;
+    const auraGrad = ctx.createRadialGradient(px, py, 3, px, py, auraR);
+    if (isModron) {
+      auraGrad.addColorStop(0, `rgba(110, 232, 212, ${(0.24 * pulse).toFixed(2)})`);
+      auraGrad.addColorStop(1, 'rgba(60, 180, 165, 0)');
+    } else {
+      auraGrad.addColorStop(0, `rgba(248, 216, 128, ${(0.32 * pulse).toFixed(2)})`);
+      auraGrad.addColorStop(1, 'rgba(216, 162, 62, 0)');
+    }
+    ctx.fillStyle = auraGrad;
+    ctx.beginPath();
+    ctx.arc(px, py, auraR, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = isModron
+      ? `rgba(112, 232, 210, ${(0.62 * pulse).toFixed(2)})`
+      : `rgba(246, 212, 122, ${(0.72 * pulse).toFixed(2)})`;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(px, py, tileSize * 0.36, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Ground shadow
+    const shadowW = tileSize * (isModron ? 0.28 : 0.33);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.52)';
+    ctx.beginPath();
+    ctx.ellipse(px, py + tileSize * 0.22, shadowW, shadowW * 0.56, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Top-down token
+    const drawSize = tileSize * (spec.drawScale || 0.9);
+    if (sprite) {
+      ctx.save();
+      ctx.translate(px, py + bob);
+      ctx.rotate(angle - (spec.facingOffset || HALF_PI));
+      ctx.drawImage(sprite, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
+      ctx.restore();
+    } else {
+      ctx.fillStyle = isModron ? '#5ce0c8' : '#e6c268';
+      ctx.beginPath();
+      ctx.arc(px, py + bob, tileSize * 0.28, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Crisp nameplate above NPC
+    const label = isModron ? 'Monodrone-417 · Shop' : 'Orrin Glass · Deneir';
+    ctx.font = '600 11px "Cinzel", serif';
+    ctx.textAlign = 'center';
+    const textW = ctx.measureText(label).width;
+    const tagX = px - textW / 2 - 6;
+    const tagY = py - tileSize * 0.62 - 11;
+    ctx.fillStyle = 'rgba(10, 9, 8, 0.78)';
+    ctx.fillRect(tagX, tagY, textW + 12, 16);
+    ctx.strokeStyle = isModron ? 'rgba(110, 224, 204, 0.65)' : 'rgba(242, 206, 114, 0.7)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(tagX, tagY, textW + 12, 16);
+    ctx.fillStyle = isModron ? '#b6f8ec' : '#fbe3a4';
+    ctx.fillText(label, px, tagY + 12);
+
+    ctx.restore();
+  }
+
   _drawPlayer(ctx, player, cam, tileSize, timeSec = 0) {
     const px = player.x * tileSize - cam.x;
     const py = player.y * tileSize - cam.y;
     const r = player.radius * tileSize;
-    const bob = Math.sin(player.walkCycle) * 1.1;
+    const deathProgress = player.dead
+      ? 1
+      : player.dying
+        ? Math.max(0, Math.min(1, 1 - player.deathTimer / (player.deathDuration || 1.75)))
+        : 0;
+    const bob = deathProgress > 0 ? 0 : Math.sin(player.walkCycle) * 1.1;
     const heroToken = this.assets.getHero(player.heroId);
 
+    // Golden Deneir grace ring immediately after Orrin Glass resurrects the hero
+    if (player.invulnTimer > 0 && !player.isIncapacitated) {
+      const pulse = 0.65 + Math.sin(timeSec * 12) * 0.35;
+      ctx.save();
+      ctx.strokeStyle = `rgba(250, 220, 132, ${(0.82 * pulse).toFixed(2)})`;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(px, py, r + 9, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // Metamagic Surge: pulsing dark-purple Tenebris runic halo + orbiting embers
-    if (player.hasMetamagic) {
+    if (player.hasMetamagic && !player.isIncapacitated) {
       const pulse = 0.72 + Math.sin(timeSec * 8) * 0.28;
       ctx.save();
       ctx.translate(px, py);
@@ -1514,7 +1635,7 @@ export class Renderer {
     }
 
     // Arcane Shield: animated dark-purple barrier sprite sheet + ward charge pips
-    if (player.hasShieldWard) {
+    if (player.hasShieldWard && !player.isIncapacitated) {
       const shieldSheet = this.assets.getVfx('shield_ward');
       if (shieldSheet) {
         const frameIdx = Math.floor(timeSec * 14) % shieldSheet.frames;
@@ -1544,13 +1665,13 @@ export class Renderer {
       ctx.restore();
     }
 
-    if (player.stunTimer > 0) {
+    if (player.stunTimer > 0 && !player.isIncapacitated) {
       ctx.strokeStyle = 'rgba(116, 212, 255, 0.9)';
       ctx.lineWidth = 2.2;
       ctx.beginPath();
       ctx.arc(px, py, r + 7, 0, Math.PI * 2);
       ctx.stroke();
-    } else if (player.grappleTimer > 0) {
+    } else if (player.grappleTimer > 0 && !player.isIncapacitated) {
       ctx.strokeStyle = 'rgba(214, 152, 74, 0.72)';
       ctx.lineWidth = 1.6;
       ctx.beginPath();
@@ -1558,7 +1679,7 @@ export class Renderer {
       ctx.stroke();
     }
 
-    if (player.castFlash > 0) {
+    if (player.castFlash > 0 && !player.isIncapacitated) {
       const fx = px + Math.cos(player.facingAngle) * (tileSize * 0.36);
       const fy = py + Math.sin(player.facingAngle) * (tileSize * 0.36);
       const alpha = Math.min(1, player.castFlash / 0.16);
@@ -1575,6 +1696,19 @@ export class Renderer {
       ctx.restore();
     }
 
+    // Widening crimson pool & collapse ring during slow death
+    if (deathProgress > 0) {
+      const poolR = tileSize * (0.22 + deathProgress * 0.34);
+      const poolGrad = ctx.createRadialGradient(px, py + 4, 2, px, py + 4, poolR);
+      poolGrad.addColorStop(0, `rgba(130, 16, 22, ${(0.58 * deathProgress).toFixed(2)})`);
+      poolGrad.addColorStop(0.7, `rgba(74, 8, 12, ${(0.34 * deathProgress).toFixed(2)})`);
+      poolGrad.addColorStop(1, 'rgba(40, 4, 6, 0)');
+      ctx.fillStyle = poolGrad;
+      ctx.beginPath();
+      ctx.arc(px, py + 4, poolR, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
     const shadowScale = (player.hero.drawScale || 0.9) * tileSize * 0.36;
     ctx.fillStyle = 'rgba(0, 0, 0, 0.52)';
     ctx.beginPath();
@@ -1584,21 +1718,31 @@ export class Renderer {
     if (heroToken) {
       const drawSize = tileSize * (player.hero.drawScale || 0.9);
       ctx.save();
-      ctx.translate(px, py + bob);
-      ctx.rotate(player.facingAngle - (player.hero.facingOffset || 0));
+      ctx.translate(px, py + bob + deathProgress * 4);
+      if (deathProgress > 0) {
+        ctx.globalAlpha = 1 - deathProgress * 0.42;
+        ctx.scale(1 - deathProgress * 0.1, 1 - deathProgress * 0.22);
+      }
+      ctx.rotate(
+        player.facingAngle - (player.hero.facingOffset || 0) + deathProgress * 0.65
+      );
       ctx.drawImage(heroToken, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
       ctx.restore();
 
-      if (player.hitFlash > 0) {
-        ctx.fillStyle = 'rgba(255, 110, 90, 0.45)';
+      if (player.hitFlash > 0 || deathProgress > 0) {
+        const redAlpha = Math.max(
+          player.hitFlash > 0 ? 0.45 : 0,
+          deathProgress * 0.35
+        );
+        ctx.fillStyle = `rgba(210, 40, 42, ${redAlpha.toFixed(2)})`;
         ctx.beginPath();
-        ctx.arc(px, py + bob, r * 0.95, 0, Math.PI * 2);
+        ctx.arc(px, py + bob + deathProgress * 4, r * 0.95, 0, Math.PI * 2);
         ctx.fill();
       }
     } else {
       ctx.save();
       ctx.translate(px, py + bob);
-      ctx.rotate(player.facingAngle);
+      ctx.rotate(player.facingAngle + deathProgress * 0.65);
       ctx.fillStyle = player.hitFlash > 0 ? '#ffffff' : '#6c1b1d';
       ctx.beginPath();
       ctx.arc(0, 0, r, 0, Math.PI * 2);
@@ -1980,6 +2124,42 @@ export class Renderer {
 
     // Blit pre-baked dark cathedral vignette
     ctx.drawImage(this._vignetteCanvas, 0, 0);
+
+    // Dramatic slow-death phase: closing crimson shadow + unmistakable "FALLEN" banner
+    if (player.dying || player.dead) {
+      const p = player.dead
+        ? 1
+        : Math.max(0, Math.min(1, 1 - player.deathTimer / (player.deathDuration || 1.75)));
+      const innerR = Math.max(24, Math.min(this.width, this.height) * (0.34 - p * 0.2));
+      const outerR = Math.max(this.width, this.height) * 0.76;
+      const deathGrad = ctx.createRadialGradient(px, py, innerR, px, py, outerR);
+      deathGrad.addColorStop(0, `rgba(92, 10, 14, ${(p * 0.22).toFixed(2)})`);
+      deathGrad.addColorStop(0.58, `rgba(54, 6, 10, ${(p * 0.58).toFixed(2)})`);
+      deathGrad.addColorStop(1, `rgba(8, 2, 3, ${(p * 0.88).toFixed(2)})`);
+      ctx.fillStyle = deathGrad;
+      ctx.fillRect(0, 0, this.width, this.height);
+
+      if (player.dying) {
+        const textAlpha = Math.min(1, p * 1.45);
+        ctx.save();
+        ctx.globalAlpha = textAlpha;
+        ctx.textAlign = 'center';
+        ctx.font = '800 34px "Cinzel", serif';
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.78)';
+        ctx.fillText('YOU HAVE FALLEN', this.width / 2 + 2, this.height * 0.42 + 2);
+        ctx.fillStyle = '#e04842';
+        ctx.fillText('YOU HAVE FALLEN', this.width / 2, this.height * 0.42);
+
+        ctx.font = 'italic 600 16px "Crimson Pro", serif';
+        ctx.fillStyle = 'rgba(240, 222, 192, 0.92)';
+        ctx.fillText(
+          'Your vision dims as the cold stone rises to meet you…',
+          this.width / 2,
+          this.height * 0.42 + 30
+        );
+        ctx.restore();
+      }
+    }
   }
 
   _drawFloatingTexts(ctx, floatingTexts, cam, tileSize) {
@@ -2072,6 +2252,21 @@ export class Renderer {
     // Blit cached minimap + draw moving entities only
     const ctx = this.minimapCtx;
     ctx.drawImage(this._minimapStaticCanvas, 0, 0);
+
+    // Modron Quartermaster merchant beacon (bright teal) when explored
+    if (map.merchant) {
+      const mx = Math.floor(map.merchant.x);
+      const my = Math.floor(map.merchant.y);
+      if (map.inBounds(mx, my) && map.explored[map.idx(mx, my)]) {
+        ctx.fillStyle = '#62edd6';
+        ctx.fillRect(
+          offX + Math.floor(map.merchant.x * scale) - 1.5,
+          offY + Math.floor(map.merchant.y * scale) - 1.5,
+          4,
+          4
+        );
+      }
+    }
 
     ctx.fillStyle = '#e03c3c';
     for (const enemy of enemies) {

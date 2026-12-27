@@ -544,8 +544,29 @@ export const ITEM_MANIFEST = [
   { key: 'book_yellow', label: 'Lost Volume: Ochre Binding', path: './assets/items/Book_A_Yellow_1x1.png', crop: { x: 56, y: 56, w: 88, h: 88 } },
 ];
 
+export const NPC_MANIFEST = [
+  {
+    kind: 'modron',
+    label: 'NPC: Monodrone-417 (Candlekeep Quartermaster)',
+    path: './assets/sprites/Modron_Merchant-Token.png',
+    crop: { x: 30, y: 20, w: 180, h: 195 },
+    facingOffset: Math.PI / 2,
+    drawScale: 0.88,
+  },
+  {
+    kind: 'orrin',
+    label: 'NPC: Avowed Adjutant Orrin Glass (Priest of Deneir)',
+    path: './assets/sprites/Orrin_Glass-Token.png',
+    crop: { x: 200, y: 240, w: 800, h: 800 },
+    facingOffset: Math.PI / 2,
+    drawScale: 0.94,
+  },
+];
+
 export const PORTRAIT_MANIFEST = [
   { key: 'aivenmore', label: 'Portrait: Great Reader A’lai Aivenmore', path: './assets/portraits/Alai_Aivenmore.png', flipForLeft: false, flipForRight: true, opaqueBg: true },
+  { key: 'orrin', label: 'Portrait: Avowed Adjutant Orrin Glass', path: './assets/portraits/Orrin_Glass.png', flipForLeft: false, flipForRight: true, opaqueBg: false },
+  { key: 'modron', label: 'Portrait: Monodrone-417 (Quartermaster)', path: './assets/portraits/Modron_Merchant.png', flipForLeft: false, flipForRight: true, opaqueBg: false },
   { key: 'corval', label: 'Portrait: Corval Shaedmokker', path: './assets/portraits/Corval_Chat.png', flipForLeft: true, flipForRight: false, opaqueBg: false },
   { key: 'wizbang', label: 'Portrait: Wizbang', path: './assets/portraits/Wizbang_Chat.png', flipForLeft: false, flipForRight: true, opaqueBg: false },
 ];
@@ -556,6 +577,10 @@ export function getHeroSpec(heroId) {
 
 export function getEnemySpriteSpec(kind) {
   return ENEMY_MANIFEST.find((e) => e.kind === kind) || ENEMY_MANIFEST[0];
+}
+
+export function getNpcSpriteSpec(kind) {
+  return NPC_MANIFEST.find((n) => n.kind === kind) || NPC_MANIFEST[0];
 }
 
 export function getPortraitSpec(key) {

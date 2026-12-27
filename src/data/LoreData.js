@@ -520,4 +520,191 @@ export const CUTSCENES = {
       },
     ],
   },
+
+  meet_modron_corval: {
+    npcId: 'modron',
+    npcName: 'Monodrone-417',
+    npcTitle: 'Candlekeep Logistics Modron · Mechanus Detachment',
+    lines: [
+      {
+        speaker: 'npc',
+        text: 'GREETINGS, DESIGNATION: PECULIAR PERIODICAL. UNIT 417 HAS BEEN ASSIGNED TO LOWER-STACK REQUISITION DUTY ON EVERY EVEN-NUMBERED TIER. PLEASE PRESENT AUTHORIZED GOLD COINAGE.',
+      },
+      {
+        speaker: 'player',
+        text: 'Oh—right, one of the Keep’s Modrons! Wait, you’re selling potions and rations down here while Skitterwidgets are chewing through the floor?',
+      },
+      {
+        speaker: 'npc',
+        text: 'AFFIRMATIVE. ORDERLY INVENTORY DISTRIBUTION MUST CONTINUE REGARDLESS OF UNAUTHORIZED ARACHNID CONSTRUCTS. VIALS, RATIONS, KEYS, AND ARCANE CALIBRATIONS ARE AVAILABLE AT STANDARDIZED RATES.',
+      },
+    ],
+  },
+
+  meet_modron_wizbang: {
+    npcId: 'modron',
+    npcName: 'Monodrone-417',
+    npcTitle: 'Candlekeep Logistics Modron · Mechanus Detachment',
+    lines: [
+      {
+        speaker: 'npc',
+        text: 'GREETINGS, FELLOW CONSTRUCT UNIT: WIZBANG. UNIT 417 MAINTAINS AN EVEN-TIER QUARTERMASTER DEPOT FOR AVOWED PERSONNEL. GOLD COINAGE MAY BE EXCHANGED FOR FIELD SUPPLIES AND CHASSIS UPGRADES.',
+      },
+      {
+        speaker: 'player',
+        text: 'Well now, a genuine Mechanus Monodrone running supply logistics! Finally someone down here whose gears actually run on schedule. Let’s see what you’ve got in stock!',
+      },
+      {
+        speaker: 'npc',
+        text: 'COMPLIMENT LOGGED UNDER: IRRELEVANT YET PLEASING. OPENING REQUISITION LEDGER.',
+      },
+    ],
+  },
+
+  orrin_resurrect_corval: {
+    npcId: 'orrin',
+    npcName: 'Avowed Adjutant Orrin Glass',
+    npcTitle: 'Priest of Deneir · Peculiar Periodicals Adjutant',
+    lines: [
+      {
+        speaker: 'npc',
+        text: 'Phew… give an old man a moment to catch his breath, would you? Those stone stairs go on forever… ah, there’s my spectacles. Now hold still while I brush the diamond dust off my sleeve—*by Deneir’s candle and open eye, rise!*',
+      },
+      {
+        speaker: 'player',
+        text: 'Gah—*cough!* Orrin?! Thanks, really—though how long was I out? Feels like hours passed down here…',
+      },
+      {
+        speaker: 'npc',
+        text: 'Eh? *Flowers*? No, no, lad, there aren’t any flowers in the sub-cellars—just mold and those noisy brass beetles! Took me a good while to sort the requisition slips and hobble down here, mind you. You’re only back at half strength, so drink a vial or chew a ration before wandering off!',
+      },
+    ],
+  },
+
+  orrin_resurrect_wizbang: {
+    npcId: 'orrin',
+    npcName: 'Avowed Adjutant Orrin Glass',
+    npcTitle: 'Priest of Deneir · Peculiar Periodicals Adjutant',
+    lines: [
+      {
+        speaker: 'npc',
+        text: 'Easy now… let me set my satchel down… where did I put the consecrated ink and diamond powder? Oh, right, left pocket. *By Deneir’s steady flame, spark once more, little friend!*',
+      },
+      {
+        speaker: 'player',
+        text: 'Systems… rebooting! Half power across vitality and aether reserves—whew! Much obliged, Orrin, though my internal chronometer says quite a bit of time elapsed!',
+      },
+      {
+        speaker: 'npc',
+        text: 'What’s that? *Internal thermometer*? Speak up, Wizbang, the acoustics down here are dreadful! Anyway, I got here as fast as fifty-year-old knees allow. Patch yourself up before those skitter-things come poking back around.',
+      },
+    ],
+  },
 };
+
+export const ORRIN_DEATH_QUOTES = [
+  '“Eh? Speak up! Someone took a tumble in the lower stacks? Toss the diamond-dust fee in the tray and I’ll shuffle down as soon as I find my spectacles…”',
+  '“What’s that—*kittens in the widgets*? Never mind, child. If you’ve coin for Deneir’s ritual components, I’ll make my way down… eventually.”',
+  '“Fifty years old and still hauling prayer satchels down six flights of slate… pay the component tithe and I’ll bring you right back where you fell—half strength, mind you.”',
+  '“Everyone mumbles these days! Hand over the gold for the diamond dust and incense, and I’ll be right along once I lock up the ledger.”',
+];
+
+export const MODRON_SHOP_ITEMS = [
+  {
+    id: 'hp_potion',
+    kind: 'consumable',
+    name: 'Crimson Health Vial',
+    desc: 'Restores 45% Max HP in combat (Hotkey 1).',
+    baseCost: 35,
+    stockPerFloor: 3,
+    iconPath: './assets/items/Glassware_Red_Potion_Bottle_D_1x1.png',
+    tag: 'Supply',
+  },
+  {
+    id: 'mp_potion',
+    kind: 'consumable',
+    name: 'Sapphire Mana Vial',
+    desc: 'Restores 55% Max MP (+2 SP for Corval) (Hotkey 2).',
+    baseCost: 35,
+    stockPerFloor: 3,
+    iconPath: './assets/items/Glassware_Blue_Potion_Bottle_D_1x1.png',
+    tag: 'Supply',
+  },
+  {
+    id: 'ration',
+    kind: 'consumable',
+    name: 'Travel Rations Pack',
+    desc: 'Press R when safe to take a Short Rest for full HP, MP & SP.',
+    baseCost: 55,
+    stockPerFloor: 2,
+    iconPath: './assets/items/Food_Ration_Cloth_White_F_1x1.png',
+    tag: 'Rest',
+  },
+  {
+    id: 'key',
+    kind: 'consumable',
+    name: 'Avowed Iron Key',
+    desc: 'Unlocks a bolted iron vault door on any underlevel.',
+    baseCost: 75,
+    stockPerFloor: 1,
+    iconPath: null,
+    iconGlyph: 'key',
+    tag: 'Utility',
+  },
+  {
+    id: 'upgrade_hp',
+    kind: 'upgrade',
+    upgradeKey: 'maxHp',
+    name: 'Mechanus Vitality Ward',
+    desc: 'Permanently increases Max HP by +12 (and heals +12 HP).',
+    baseCost: 95,
+    stepCost: 60,
+    maxLevel: 3,
+    iconPath: null,
+    iconGlyph: 'vitality',
+    tag: 'Upgrade',
+  },
+  {
+    id: 'upgrade_mp',
+    kind: 'upgrade',
+    upgradeKey: 'maxMp',
+    name: 'Aether Reservoir Coil',
+    desc: 'Permanently increases Max MP by +15 (and restores +15 MP).',
+    baseCost: 90,
+    stepCost: 55,
+    maxLevel: 3,
+    iconPath: null,
+    iconGlyph: 'aether',
+    tag: 'Upgrade',
+  },
+  {
+    id: 'upgrade_dmg',
+    kind: 'upgrade',
+    upgradeKey: 'damage',
+    name: 'Lawful Focus Lens',
+    desc: 'Permanently increases all spell & attack damage by +2.',
+    baseCost: 120,
+    stepCost: 75,
+    maxLevel: 3,
+    iconPath: null,
+    iconGlyph: 'focus',
+    tag: 'Upgrade',
+  },
+];
+
+export function getShopItemPrice(item, shopUpgrades = {}) {
+  if (!item) return 0;
+  if (item.kind === 'upgrade') {
+    const tier = shopUpgrades[item.upgradeKey] || 0;
+    return item.baseCost + tier * (item.stepCost || 50);
+  }
+  return item.baseCost;
+}
+
+/**
+ * Scales Orrin Glass's Deneir ritual component fee by underlevel depth and
+ * prior resurrections so it stays meaningful alongside Modron shop spending.
+ */
+export function getResurrectionCost(depth = 1, resurrections = 0) {
+  return 50 + Math.max(0, depth - 1) * 35 + Math.max(0, resurrections) * 40;
+}

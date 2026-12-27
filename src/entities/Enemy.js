@@ -150,7 +150,7 @@ export class Enemy {
     this.speed = this.isEnraged ? this.baseSpeed * 1.28 : this.baseSpeed;
     this.animPhase += dt * (this.isEnraged ? 11 : 7.5);
 
-    if (player.dead) return;
+    if (player.dead || player.dying) return;
 
     const dx = player.x - this.x;
     const dy = player.y - this.y;

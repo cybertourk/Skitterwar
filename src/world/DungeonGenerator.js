@@ -75,6 +75,7 @@ export class DungeonMap {
     this.tomesFound = 0;
     this.floorRiddle = null;
     this.clueTomeId = null;
+    this.merchant = null;
   }
 
   idx(x, y) {
@@ -1155,7 +1156,53 @@ export function generateDungeon(depth = 1, options = {}) {
     }
   }
 
+  // 15. Candlekeep Modron Quartermaster Depot at the start of every 2nd stage (Floors 2, 4, 6, ...)
+  if (depth % 2 === 0) {
+    const merchantSpot = findMerchantSpotInStartRoom(map, startRoom);
+    if (merchantSpot) {
+      map.merchant = {
+        kind: 'modron',
+        name: 'Monodrone-417',
+        title: 'Candlekeep Quartermaster',
+        x: merchantSpot.x,
+        y: merchantSpot.y,
+        facingAngle: Math.PI / 2,
+        stock: {
+          hp_potion: 3,
+          mp_potion: 3,
+          ration: 2,
+          key: 1,
+        },
+      };
+    }
+  }
+
   return map;
+}
+
+function findMerchantSpotInStartRoom(map, startRoom) {
+  const spawnTx = Math.floor(map.spawn.x);
+  const spawnTy = Math.floor(map.spawn.y);
+  const candidates = [];
+
+  for (let ry = startRoom.y; ry < startRoom.y + startRoom.h; ry++) {
+    for (let rx = startRoom.x; rx < startRoom.x + startRoom.w; rx++) {
+      if (map.getTile(rx, ry) !== TILE.FLOOR) continue;
+      if (rx === spawnTx && ry === spawnTy) continue;
+      const nearDoor = touchesDoor(map, rx, ry);
+      const dSpawn = Math.hypot(rx + 0.5 - map.spawn.x, ry + 0.5 - map.spawn.y);
+      candidates.push({
+        x: rx + 0.5,
+        y: ry + 0.5,
+        nearDoor,
+        score: (nearDoor ? 10 : 0) + Math.abs(dSpawn - 1.8),
+      });
+    }
+  }
+
+  if (candidates.length === 0) return null;
+  candidates.sort((a, b) => a.score - b.score);
+  return candidates[0];
 }
 
 function touchesDoor(map, x, y) {

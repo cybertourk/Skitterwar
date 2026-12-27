@@ -1,4 +1,10 @@
 import { getPortraitSpec, ITEM_MANIFEST } from '../assets/tileManifest.js';
+import {
+  getResurrectionCost,
+  getShopItemPrice,
+  MODRON_SHOP_ITEMS,
+  ORRIN_DEATH_QUOTES,
+} from '../data/LoreData.js';
 
 function getBookCoverUrl(colorKey) {
   const entry = ITEM_MANIFEST.find((i) => i.key === colorKey);
@@ -13,10 +19,18 @@ function formatDialogueHtml(raw) {
   return escaped.replace(/\*([^*]+)\*/g, '<em>$1</em>');
 }
 
+const SHOP_GLYPHS = {
+  key: '⚷',
+  vitality: '♥',
+  aether: '✦',
+  focus: '◈',
+};
+
 /**
  * Synchronizes the Diablo-inspired gothic DOM HUD, automap toggle,
  * combat log, Loaded Art Assets drawer, Hero Selection modal,
- * Avowed Riddle modal, Viewable Book Reader, and Portrait Cutscene overlay.
+ * Avowed Riddle modal, Viewable Book Reader, Modron Shop modal,
+ * Orrin Glass Resurrection overlay, and Portrait Cutscene overlay.
  */
 export class HUD {
   constructor(callbacks) {
@@ -107,6 +121,10 @@ export class HUD {
       bookPageTitle: document.getElementById('book-page-title'),
       bookPageNote: document.getElementById('book-page-note'),
       bookPageBody: document.getElementById('book-page-body'),
+      shopModal: document.getElementById('shop-modal'),
+      shopGoldVal: document.getElementById('shop-gold-val'),
+      shopGreeting: document.getElementById('shop-greeting'),
+      shopItemsGrid: document.getElementById('shop-items-grid'),
       cutsceneOverlay: document.getElementById('cutscene-overlay'),
       cutsceneNpcWrap: document.getElementById('cutscene-npc-wrap'),
       cutsceneNpcImg: document.getElementById('cutscene-npc-img'),
@@ -119,6 +137,8 @@ export class HUD {
       cutsceneNextBtn: document.getElementById('btn-cutscene-next'),
       gameoverOverlay: document.getElementById('gameover-overlay'),
       gameoverSummary: document.getElementById('gameover-summary'),
+      orrinQuote: document.getElementById('orrin-death-quote'),
+      resurrectBtn: document.getElementById('btn-resurrect'),
     };
 
     this.maxLogEntries = 26;
@@ -138,9 +158,18 @@ export class HUD {
     document.getElementById('btn-close-assets').addEventListener('click', () => this.toggleAssetDrawer(false));
     document.getElementById('btn-new-run').addEventListener('click', () => callbacks.onNewRun());
     document.getElementById('btn-respawn').addEventListener('click', () => callbacks.onNewRun());
+    this.el.resurrectBtn.addEventListener('click', () => {
+      if (callbacks.onResurrect) callbacks.onResurrect();
+    });
     document.getElementById('btn-switch-hero-dead').addEventListener('click', () => {
       this.el.gameoverOverlay.classList.add('hidden');
       this.toggleHeroModal(true);
+    });
+
+    document.getElementById('btn-close-shop').addEventListener('click', () => this.closeShopModal());
+    document.getElementById('btn-shop-done').addEventListener('click', () => this.closeShopModal());
+    this.el.shopModal.addEventListener('click', (e) => {
+      if (e.target === this.el.shopModal) this.closeShopModal();
     });
 
     document.getElementById('btn-close-riddle').addEventListener('click', () => this.closeRiddleModal());
@@ -321,7 +350,7 @@ export class HUD {
     }
   }
 
-  update(player, floorName, depth, interactPrompt, currentZone, map = null) {
+  update(player, floorName, depth, interactPrompt, currentZone, map = null, lastKiller = '') {
     if (!this._prev) this._prev = {};
     const prev = this._prev;
 
@@ -426,7 +455,7 @@ export class HUD {
       prev.hpMax = hpMax;
       this.el.hpMax.textContent = hpMax;
     }
-    const lowHp = player.hp / player.maxHp <= 0.3 && !player.dead;
+    const lowHp = player.hp / player.maxHp <= 0.3 && !player.isIncapacitated;
     if (prev.lowHp !== lowHp) {
       prev.lowHp = lowHp;
       this.el.tomeHp.classList.toggle('tome-meter--low', lowHp);
@@ -488,7 +517,7 @@ export class HUD {
       this.el.minimapCoords.textContent = coords;
     }
 
-    const showHint = Boolean(interactPrompt && !player.dead && !modalOpen);
+    const showHint = Boolean(interactPrompt && !player.isIncapacitated && !modalOpen);
     const hintKey = showHint ? interactPrompt : '';
     if (prev.hintKey !== hintKey) {
       prev.hintKey = hintKey;
@@ -501,10 +530,23 @@ export class HUD {
     }
 
     const showDead = Boolean(player.dead && !modalOpen);
-    if (prev.showDead !== showDead) {
-      prev.showDead = showDead;
+    const rezCost = getResurrectionCost(depth, player.resurrections || 0);
+    const deadKey = showDead ? `${depth}|${player.gold}|${rezCost}|${lastKiller}` : '';
+    if (prev.deadKey !== deadKey) {
+      prev.deadKey = deadKey;
       if (showDead) {
-        this.el.gameoverSummary.textContent = `${player.hero.fullName} fell in ${floorName} with ${player.gold} gold (Level ${player.level}).`;
+        const killerPhrase = lastKiller ? ` to a ${lastKiller}` : '';
+        this.el.gameoverSummary.textContent = `${player.hero.fullName} fell${killerPhrase} in ${floorName} (Level ${player.level} · ${player.gold}g carried).`;
+
+        const quoteIdx = (player.resurrections + depth) % ORRIN_DEATH_QUOTES.length;
+        this.el.orrinQuote.innerHTML = formatDialogueHtml(ORRIN_DEATH_QUOTES[quoteIdx]);
+
+        const canAfford = player.gold >= rezCost;
+        this.el.resurrectBtn.disabled = !canAfford;
+        this.el.resurrectBtn.textContent = canAfford
+          ? `Pay Orrin Glass (${rezCost}g) — Resurrect Here`
+          : `Need ${rezCost}g to Resurrect (Have ${player.gold}g)`;
+
         this.el.gameoverOverlay.classList.remove('hidden');
       } else {
         this.el.gameoverOverlay.classList.add('hidden');
@@ -764,6 +806,88 @@ export class HUD {
     return !this.el.bookModal.classList.contains('hidden');
   }
 
+  openShopModal(player, merchant, onBuy, feedbackLine = '') {
+    if (!merchant || !player) return;
+    this.toggleHeroModal(false);
+    this.toggleSheetModal(false);
+    this.closeBookModal();
+    this.closeRiddleModal();
+    this.renderShopItems(player, merchant, onBuy, feedbackLine);
+    this.el.shopModal.classList.remove('hidden');
+  }
+
+  renderShopItems(player, merchant, onBuy, feedbackLine = '') {
+    if (!merchant || !player) return;
+    this.el.shopGoldVal.textContent = `${player.gold}g`;
+    if (feedbackLine) {
+      this.el.shopGreeting.textContent = feedbackLine;
+    } else {
+      this.el.shopGreeting.textContent =
+        '“UNIT 417 STANDS READY. EXCHANGE AUTHORIZED GOLD COINAGE FOR FIELD SUPPLIES OR CALIBRATIONS.”';
+    }
+
+    this.el.shopItemsGrid.innerHTML = '';
+    for (const item of MODRON_SHOP_ITEMS) {
+      const price = getShopItemPrice(item, player.shopUpgrades);
+      const isUpgrade = item.kind === 'upgrade';
+      let stockLabel = '';
+      let exhausted = false;
+
+      if (isUpgrade) {
+        const tier = (player.shopUpgrades && player.shopUpgrades[item.upgradeKey]) || 0;
+        exhausted = tier >= item.maxLevel;
+        stockLabel = exhausted
+          ? `Calibration Maxed (${item.maxLevel}/${item.maxLevel})`
+          : `Tier ${tier} / ${item.maxLevel}`;
+      } else {
+        const remaining = (merchant.stock && merchant.stock[item.id]) ?? 0;
+        exhausted = remaining <= 0;
+        stockLabel = exhausted ? 'Out of Stock on This Tier' : `In Stock: ${remaining}`;
+      }
+
+      const canAfford = !exhausted && player.gold >= price;
+      const card = document.createElement('div');
+      card.className = `shop-item-card ${isUpgrade ? 'shop-item-card--upgrade' : ''} ${exhausted ? 'shop-item-card--exhausted' : ''}`;
+
+      const iconHtml = item.iconPath
+        ? `<div class="shop-item-icon" style="background-image:url('${item.iconPath}')" aria-hidden="true"></div>`
+        : `<div class="shop-item-icon" aria-hidden="true">${SHOP_GLYPHS[item.iconGlyph] || '✦'}</div>`;
+
+      const btnLabel = exhausted ? (isUpgrade ? 'Maxed' : 'Sold Out') : `Buy · ${price}g`;
+
+      card.innerHTML = `
+        <div class="shop-item-top">
+          ${iconHtml}
+          <div class="shop-item-meta">
+            <div class="shop-item-title-row">
+              <span class="shop-item-name">${item.name}</span>
+              <span class="shop-item-tag">${item.tag}</span>
+            </div>
+            <p class="shop-item-desc">${item.desc}</p>
+          </div>
+        </div>
+        <div class="shop-item-bottom">
+          <span class="shop-item-stock">${stockLabel}</span>
+          <button type="button" class="shop-buy-btn" ${canAfford ? '' : 'disabled'}>${btnLabel}</button>
+        </div>
+      `;
+
+      const buyBtn = card.querySelector('.shop-buy-btn');
+      buyBtn.addEventListener('click', () => {
+        if (onBuy) onBuy(item.id);
+      });
+      this.el.shopItemsGrid.appendChild(card);
+    }
+  }
+
+  closeShopModal() {
+    this.el.shopModal.classList.add('hidden');
+  }
+
+  isShopModalOpen() {
+    return !this.el.shopModal.classList.contains('hidden');
+  }
+
   playCutscene(script, hero, assets, onComplete = null) {
     if (!script || !script.lines || script.lines.length === 0) {
       if (onComplete) onComplete();
@@ -793,6 +917,7 @@ export class HUD {
     this.toggleSheetModal(false);
     this.closeBookModal();
     this.closeRiddleModal();
+    this.closeShopModal();
     this.el.cutsceneOverlay.classList.remove('hidden');
     this._renderCutsceneLine();
   }
@@ -820,8 +945,8 @@ export class HUD {
 
     const isLast = index >= script.lines.length - 1;
     this.el.cutsceneNextBtn.innerHTML = isLast
-      ? 'Begin <kbd>Space</kbd>'
-      : 'Continue <kbd>Space</kbd>';
+      ? 'Continue <kbd>Space</kbd>'
+      : 'Next <kbd>Space</kbd>';
   }
 
   advanceCutscene() {
@@ -855,6 +980,7 @@ export class HUD {
     if (this.isSheetModalOpen()) {
       this.toggleHeroModal(false);
       this.closeBookModal();
+      this.closeShopModal();
       const card = this.el.sheetModal.querySelector('.sheet-card');
       if (card) card.scrollTop = 0;
     }
@@ -873,6 +999,7 @@ export class HUD {
     if (this.isHeroModalOpen()) {
       this.toggleSheetModal(false);
       this.closeBookModal();
+      this.closeShopModal();
     }
   }
 
@@ -886,6 +1013,7 @@ export class HUD {
       this.isSheetModalOpen() ||
       this.isBookModalOpen() ||
       this.isRiddleModalOpen() ||
+      this.isShopModalOpen() ||
       this.isCutsceneOpen()
     );
   }

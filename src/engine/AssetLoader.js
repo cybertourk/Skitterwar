@@ -3,6 +3,7 @@ import {
   FURNITURE_MANIFEST,
   HERO_MANIFEST,
   ITEM_MANIFEST,
+  NPC_MANIFEST,
   PORTRAIT_MANIFEST,
   TILE_MANIFEST,
   VFX_MANIFEST,
@@ -58,7 +59,7 @@ function compositeBed(baseImg, blanketImg) {
 
 /**
  * Loads all modular dungeon tiles, furniture & lighting props, playable hero
- * tokens, and Skitterwidget/Kiddywidget sprites from the repository.
+ * tokens, NPC tokens, and Skitterwidget/Kiddywidget sprites from the repository.
  */
 export class AssetLoader {
   constructor(tileSize = 56) {
@@ -72,6 +73,7 @@ export class AssetLoader {
     this.heroes = {};
     this.heroUrls = {};
     this.enemies = {};
+    this.npcs = {};
     this.status = [];
   }
 
@@ -255,6 +257,34 @@ export class AssetLoader {
       })
     );
 
+    // 4b. Load friendly NPC tokens (Modron Quartermaster & Avowed Adjutant Orrin Glass)
+    await Promise.all(
+      NPC_MANIFEST.map(async (npc) => {
+        const img = await loadImage(resolveRepoUrl(npc.path));
+        if (img) {
+          this.npcs[npc.kind] = buildCachedTokenCanvas(img, npc.crop, 256);
+          this.status.push({
+            key: `npc_${npc.kind}`,
+            label: npc.label,
+            path: npc.path,
+            category: 'npc',
+            source: 'custom',
+            note: 'Loaded NPC token (cached 256px)',
+          });
+        } else {
+          this.npcs[npc.kind] = null;
+          this.status.push({
+            key: `npc_${npc.kind}`,
+            label: npc.label,
+            path: npc.path,
+            category: 'npc',
+            source: 'fallback',
+            note: 'Procedural NPC fallback',
+          });
+        }
+      })
+    );
+
     return this.tiles;
   }
 
@@ -284,6 +314,10 @@ export class AssetLoader {
 
   getEnemy(kind) {
     return this.enemies[kind] || null;
+  }
+
+  getNpc(kind) {
+    return this.npcs[kind] || null;
   }
 
   getHeroPreviewDataUrl(heroId) {

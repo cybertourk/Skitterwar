@@ -1,6 +1,11 @@
 import { HERO_MANIFEST } from '../assets/tileManifest.js';
 import { CONFIG } from '../config.js';
-import { CUTSCENES } from '../data/LoreData.js';
+import {
+  CUTSCENES,
+  getResurrectionCost,
+  getShopItemPrice,
+  MODRON_SHOP_ITEMS,
+} from '../data/LoreData.js';
 import { AssetLoader } from '../engine/AssetLoader.js';
 import { Camera } from '../engine/Camera.js';
 import { Input } from '../engine/Input.js';
@@ -49,11 +54,13 @@ export class Game {
     this.projectiles = [];
     this.effects = [];
     this.floatingTexts = [];
+    this.orrinNpc = null;
     this.hoverTile = null;
     this.currentZone = null;
     this.usedTomeIds = new Set();
     this.usedRiddleIds = new Set();
     this.playedCutscenes = new Set();
+    this._lastKillerName = '';
 
     this._lastVisTileX = -1;
     this._lastVisTileY = -1;
@@ -67,6 +74,7 @@ export class Game {
 
     this.hud = new HUD({
       onNewRun: () => this.startNewRun(this.selectedHeroId, false),
+      onResurrect: () => this.resurrectWithOrrin(),
       onSelectHero: (heroId) => this.selectHero(heroId),
       onToggleSheet: () => this.toggleCharacterSheet(),
       onOpenBooks: (tomeId = null) => this.openBookReader(tomeId),
@@ -115,13 +123,19 @@ export class Game {
     this.startNewRun(heroId, true);
   }
 
-  _playCutsceneOnce(baseKey) {
+  _playCutsceneOnce(baseKey, onComplete = null) {
     const heroKey = `${baseKey}_${this.player.heroId}`;
-    if (this.playedCutscenes.has(baseKey)) return;
+    if (this.playedCutscenes.has(baseKey)) {
+      if (onComplete) onComplete();
+      return;
+    }
     const script = CUTSCENES[heroKey] || CUTSCENES[`${baseKey}_corval`];
-    if (!script) return;
+    if (!script) {
+      if (onComplete) onComplete();
+      return;
+    }
     this.playedCutscenes.add(baseKey);
-    this.hud.playCutscene(script, this.player.hero, this.assets);
+    this.hud.playCutscene(script, this.player.hero, this.assets, onComplete);
   }
 
   startNewRun(heroId = this.selectedHeroId, playIntro = false) {
@@ -134,6 +148,8 @@ export class Game {
     this.enemies = [];
     this.nests = [];
     this.loot = [];
+    this.orrinNpc = null;
+    this._lastKillerName = '';
     this.usedRoomNames = new Set();
     this.usedTomeIds = new Set();
     this.usedRiddleIds = new Set();
@@ -141,6 +157,7 @@ export class Game {
     this.player = new Player(0, 0, heroId);
     this.hud.closeBookModal();
     this.hud.closeRiddleModal();
+    this.hud.closeShopModal();
     this.hud.toggleSheetModal(false);
     this.hud.clearLog();
     this.hud.setActiveHero(this.player.hero, this.assets);
@@ -218,6 +235,7 @@ export class Game {
     this.projectiles = [];
     this.effects = [];
     this.floatingTexts = [];
+    this.orrinNpc = null;
 
     this._refreshVisibility(true);
     this.currentZone = this.map.getZoneAt(this.player.tileX, this.player.tileY);
@@ -228,6 +246,13 @@ export class Game {
       this.player.x * CONFIG.TILE_SIZE,
       this.player.y * CONFIG.TILE_SIZE
     );
+
+    if (this.map.merchant && arrivalMode === 'fromAbove') {
+      this.hud.log(
+        'Monodrone-417 maintains a Candlekeep Quartermaster Depot in this stairwell — press E or click the Modron to spend gold.',
+        'loot'
+      );
+    }
   }
 
   _getCombatTargets() {
@@ -258,6 +283,13 @@ export class Game {
         this.hud.advanceCutscene();
       } else if (code === 'Escape') {
         this.hud.skipCutscene();
+      }
+      return;
+    }
+
+    if (this.hud.isShopModalOpen()) {
+      if (code === 'Escape' || code === 'KeyE') {
+        this.hud.closeShopModal();
       }
       return;
     }
@@ -311,17 +343,14 @@ export class Game {
       this.hud.toggleAssetDrawer(false);
       this.hud.closeBookModal();
       this.hud.closeRiddleModal();
+      this.hud.closeShopModal();
       return;
     }
 
     if (this.hud.isAnyModalOpen()) return;
 
-    if (this.player.dead) {
-      if (code === 'Enter' || code === 'Space') {
-        this.startNewRun(this.selectedHeroId, false);
-      }
-      return;
-    }
+    // During slow-death or on the Fallen screen, let the player choose Orrin Glass or New Run via UI buttons
+    if (this.player.isIncapacitated) return;
 
     if (code === 'Digit1') this.useHealthPotion();
     else if (code === 'Digit2') this.useManaPotion();
@@ -337,7 +366,7 @@ export class Game {
   }
 
   handleCanvasClick(screenX, screenY) {
-    if (this.player.dead || this.hud.isAnyModalOpen()) return;
+    if (this.player.isIncapacitated || this.hud.isAnyModalOpen()) return;
 
     const world = this.camera.screenToWorldTile(
       screenX,
@@ -347,6 +376,33 @@ export class Game {
     );
     const clickWorldTileX = world.worldX / CONFIG.TILE_SIZE;
     const clickWorldTileY = world.worldY / CONFIG.TILE_SIZE;
+
+    // 0. Clicked on the Modron Quartermaster NPC
+    if (this.map.merchant) {
+      const m = this.map.merchant;
+      const mx = Math.floor(m.x);
+      const my = Math.floor(m.y);
+      if (
+        this.map.inBounds(mx, my) &&
+        this.map.visible[this.map.idx(mx, my)] &&
+        Math.hypot(m.x - clickWorldTileX, m.y - clickWorldTileY) <= 0.85
+      ) {
+        if (this._isNearMerchant(2.3)) {
+          this._openMerchantShop();
+        } else {
+          this.player.targetEnemy = null;
+          this.player.path = findPath(
+            this.map,
+            this.player.tileX,
+            this.player.tileY,
+            mx,
+            my,
+            true
+          );
+        }
+        return;
+      }
+    }
 
     // 1. Clicked on a visible enemy or destructible Brood Nest
     const clickedTarget = this._getCombatTargets().find((e) => {
@@ -457,7 +513,7 @@ export class Game {
   }
 
   restAtCamp() {
-    if (this.player.dead) return;
+    if (this.player.isIncapacitated) return;
     if (this.player.rations <= 0) {
       this.hud.log(
         'No rations left! Search provision rooms or defeat constructs to find Travel Rations.',
@@ -508,7 +564,7 @@ export class Game {
   }
 
   castSlot3() {
-    if (this.player.dead) return;
+    if (this.player.isIncapacitated) return;
     if (this.player.heroId === 'corval') {
       this.castTelekineticShove();
     } else {
@@ -580,7 +636,7 @@ export class Game {
   }
 
   castHeroNova() {
-    if (this.player.dead) return;
+    if (this.player.isIncapacitated) return;
     if (this.player.heroId === 'corval' && !this._checkSpellUnlocked('witherBloom')) return;
     if (this.player.novaCooldown > 0) return;
 
@@ -691,7 +747,7 @@ export class Game {
   }
 
   castTelekineticShove() {
-    if (this.player.dead || this.player.heroId !== 'corval') return;
+    if (this.player.isIncapacitated || this.player.heroId !== 'corval') return;
     if (this.player.shoveCooldown > 0) return;
 
     const spec = this.player.hero.abilities.telekineticShove;
@@ -771,7 +827,7 @@ export class Game {
   }
 
   castMistyStep() {
-    if (this.player.dead || this.player.heroId !== 'corval') return;
+    if (this.player.isIncapacitated || this.player.heroId !== 'corval') return;
     if (!this._checkSpellUnlocked('mistyStep')) return;
     if (this.player.mistyStepCooldown > 0) return;
 
@@ -845,7 +901,7 @@ export class Game {
   }
 
   castProtectiveWings() {
-    if (this.player.dead || this.player.heroId !== 'corval') return;
+    if (this.player.isIncapacitated || this.player.heroId !== 'corval') return;
     if (this.player.shieldCooldown > 0) return;
 
     const spec = this.player.hero.abilities.protectiveWings;
@@ -878,7 +934,7 @@ export class Game {
   }
 
   castEnervation() {
-    if (this.player.dead || this.player.heroId !== 'corval') return;
+    if (this.player.isIncapacitated || this.player.heroId !== 'corval') return;
     if (!this._checkSpellUnlocked('enervation')) return;
     if (this.player.enervationCooldown > 0) return;
 
@@ -963,7 +1019,7 @@ export class Game {
   }
 
   castMetamagic() {
-    if (this.player.dead || this.player.heroId !== 'corval') return;
+    if (this.player.isIncapacitated || this.player.heroId !== 'corval') return;
     if (!this._checkSpellUnlocked('metamagic')) return;
     if (this.player.metamagicCooldown > 0) return;
 
@@ -996,7 +1052,12 @@ export class Game {
   }
 
   interactNearby() {
-    if (this.player.dead) return;
+    if (this.player.isIncapacitated) return;
+
+    if (this._isNearMerchant(2.15)) {
+      this._openMerchantShop();
+      return;
+    }
 
     if (distToTransition(this.player, this.map.downTransition) <= 1.15) {
       this._descendLevel();
@@ -1024,6 +1085,238 @@ export class Game {
     if (foe && this._hasClearShot(foe)) {
       this._fireHeroAttack(foe);
     }
+  }
+
+  _isNearMerchant(maxDist = 2.15) {
+    if (!this.map || !this.map.merchant) return false;
+    const m = this.map.merchant;
+    const dist = Math.hypot(m.x - this.player.x, m.y - this.player.y);
+    if (dist > maxDist) return false;
+    return this._hasClearLine(this.player.x, this.player.y, m.x, m.y);
+  }
+
+  _openMerchantShop() {
+    if (!this.map || !this.map.merchant || this.player.isIncapacitated) return;
+    this.player.path = [];
+    this.player.targetEnemy = null;
+
+    const openNow = () => {
+      this.hud.openShopModal(this.player, this.map.merchant, (itemId) => this.buyShopItem(itemId));
+    };
+
+    if (!this.playedCutscenes.has('meet_modron')) {
+      this._playCutsceneOnce('meet_modron', openNow);
+    } else {
+      openNow();
+    }
+  }
+
+  buyShopItem(itemId) {
+    const merchant = this.map && this.map.merchant;
+    if (!merchant || !this.player || this.player.isIncapacitated) return false;
+
+    const item = MODRON_SHOP_ITEMS.find((entry) => entry.id === itemId);
+    if (!item) return false;
+
+    const price = getShopItemPrice(item, this.player.shopUpgrades);
+    if (this.player.gold < price) {
+      this.hud.renderShopItems(
+        this.player,
+        merchant,
+        (id) => this.buyShopItem(id),
+        `“INSUFFICIENT COINAGE. ${price} GOLD REQUIRED FOR ${item.name.toUpperCase()}.”`
+      );
+      return false;
+    }
+
+    if (item.kind === 'upgrade') {
+      const tier = (this.player.shopUpgrades && this.player.shopUpgrades[item.upgradeKey]) || 0;
+      if (tier >= item.maxLevel) return false;
+
+      this.player.gold -= price;
+      this.player.shopUpgrades[item.upgradeKey] = tier + 1;
+
+      if (item.upgradeKey === 'maxHp') {
+        this.player.maxHp += 12;
+        this.player.hp = Math.min(this.player.maxHp, this.player.hp + 12);
+        this._spawnFloatingText(this.player.x, this.player.y - 0.65, '+12 MAX HP', '#f07474', true);
+      } else if (item.upgradeKey === 'maxMp') {
+        this.player.maxMp += 15;
+        this.player.mp = Math.min(this.player.maxMp, this.player.mp + 15);
+        this._spawnFloatingText(this.player.x, this.player.y - 0.65, '+15 MAX MP', '#7ab8ff', true);
+      } else if (item.upgradeKey === 'damage') {
+        this.player.minDamage += 2;
+        this.player.maxDamage += 2;
+        this._spawnFloatingText(this.player.x, this.player.y - 0.65, '+2 DAMAGE', '#f4d37c', true);
+      }
+      this.hud.log(`Purchased ${item.name} from Monodrone-417 (-${price}g).`, 'loot');
+    } else {
+      const remaining = (merchant.stock && merchant.stock[item.id]) || 0;
+      if (remaining <= 0) return false;
+
+      this.player.gold -= price;
+      merchant.stock[item.id] = remaining - 1;
+
+      if (item.id === 'hp_potion') {
+        this.player.hpPotions += 1;
+        this._spawnFloatingText(this.player.x, this.player.y - 0.55, '+1 HP Vial', '#f26a6a', false);
+      } else if (item.id === 'mp_potion') {
+        this.player.mpPotions += 1;
+        this._spawnFloatingText(this.player.x, this.player.y - 0.55, '+1 MP Vial', '#6aaeff', false);
+      } else if (item.id === 'ration') {
+        this.player.rations += 1;
+        this._spawnFloatingText(this.player.x, this.player.y - 0.55, '+1 Ration', '#f2d59b', false);
+      } else if (item.id === 'key') {
+        this.player.keys += 1;
+        this._spawnFloatingText(this.player.x, this.player.y - 0.55, '+1 IRON KEY', '#ffe488', true);
+      }
+      this.hud.log(`Purchased ${item.name} from Monodrone-417 (-${price}g).`, 'loot');
+    }
+
+    this.hud.renderShopItems(
+      this.player,
+      merchant,
+      (id) => this.buyShopItem(id),
+      `“TRANSACTION LOGGED: ${item.name.toUpperCase()} TRANSFERRED (-${price}G). ORDER MAINTAINED.”`
+    );
+    return true;
+  }
+
+  _findOrrinStandSpot() {
+    const px = this.player.tileX;
+    const py = this.player.tileY;
+    const offsets = [
+      [-1, 0],
+      [1, 0],
+      [0, -1],
+      [0, 1],
+      [-1, -1],
+      [1, -1],
+      [-1, 1],
+      [1, 1],
+    ];
+    for (const [dx, dy] of offsets) {
+      const tx = px + dx;
+      const ty = py + dy;
+      if (!this.map.inBounds(tx, ty)) continue;
+      if (this.map.getTile(tx, ty) === TILE.FLOOR) {
+        return { x: tx + 0.5, y: ty + 0.5 };
+      }
+    }
+    return { x: this.player.x, y: this.player.y };
+  }
+
+  _advanceTimeForResurrection() {
+    // While Orrin slowly shuffles down from the Inner Ward, nearby constructs wander off
+    // (preventing instant spawn-kills) and any surviving Brood Nest may hatch a hatchling.
+    const farFloorSpots = [];
+    for (let y = 1; y < this.map.height - 1; y++) {
+      for (let x = 1; x < this.map.width - 1; x++) {
+        if (this.map.getTile(x, y) !== TILE.FLOOR) continue;
+        const d = Math.hypot(x + 0.5 - this.player.x, y + 0.5 - this.player.y);
+        if (d >= 5.0 && d <= 16.0) {
+          farFloorSpots.push({ x: x + 0.5, y: y + 0.5 });
+        }
+      }
+    }
+
+    for (const enemy of this.enemies) {
+      if (enemy.dead) continue;
+      enemy.alerted = false;
+      enemy.enragedTimer = 0;
+      enemy.attackCooldown = 1.6;
+      const dist = Math.hypot(enemy.x - this.player.x, enemy.y - this.player.y);
+      if (dist < 4.2 && farFloorSpots.length > 0) {
+        const dest = farFloorSpots[Math.floor(Math.random() * farFloorSpots.length)];
+        enemy.x = dest.x;
+        enemy.y = dest.y;
+      }
+    }
+
+    // Passage of time: 1 surviving distant Brood Nest hatches a Kiddywidget if under cap
+    const activeNest = this.nests.find(
+      (n) =>
+        !n.dead &&
+        n.spawnedTotal < n.maxSpawns &&
+        Math.hypot(n.x - this.player.x, n.y - this.player.y) >= 4.5
+    );
+    if (activeNest) {
+      const nx = Math.floor(activeNest.x);
+      const ny = Math.floor(activeNest.y);
+      for (let dy = -1; dy <= 1; dy++) {
+        let hatched = false;
+        for (let dx = -1; dx <= 1; dx++) {
+          if (dx === 0 && dy === 0) continue;
+          const tx = nx + dx;
+          const ty = ny + dy;
+          if (this.map.inBounds(tx, ty) && this.map.getTile(tx, ty) === TILE.FLOOR) {
+            const hatchling = new Enemy(tx + 0.5, ty + 0.5, 'kiddywidget', this.depth);
+            hatchling.xpValue = Math.max(4, Math.round(hatchling.xpValue * 0.5));
+            this.enemies.push(hatchling);
+            activeNest.spawnedTotal += 1;
+            hatched = true;
+            break;
+          }
+        }
+        if (hatched) break;
+      }
+    }
+  }
+
+  resurrectWithOrrin() {
+    if (!this.player || !this.player.dead) return false;
+    const cost = getResurrectionCost(this.depth, this.player.resurrections || 0);
+    if (this.player.gold < cost) return false;
+
+    this.player.gold -= cost;
+    this.player.reviveInPlace();
+    this._lastKillerName = '';
+    this.projectiles = [];
+
+    this._advanceTimeForResurrection();
+
+    const orrinSpot = this._findOrrinStandSpot();
+    this.orrinNpc = {
+      kind: 'orrin',
+      name: 'Avowed Adjutant Orrin Glass',
+      x: orrinSpot.x,
+      y: orrinSpot.y,
+      facingAngle: Math.atan2(this.player.y - orrinSpot.y, this.player.x - orrinSpot.x),
+      life: 7.5,
+      maxLife: 7.5,
+    };
+
+    this.effects.push({
+      kind: 'rest_glow',
+      x: this.player.x,
+      y: this.player.y,
+      maxRadius: 2.1,
+      life: 0.95,
+      maxLife: 0.95,
+    });
+    this._spawnFloatingText(
+      this.player.x,
+      this.player.y - 0.72,
+      'RESURRECTED! (50% HP/MP)',
+      '#f8dc8c',
+      true
+    );
+    this.hud.log(
+      `Time passes as Avowed Adjutant Orrin Glass slowly shuffles down from the Inner Ward and resurrects ${this.player.hero.name} in Deneir’s name (-${cost}g; revived at 50% HP & 50% MP).`,
+      'loot'
+    );
+
+    if (this.player.resurrections === 1) {
+      this._playCutsceneOnce('orrin_resurrect');
+    } else {
+      this.hud.log(
+        'Orrin Glass adjusts his spectacles: “Eh? Fell again? Speak up next time—my knees aren’t getting any younger!”',
+        'system'
+      );
+    }
+
+    this._refreshVisibility(true);
+    return true;
   }
 
   _toggleDoorAt(tx, ty) {
@@ -1723,6 +2016,7 @@ export class Game {
         camera: this.camera,
         hoverTile: this.hoverTile,
         visibilityVersion: this._visibilityVersion,
+        orrinNpc: this.orrinNpc,
       },
       now / 1000
     );
@@ -1745,14 +2039,32 @@ export class Game {
   }
 
   _update(dt) {
-    this.player.updateTimers(dt);
+    // Slow-death phase: play out a dramatic slow-motion collapse before presenting the Fallen/Resurrect screen
+    if (this.player.dying) {
+      this.player.deathTimer = Math.max(0, this.player.deathTimer - dt);
+      if (this.player.deathTimer <= 0) {
+        this.player.dying = false;
+        this.player.dead = true;
+      }
+    }
 
-    // Subtle ambient smoky embers around Corval when Metamagic or Protective Wings are active
+    const simDt = this.player.dying ? dt * 0.22 : dt;
+    this.player.updateTimers(simDt);
+
+    // Count down temporary visiting Orrin Glass NPC after resurrection (paused during cutscenes/modals)
+    if (this.orrinNpc && !this.hud.isAnyModalOpen()) {
+      this.orrinNpc.life -= dt;
+      if (this.orrinNpc.life <= 0) {
+        this.orrinNpc = null;
+      }
+    }
+
+    // Subtle ambient smoky embers around Corval when Metamagic or Shield are active
     if (
       this.player.heroId === 'corval' &&
-      !this.player.dead &&
+      !this.player.isIncapacitated &&
       (this.player.hasMetamagic || this.player.hasShieldWard) &&
-      Math.random() < dt * 9
+      Math.random() < simDt * 9
     ) {
       this._spawnTenebrisSmoke(this.player.x, this.player.y, 1, {
         speedMin: 0.25,
@@ -1776,17 +2088,18 @@ export class Game {
       this.hoverTile = null;
     }
 
-    if (!this.player.dead && !this.hud.isAnyModalOpen()) {
+    if (!this.player.isIncapacitated && !this.hud.isAnyModalOpen()) {
       this._updatePlayerMovement(dt);
       this._collectNearbyLoot();
     }
 
-    this._updateProjectiles(dt);
+    this._updateProjectiles(simDt);
 
     if (!this.hud.isAnyModalOpen()) {
       for (const nest of this.nests) {
         if (nest.dead) continue;
-        nest.update(dt, this.player, this.map, this.enemies, (parentNest, hx, hy) => {
+        if (this.player.isIncapacitated) continue;
+        nest.update(simDt, this.player, this.map, this.enemies, (parentNest, hx, hy) => {
           const hatchling = new Enemy(hx, hy, 'kiddywidget', this.depth);
           hatchling.xpValue = Math.max(4, Math.round(hatchling.xpValue * 0.5));
           hatchling.alerted = true;
@@ -1798,7 +2111,7 @@ export class Game {
       }
 
       for (const enemy of this.enemies) {
-        enemy.update(dt, this.player, this.map, (attacker, hit) => {
+        enemy.update(simDt, this.player, this.map, (attacker, hit) => {
           if (hit.attackType === 'tail') {
             this.effects.push({
               kind: 'skitter_lightning',
@@ -1812,6 +2125,10 @@ export class Game {
           }
 
           const result = this.player.takeDamage(hit.damage);
+          if (result.invulnerable) {
+            this._spawnFloatingText(this.player.x, this.player.y - 0.62, 'WARDED', '#f6dc92', false);
+            return;
+          }
 
           if (result.blocked) {
             this.camera.triggerShake(2.5, 0.08);
@@ -1826,7 +2143,7 @@ export class Game {
             return;
           }
 
-          this.camera.triggerShake(4.5, 0.12);
+          this.camera.triggerShake(result.fatal ? 9.5 : 4.5, result.fatal ? 0.34 : 0.12);
           this._spawnFloatingText(
             this.player.x,
             this.player.y - 0.5,
@@ -1834,6 +2151,16 @@ export class Game {
             hit.attackType === 'tail' ? '#7fd6ff' : '#ee5252',
             true
           );
+
+          if (result.fatal) {
+            this._lastKillerName = attacker.name;
+            this._spawnFloatingText(this.player.x, this.player.y - 0.9, 'FALLEN!', '#f04a44', true);
+            this.hud.log(
+              `${this.player.hero.name} collapses under ${attacker.name}’s assault…`,
+              'danger'
+            );
+            return;
+          }
 
           if (hit.stunDuration > 0) {
             this.player.stunTimer = Math.max(this.player.stunTimer, hit.stunDuration);
@@ -1851,13 +2178,6 @@ export class Game {
           } else {
             this.hud.log(
               `${attacker.name} jolts you with its tail for ${result.taken} damage.`,
-              'danger'
-            );
-          }
-
-          if (this.player.dead) {
-            this.hud.log(
-              `${this.player.hero.name} was overwhelmed by the Skitterwidget swarm.`,
               'danger'
             );
           }
@@ -1886,10 +2206,10 @@ export class Game {
 
     for (let i = this.effects.length - 1; i >= 0; i--) {
       const fx = this.effects[i];
-      fx.life -= dt;
+      fx.life -= simDt;
       if (fx.kind === 'smoke' || fx.kind === 'ember') {
-        fx.x += fx.vx * dt;
-        fx.y += fx.vy * dt;
+        fx.x += fx.vx * simDt;
+        fx.y += fx.vy * simDt;
         fx.vx *= 0.94;
         fx.vy *= 0.94;
       } else if (fx.kind === 'siphon_orb') {
@@ -1905,8 +2225,8 @@ export class Game {
 
     for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
       const ft = this.floatingTexts[i];
-      ft.y += ft.vy * dt;
-      ft.life -= dt;
+      ft.y += ft.vy * simDt;
+      ft.life -= simDt;
       if (ft.life <= 0) this.floatingTexts.splice(i, 1);
     }
 
@@ -1923,7 +2243,8 @@ export class Game {
       this.depth,
       interactPrompt,
       this.currentZone,
-      this.map
+      this.map,
+      this._lastKillerName
     );
   }
 
@@ -2079,6 +2400,10 @@ export class Game {
   }
 
   _getInteractPrompt() {
+    if (this._isNearMerchant(2.15)) {
+      return 'Press E or Click — Trade with Monodrone-417 (Quartermaster Shop)';
+    }
+
     if (distToTransition(this.player, this.map.downTransition) <= 1.15) {
       const noun = transitionNoun(this.map.downTransition);
       const verb = this.map.downTransition.kind === 'grate' ? 'Drop Down to' : 'Descend to';

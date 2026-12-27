@@ -239,6 +239,42 @@
         </div>
       </div>
 
+      <!-- Modron Quartermaster Shop Modal (Every 2nd Stage) -->
+      <div id="shop-modal" class="shop-modal hidden" role="dialog" aria-modal="true" aria-labelledby="shop-title">
+        <div class="shop-card">
+          <div class="shop-header">
+            <div class="shop-identity">
+              <div class="shop-portrait-wrap">
+                <img id="shop-portrait" class="shop-portrait" src="./assets/portraits/Modron_Merchant.png" alt="Monodrone-417 portrait" />
+              </div>
+              <div>
+                <div class="shop-kicker">Candlekeep Logistics · Mechanus Detachment</div>
+                <h2 id="shop-title">Monodrone-417 — Quartermaster Depot</h2>
+                <p id="shop-greeting" class="shop-greeting">
+                  “UNIT 417 STANDS READY. EXCHANGE AUTHORIZED GOLD COINAGE FOR FIELD SUPPLIES OR CALIBRATIONS.”
+                </p>
+              </div>
+            </div>
+            <div class="shop-header-right">
+              <div class="shop-gold-pill" title="Your current gold">
+                <span class="shop-gold-label">Gold</span>
+                <span id="shop-gold-val" class="shop-gold-val">0g</span>
+              </div>
+              <button id="btn-close-shop" class="icon-close" type="button" aria-label="Close Modron shop">&times;</button>
+            </div>
+          </div>
+
+          <div id="shop-items-grid" class="shop-items-grid"></div>
+
+          <div class="shop-footer">
+            <span class="shop-footer-tip">
+              Monodrone-417 operates at the start of every 2nd underlevel (Floors 2, 4, 6…). Save gold if you wish to afford Orrin Glass’s resurrection ritual.
+            </span>
+            <button id="btn-shop-done" class="stone-btn stone-btn--accent" type="button">Done <kbd>Esc</kbd></button>
+          </div>
+        </div>
+      </div>
+
       <!-- Visual-Novel Portrait Cutscene Overlay (NPC bottom-left, Player bottom-right) -->
       <div id="cutscene-overlay" class="cutscene-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="cutscene-speaker">
         <div class="cutscene-stage">
@@ -267,14 +303,33 @@
         </div>
       </div>
 
-      <!-- Death / Respawn Overlay -->
+      <!-- Death / Orrin Glass Resurrection Overlay -->
       <div id="gameover-overlay" class="gameover-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="gameover-title">
         <div class="gameover-card">
           <h2 id="gameover-title">You Have Fallen</h2>
-          <p id="gameover-summary">Slain in the Catacombs on Level 1.</p>
+          <p id="gameover-summary" class="gameover-summary">Slain in the Lower Stacks on Level 1.</p>
+
+          <div class="orrin-offer">
+            <div class="orrin-portrait-wrap">
+              <img id="orrin-death-portrait" class="orrin-portrait" src="./assets/portraits/Orrin_Glass.png" alt="Avowed Adjutant Orrin Glass" />
+            </div>
+            <div class="orrin-offer-body">
+              <div class="orrin-kicker">Avowed Adjutant Orrin Glass · Priest of Deneir</div>
+              <p id="orrin-death-quote" class="orrin-quote">
+                “Eh? Speak up! Toss the diamond-dust fee in the tray and I’ll shuffle down as soon as I find my spectacles…”
+              </p>
+              <div id="orrin-offer-note" class="orrin-note">
+                Resurrects you right where you fell with <strong>50% HP &amp; 50% MP</strong>. Time passes while Orrin slowly makes his way down.
+              </div>
+              <button id="btn-resurrect" class="stone-btn stone-btn--resurrect" type="button">
+                Pay Orrin Glass (50g) — Resurrect Here
+              </button>
+            </div>
+          </div>
+
           <div class="gameover-actions">
             <button id="btn-respawn" class="stone-btn stone-btn--accent stone-btn--lg" type="button">
-              Descend Again
+              Descend Again (New Run)
             </button>
             <button id="btn-switch-hero-dead" class="stone-btn stone-btn--lg" type="button">
               Switch Hero
