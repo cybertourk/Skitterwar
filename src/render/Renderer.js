@@ -1162,16 +1162,12 @@ export class Renderer {
 
     for (const s of map.searchables) {
       if (s.searched) continue;
-      const tx = Math.floor(s.cx);
-      const ty = Math.floor(s.cy);
-      // Check if container or any adjacent tile is currently visible
-      let vis = map.inBounds(tx, ty) && map.visible[map.idx(tx, ty)] === 1;
-      if (!vis) {
-        for (let dy = -1; dy <= 1 && !vis; dy++) {
-          for (let dx = -1; dx <= 1 && !vis; dx++) {
-            const nx = tx + dx;
-            const ny = ty + dy;
-            if (map.inBounds(nx, ny) && map.visible[map.idx(nx, ny)] === 1) vis = true;
+      // Only glint when the searchable furniture itself is directly in line-of-sight (never through walls)
+      let vis = false;
+      for (let fy = s.y; fy < s.y + s.h && !vis; fy++) {
+        for (let fx = s.x; fx < s.x + s.w && !vis; fx++) {
+          if (map.inBounds(fx, fy) && map.visible[map.idx(fx, fy)] === 1) {
+            vis = true;
           }
         }
       }

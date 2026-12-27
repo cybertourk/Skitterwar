@@ -78,18 +78,18 @@
         <span id="hud-room-note" class="room-plaque-note">Flagstone landing beneath the Emerald Door</span>
       </div>
 
-      <!-- Avowed Renown & Benign Order of the Third Eye Floor Tracker -->
+      <!-- Avowed Renown & Lost Volumes Floor Tracker -->
       <aside id="avowed-tracker" class="avowed-tracker" aria-label="Avowed mission progress">
         <div class="tracker-row">
           <span class="tracker-book-icon" aria-hidden="true"></span>
-          <span class="tracker-label">Third Eye Tomes</span>
+          <span class="tracker-label">Lost Volumes</span>
           <span id="hud-tomes-floor" class="tracker-val">0 / 3</span>
         </div>
         <div class="tracker-row tracker-row--renown">
           <span class="tracker-label">Avowed Renown</span>
           <span id="hud-renown" class="tracker-val">0</span>
         </div>
-        <div id="hud-renown-rank" class="tracker-rank">Provisionally Tolerated</div>
+        <div id="hud-renown-rank" class="tracker-rank">Tolerated</div>
         <div id="hud-keys-row" class="tracker-row tracker-row--key hidden">
           <span class="tracker-label">Avowed Iron Key</span>
           <span id="hud-keys" class="tracker-val">0</span>
@@ -126,15 +126,15 @@
         <ul id="asset-slot-list" class="asset-slot-list"></ul>
       </aside>
 
-      <!-- Hero Selection Modal (Corval vs Wizbang) -->
+      <!-- Hero Selection Modal (The Peculiar Periodicals) -->
       <div id="hero-modal" class="hero-modal hidden" role="dialog" aria-modal="true" aria-labelledby="hero-modal-title">
         <div class="hero-modal-card">
           <div class="hero-modal-header">
             <div>
-              <h2 id="hero-modal-title">Choose Your Adventurer</h2>
+              <h2 id="hero-modal-title">Choose Your Peculiar Periodical</h2>
               <p class="hero-modal-subtitle">
-                Weeks after <em>Kandlekeep Dekonstruktion</em>, Great Reader A’lai Aivenmore dispatches an adventurer
-                to destroy Skitterwidget brood nests and recover volumes hidden by the heretical Benign Order of the Third Eye.
+                Tarsakh, 1493 DR — Shortly after the Barn Door’s crash-landing, Great Reader A’lai Aivenmore briefs
+                the Peculiar Periodicals to clear an unchecked Skitterwidget brood infestation beneath Candlekeep’s Inner Ward.
               </p>
             </div>
             <button id="btn-close-hero" class="icon-close" type="button" aria-label="Close hero selector">&times;</button>
@@ -212,9 +212,9 @@
             <button id="btn-close-books" class="icon-close" type="button" aria-label="Close book reader">&times;</button>
           </div>
           <div id="book-empty-state" class="book-empty-state hidden">
-            <p>You have not recovered any hidden books yet.</p>
+            <p>You have not uncovered any hidden books yet.</p>
             <p class="book-empty-hint">
-              Search bookcases, scribe desks, chests, sealed chambers, and Brood Nests to recover volumes hidden by the heretical Benign Order of the Third Eye. Their pages hold Forgotten Realms, Pantheon, and Alaundo lore that helps answer ancient Avowed riddles.
+              Search bookcases, scribe desks, chests, hidden chambers, and Brood Nests in the lower levels. Any long-lost Candlekeep volumes you find can be read here—their pages preserve histories and lore that help answer ancient Avowed riddles.
             </p>
           </div>
           <div id="book-reader-layout" class="book-reader-layout">

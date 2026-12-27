@@ -278,9 +278,9 @@ export const HERO_MANIFEST = [
       metamagic: { name: 'Twinned / Quickened Metamagic', key: '7', unlockLevel: 4, spCost: 2, cooldown: 14.0, duration: 6.0 },
       enervation: { name: 'Enervation', key: '8', unlockLevel: 5, cost: 34, cooldown: 11.0, range: 5.8 },
     },
-    bio: 'Snow-white Kenku Aberrant Mind Sorcerer bound to The Tenebris Devoratem. Starts with Mind Sliver, Telekinetic Shove, and Protective Wings — unlocking Wither and Bloom, Misty Step, Metamagic, and Enervation as he levels up.',
+    bio: 'Snow-white Kenku Aberrant Mind Sorcerer of the Peculiar Periodicals, bound to The Tenebris Devoratem. Starts with Mind Sliver, Telekinetic Shove, and Protective Wings — unlocking Wither and Bloom, Misty Step, Metamagic, and Enervation as he levels up.',
     sheet: {
-      origin: 'Albino Kenku · Ebbondar Outcast · Bound to The Tenebris Devoratem',
+      origin: 'Peculiar Periodicals · Avowed Initiate · Bound to The Tenebris Devoratem',
       scores: { STR: 8, DEX: 14, CON: 10, INT: 14, WIS: 12, CHA: 20 },
       abilitiesList: [
         {
@@ -373,7 +373,7 @@ export const HERO_MANIFEST = [
   {
     id: 'wizbang',
     name: 'Wizbang',
-    fullName: 'Wizbang',
+    fullName: 'Wizbang Coppertop-Bronzebeard',
     classTitle: 'Autognome Artificer',
     path: './assets/sprites/Wizbang-Token2.png',
     crop: { x: 280, y: 470, w: 1500, h: 1500 },
@@ -403,9 +403,9 @@ export const HERO_MANIFEST = [
       strokeColor: 'rgba(246, 172, 62, 0.92)',
       fillColor: 'rgba(220, 114, 34, 0.24)',
     },
-    bio: 'Armored Autognome Artificer. Higher durability, rapid-fire Aether Pistol bolts, and concussive Clockwork Blasts.',
+    bio: 'Autognome Artificer of the Peculiar Periodicals, crafted by Breena Coppertop and Bjorn Bronzebeard. Higher durability, rapid-fire Aether Shot bolts, and concussive Clockwork Blasts.',
     sheet: {
-      origin: 'Autognome Construct · Candlekeep Artificer',
+      origin: 'Peculiar Periodicals · Autognome Artificer · Coppertop-Bronzebeard Clan',
       scores: null,
       abilitiesList: [
         {
@@ -535,13 +535,13 @@ export const ITEM_MANIFEST = [
   { key: 'ration', label: 'Loot: Travel Rations Pack', path: './assets/items/Food_Ration_Cloth_White_F_1x1.png', crop: { x: 64, y: 60, w: 74, h: 82 } },
   { key: 'hp_potion', label: 'Loot: Red Health Potion Bottle', path: './assets/items/Glassware_Red_Potion_Bottle_D_1x1.png', crop: { x: 66, y: 60, w: 68, h: 72 } },
   { key: 'mp_potion', label: 'Loot: Blue Mana Potion Bottle', path: './assets/items/Glassware_Blue_Potion_Bottle_D_1x1.png', crop: { x: 66, y: 60, w: 68, h: 72 } },
-  { key: 'book_black', label: 'Third Eye Tome: Black Leather', path: './assets/items/Book_A_Black_1x1.png', crop: { x: 56, y: 56, w: 88, h: 88 } },
-  { key: 'book_blue', label: 'Third Eye Tome: Sapphire Binding', path: './assets/items/Book_A_Blue_1x1.png', crop: { x: 56, y: 56, w: 88, h: 88 } },
-  { key: 'book_brown', label: 'Third Eye Tome: Aged Calfskin', path: './assets/items/Book_A_Brown_1x1.png', crop: { x: 56, y: 56, w: 88, h: 88 } },
-  { key: 'book_green', label: 'Third Eye Tome: Emerald Folio', path: './assets/items/Book_A_Green_1x1.png', crop: { x: 56, y: 56, w: 88, h: 88 } },
-  { key: 'book_purple', label: 'Third Eye Tome: Amethyst Codex', path: './assets/items/Book_A_Purple_1x1.png', crop: { x: 56, y: 56, w: 88, h: 88 } },
-  { key: 'book_red', label: 'Third Eye Tome: Crimson Volume', path: './assets/items/Book_A_Red_1x1.png', crop: { x: 56, y: 56, w: 88, h: 88 } },
-  { key: 'book_yellow', label: 'Third Eye Tome: Savras Gold', path: './assets/items/Book_A_Yellow_1x1.png', crop: { x: 56, y: 56, w: 88, h: 88 } },
+  { key: 'book_black', label: 'Lost Volume: Black Leather', path: './assets/items/Book_A_Black_1x1.png', crop: { x: 56, y: 56, w: 88, h: 88 } },
+  { key: 'book_blue', label: 'Lost Volume: Sapphire Binding', path: './assets/items/Book_A_Blue_1x1.png', crop: { x: 56, y: 56, w: 88, h: 88 } },
+  { key: 'book_brown', label: 'Lost Volume: Aged Calfskin', path: './assets/items/Book_A_Brown_1x1.png', crop: { x: 56, y: 56, w: 88, h: 88 } },
+  { key: 'book_green', label: 'Lost Volume: Emerald Folio', path: './assets/items/Book_A_Green_1x1.png', crop: { x: 56, y: 56, w: 88, h: 88 } },
+  { key: 'book_purple', label: 'Lost Volume: Amethyst Codex', path: './assets/items/Book_A_Purple_1x1.png', crop: { x: 56, y: 56, w: 88, h: 88 } },
+  { key: 'book_red', label: 'Lost Volume: Crimson Volume', path: './assets/items/Book_A_Red_1x1.png', crop: { x: 56, y: 56, w: 88, h: 88 } },
+  { key: 'book_yellow', label: 'Lost Volume: Ochre Binding', path: './assets/items/Book_A_Yellow_1x1.png', crop: { x: 56, y: 56, w: 88, h: 88 } },
 ];
 
 export const PORTRAIT_MANIFEST = [

@@ -137,11 +137,11 @@ export class Game {
     this.hud.setActiveHero(this.player.hero, this.assets);
     this._enterFloor(1, 'fromAbove');
     this.hud.log(
-      `Great Reader A’lai Aivenmore dispatches ${this.player.hero.fullName} into Candlekeep’s lower levels.`,
+      `Great Reader A’lai Aivenmore dispatches ${this.player.hero.fullName} of the Peculiar Periodicals into Candlekeep’s lower levels.`,
       'system'
     );
     this.hud.log(
-      `Destroy Skitterwidget Brood Nests and recover ${this.map.tomesTotal} hidden Benign Order of the Third Eye tomes on this level.`,
+      'Destroy the Skitterwidget Brood Nests undermining this tier and search desks, chests, and hidden chambers along the way.',
       'default'
     );
 
@@ -382,13 +382,13 @@ export class Game {
       return;
     }
 
-    // 2b. Adjacent searchable furniture click
+    // 2b. Adjacent searchable furniture click (must have clear line of sight — never through walls)
     const clickedSearchable = this.map.searchables.find((s) => {
       if (s.searched) return false;
       const inside =
         world.tx >= s.x && world.tx < s.x + s.w && world.ty >= s.y && world.ty < s.y + s.h;
       if (!inside) return false;
-      return Math.hypot(s.cx - this.player.x, s.cy - this.player.y) <= 2.1;
+      return this._canReachSearchable(s, 2.0) !== null;
     });
     if (clickedSearchable) {
       this._searchContainer(clickedSearchable);
@@ -1138,22 +1138,103 @@ export class Game {
     });
   }
 
+  _hasClearLine(x0, y0, x1, y1) {
+    const dist = Math.hypot(x1 - x0, y1 - y0);
+    const steps = Math.max(4, Math.ceil(dist * 8));
+    let prevTx = Math.floor(x0);
+    let prevTy = Math.floor(y0);
+
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps;
+      const sx = x0 + (x1 - x0) * t;
+      const sy = y0 + (y1 - y0) * t;
+      const tx = Math.floor(sx);
+      const ty = Math.floor(sy);
+      if (tx === prevTx && ty === prevTy) continue;
+
+      if (blocksSightTile(this.map.getTile(tx, ty))) return false;
+      // Prevent reaching diagonally through a solid wall corner
+      if (tx !== prevTx && ty !== prevTy) {
+        if (
+          blocksSightTile(this.map.getTile(tx, prevTy)) &&
+          blocksSightTile(this.map.getTile(prevTx, ty))
+        ) {
+          return false;
+        }
+      }
+      prevTx = tx;
+      prevTy = ty;
+    }
+    return true;
+  }
+
+  _canReachSearchable(s, maxDist) {
+    if (!s || s.searched) return null;
+    // Closest point on the searchable furniture bounding box
+    const clampedX = Math.max(s.x, Math.min(this.player.x, s.x + s.w));
+    const clampedY = Math.max(s.y, Math.min(this.player.y, s.y + s.h));
+    const d = Math.hypot(this.player.x - clampedX, this.player.y - clampedY);
+    if (d >= maxDist) return null;
+
+    // Furniture footprint must itself be visible in current FOV (never through walls)
+    let visible = false;
+    for (let fy = s.y; fy < s.y + s.h && !visible; fy++) {
+      for (let fx = s.x; fx < s.x + s.w && !visible; fx++) {
+        if (this.map.inBounds(fx, fy) && this.map.visible[this.map.idx(fx, fy)] === 1) {
+          visible = true;
+        }
+      }
+    }
+    if (!visible) return null;
+
+    // Pull target point 0.05 tiles back toward player so ray stops cleanly on the floor edge
+    const pull = d > 0.06 ? (d - 0.05) / d : 0;
+    const edgeX = this.player.x + (clampedX - this.player.x) * pull;
+    const edgeY = this.player.y + (clampedY - this.player.y) * pull;
+    if (blocksSightTile(this.map.getTile(Math.floor(edgeX), Math.floor(edgeY)))) {
+      return null;
+    }
+    if (!this._hasClearLine(this.player.x, this.player.y, edgeX, edgeY)) {
+      return null;
+    }
+    return d;
+  }
+
   _findNearestSearchable(maxDist) {
     if (!this.map || !this.map.searchables) return null;
     let best = null;
     let bestDist = maxDist;
     for (const s of this.map.searchables) {
-      if (s.searched) continue;
-      // Compute distance to closest point of furniture bounding box
-      const clampedX = Math.max(s.x, Math.min(this.player.x, s.x + s.w));
-      const clampedY = Math.max(s.y, Math.min(this.player.y, s.y + s.h));
-      const d = Math.hypot(this.player.x - clampedX, this.player.y - clampedY);
-      if (d < bestDist) {
+      const d = this._canReachSearchable(s, bestDist);
+      if (d !== null && d < bestDist) {
         bestDist = d;
         best = s;
       }
     }
     return best;
+  }
+
+  _findAmbushSpawnPoint(s) {
+    const candidates = [];
+    for (let ty = s.y - 1; ty <= s.y + s.h; ty++) {
+      for (let tx = s.x - 1; tx <= s.x + s.w; tx++) {
+        // Skip interior tiles occupied by the furniture itself
+        if (tx >= s.x && tx < s.x + s.w && ty >= s.y && ty < s.y + s.h) continue;
+        if (!this.map.inBounds(tx, ty)) continue;
+        if (this.map.getTile(tx, ty) !== TILE.FLOOR) continue;
+        const cx = tx + 0.5;
+        const cy = ty + 0.5;
+        if (!this._hasClearLine(this.player.x, this.player.y, cx, cy)) continue;
+        const dPlayer = Math.hypot(cx - this.player.x, cy - this.player.y);
+        candidates.push({ x: cx, y: cy, dPlayer });
+      }
+    }
+    if (candidates.length > 0) {
+      // Prefer a clear adjacent floor tile close to the player without stacking directly on top
+      candidates.sort((a, b) => Math.abs(a.dPlayer - 0.95) - Math.abs(b.dPlayer - 0.95));
+      return candidates[0];
+    }
+    return { x: this.player.tileX + 0.5, y: this.player.tileY + 0.5 };
   }
 
   _searchContainer(s) {
@@ -1198,12 +1279,13 @@ export class Game {
     }
 
     if (s.rewardKind === 'ambush') {
-      const kiddy = new Enemy(this.player.x + (s.cx - this.player.x) * 0.45, this.player.y + (s.cy - this.player.y) * 0.45, 'kiddywidget', this.depth);
+      const spawnPt = this._findAmbushSpawnPoint(s);
+      const kiddy = new Enemy(spawnPt.x, spawnPt.y, 'kiddywidget', this.depth);
       kiddy.alerted = true;
       this.enemies.push(kiddy);
       const coins = 8 * this.depth;
       this.player.gold += coins;
-      this._spawnFloatingText(s.cx, s.cy - 0.4, 'AMBUSH!', '#f09436', true);
+      this._spawnFloatingText(spawnPt.x, spawnPt.y - 0.4, 'AMBUSH!', '#f09436', true);
       this.hud.log(
         `A Kiddywidget leaps out of the ${s.label}! (+${coins}g scattered in the dust.)`,
         'danger'
@@ -1215,7 +1297,7 @@ export class Game {
       const renownRes = this.player.addRenown(5);
       this._spawnFloatingText(s.cx, s.cy - 0.35, '+5 Renown', '#f4d68c', false);
       this.hud.log(
-        `Inside the ${s.label}, you find heretical Benign Order notes from 1371 DR (+5 Avowed Renown).`,
+        `Inside the ${s.label}, you find faded 1371 DR archivist notes stamped with an unfamiliar yellow eye (+5 Avowed Renown).`,
         'system'
       );
       if (renownRes.rankedUp) {
@@ -1240,7 +1322,7 @@ export class Game {
     const renownRes = this.player.addRenown(renownGain);
     this._spawnFloatingText(x, y - 0.45, `+${renownGain} RENOWN`, '#ffe27a', true);
     this.hud.log(
-      `Recovered Hidden Book (${this.map.tomesFound}/${this.map.tomesTotal}): “${tome.title}” (+${renownGain} Avowed Renown — press B to read).`,
+      `Recovered Lost Volume (${this.map.tomesFound}/${this.map.tomesTotal}): “${tome.title}” (+${renownGain} Avowed Renown — press B to read).`,
       'loot'
     );
     this.hud.log(tome.note, 'system');
@@ -1263,7 +1345,7 @@ export class Game {
       const bonus = this.player.addRenown(25);
       this._awardXp(40);
       this.hud.log(
-        `All ${this.map.tomesTotal} Benign Order of the Third Eye tomes recovered on ${this.map.displayName}! (+25 Bonus Avowed Renown, +40 XP)`,
+        `All ${this.map.tomesTotal} lost volumes on ${this.map.displayName} have been recovered! (+25 Bonus Avowed Renown, +40 XP)`,
         'loot'
       );
       if (bonus.rankedUp) {

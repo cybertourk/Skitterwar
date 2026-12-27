@@ -10,20 +10,20 @@
  */
 
 export const AVOWED_RENOWN_RANKS = [
-  { min: 0, corvalTitle: 'Provisionally Tolerated', wizbangTitle: 'Contracted Artificer' },
-  { min: 30, corvalTitle: 'Provisional Scribe', wizbangTitle: 'Avowed Contractor' },
-  { min: 75, corvalTitle: 'Restored Acolyte', wizbangTitle: 'Honored Artificer' },
-  { min: 135, corvalTitle: 'Trusted Archivist', wizbangTitle: 'Keeper’s Engineer' },
-  { min: 210, corvalTitle: 'Keeper’s Confidant', wizbangTitle: 'Inner Ward Specialist' },
-  { min: 300, corvalTitle: 'Warden of the Stacks', wizbangTitle: 'Champion of Candlekeep' },
+  { min: 0, title: 'Tolerated' },
+  { min: 30, title: 'Accepted' },
+  { min: 75, title: 'Respected' },
+  { min: 135, title: 'Appreciated' },
+  { min: 210, title: 'Honored' },
+  { min: 300, title: 'Celebrated' },
 ];
 
-export function getRenownRank(renown, heroId = 'corval') {
+export function getRenownRank(renown) {
   let rank = AVOWED_RENOWN_RANKS[0];
   for (const r of AVOWED_RENOWN_RANKS) {
     if (renown >= r.min) rank = r;
   }
-  return heroId === 'wizbang' ? rank.wizbangTitle : rank.corvalTitle;
+  return rank.title;
 }
 
 /**
@@ -336,27 +336,27 @@ export const CUTSCENES = {
     lines: [
       {
         speaker: 'npc',
-        text: 'Do not mistake this summons for forgiveness, Shaedmokker. Your expulsion under the Orders of Accordance remains firmly on record.',
+        text: 'Do not look so startled, Shaedmokker. I argued—at length—against sending the Peculiar Periodicals straight back underground when you have barely returned from the Fields of the Dead.',
       },
       {
         speaker: 'player',
-        text: 'Er—yes, Great Reader. Obviously. Though if memory serves, that treatise *was* misfiled under “Applied Evocation”—uh, not that I’m arguing! Please continue.',
+        text: 'Oh! Er—thank you, Great Reader? Wait—that *was* you looking out for us, right? Not just hoping the rest of us don’t blow up another tower? Because technically Stonky lit the rockets, not—',
       },
       {
         speaker: 'npc',
-        text: 'I have neither the patience nor the hours for excuses. Weeks after Stonky Noptopper’s ludicrous Barn Door fiasco, his metallic pests—Skitterwidgets—have begun building brood nests in the lower stacks.',
+        text: 'Hush. I have not forgotten who pulled me clear when that alchemical abomination tore apart the Court of Air. What troubles me is the Great Readers’ habit of throwing your little troupe into every hazard so the Avowed stay safe.',
       },
       {
         speaker: 'npc',
-        text: 'Worse, their burrowing exposed stolen catalogs tied to a *heretical* Savran cult—the Benign Order of the Third Eye. Even orthodox priests of Savras condemn them for hoarding and hiding books in defiance of truth.',
+        text: 'Yet the council voted, and the lower stacks beneath the Inner Ward are crawling with Stonky’s Skitterwidgets. Their brood nests are undermining foundations and collapsing doorways.',
+      },
+      {
+        speaker: 'npc',
+        text: 'I have tempered the mandate as far as protocol allows: clear the nests at your own pace, carry iron keys where doors are bolted, and use the ancient Avowed riddle-passages if rubble blocks a corridor. Do not be reckless.',
       },
       {
         speaker: 'player',
-        text: 'Wait—the heretics infiltrated the Avowed and stashed missing volumes inside Candlekeep’s *own* old hidden vaults? And some hallways have collapsed under the nests… so we’ll need the old Avowed riddle passages and keys to get around!',
-      },
-      {
-        speaker: 'npc',
-        text: 'Precisely. Smash the brood nests, read the books you recover—they hold Candlekeep’s histories and may answer our ancestors’ riddle-wards—and return every hidden tome for Avowed Renown. Now go.',
+        text: 'Right! Smash brood nests, keep our rations handy, don’t get eaten by clockwork roaches, and report back alive. *The Tenebris Devoratem* and I can—probably—handle that.',
       },
     ],
   },
@@ -368,23 +368,23 @@ export const CUTSCENES = {
     lines: [
       {
         speaker: 'npc',
-        text: 'Ah, the autognome artificer. Good. I prefer competence over theatrics, and I am told you understand mechanical abominations.',
+        text: 'Coppertop-Bronzebeard. Good—if the Great Readers insist on throwing another Peculiar Periodical into harm’s way so soon after the Barn Door crash, at least it is one who understands clockwork.',
       },
       {
         speaker: 'player',
-        text: 'Constructs are my specialty, Great Reader! Stonky’s Skitterwidgets are clever little chassis—almost Gondar in spirit—just terribly calibrated and self-replicating.',
+        text: 'Always happy to help, Great Reader! Though I still say Stonky’s Skitterwidgets had a clever little chassis—just terribly calibrated, self-replicating, and very rude to stonework.',
       },
       {
         speaker: 'npc',
-        text: 'Spare me the engineering admiration and dismantle them. Their brood nests have collapsed entire doorways in the lower stacks beneath the Inner Ward.',
+        text: 'Spare me the engineering praise and listen carefully. I have softened the council’s orders: you are not to push deeper than your supplies allow. The nests below have already collapsed several doorways.',
       },
       {
         speaker: 'npc',
-        text: 'While down there, recover any hidden tomes stashed by the Benign Order of the Third Eye—a heretical cult of Savras that broke orthodox dogma to secretly hoard knowledge inside Candlekeep’s own ancient riddle-vaults.',
+        text: 'If rubble bars your way, check adjoining chambers for our ancestors’ ancient Avowed riddle-passages, and search desks or chests for iron keys. Return to the Court of Air in one piece—K-9 would be insufferable if you did not.',
       },
       {
         speaker: 'player',
-        text: 'Smash brood nests, find iron keys, read recovered books to solve ancient Avowed riddle bypasses, and return every missing tome. Logged and prioritized!',
+        text: 'Dismantle the brood nests, watch the structural integrity, mind my rations, and come back with all bolts intact. Logged and prioritized, Great Reader!',
       },
     ],
   },
@@ -396,19 +396,23 @@ export const CUTSCENES = {
     lines: [
       {
         speaker: 'player',
-        text: 'Uh—Great Reader? Can you hear me on this Sending stone? I just pulled a book with a faded yellow eye-stamp out of the lower stacks… and the pages are packed with Candlekeep history.',
+        text: 'Uh—Great Reader? Sorry to bother you on the Sending stone, I know you’re busy—but I just found a book hidden down here. Dry, intact… with a weird faded yellow eye stamped inside the cover.',
       },
       {
         speaker: 'npc',
-        text: 'Then the heretics truly did hide our own volumes in the old cellars. Unlike true devotees of Savras—who despise secrecy—the Benign Order of the Third Eye hoarded lore in silence after 1371 DR.',
+        text: 'Wait—read me that title again, Shaedmokker! Impossible. That volume was marked lost—presumed destroyed—in the Candlekeep master catalogs more than a century ago!',
       },
       {
         speaker: 'player',
-        text: 'You know, hiding library books *inside* the library’s own forgotten Avowed passages is weirdly clever. Er—not that I approve! Should I actually read these as I find them?',
+        text: 'Seriously? Because it looks like someone deliberately tucked it away down here around 1371 DR. Whoever hid it knew the lower stacks well—and maybe even used Candlekeep’s old secret chambers.',
       },
       {
         speaker: 'npc',
-        text: 'Of course you should read them, Shaedmokker! Press B to inspect any recovered tome—generations-old Avowed riddle-wards test Realmslore, our temple gods, and Alaundo’s prophecies. Three tomes lie hidden on each level.',
+        text: 'Disturbing… and extraordinary. Keep your eyes open for any other lost volumes hidden on each tier—there may be more tucked into nests, false panels, or sealed rooms. And read every book you recover (press B)!',
+      },
+      {
+        speaker: 'npc',
+        text: 'Their pages preserve Candlekeep histories and temple lore that may answer our ancestors’ riddle-wards cleanly—without getting yourself shocked by a misfired glyph. Stay sharp down there, Corval.',
       },
     ],
   },
@@ -420,15 +424,19 @@ export const CUTSCENES = {
     lines: [
       {
         speaker: 'player',
-        text: 'Great Reader, transmitting update: I’ve recovered one of the volumes concealed by the Benign Order of the Third Eye—heretical Savran stamp on the flyleaf, full archival text intact.',
+        text: 'Great Reader, transmitting an unexpected find: I just uncovered a hidden volume down in the lower stacks—completely intact, stamped with an unfamiliar faded yellow eye on the flyleaf.',
       },
       {
         speaker: 'npc',
-        text: 'Excellent. True worshippers of Savras condemn such hoarding, yet the heretics clearly exploited our ancestors’ secret Avowed chambers to conceal three volumes on every tier.',
+        text: 'Hold on—confirm that title, Wizbang! By Oghma’s ink, that volume was struck from the active catalogs over a century ago as lost! How on Toril did it end up concealed beneath the Inner Ward?',
+      },
+      {
+        speaker: 'player',
+        text: 'No accidental misfiling here, Great Reader—it was stashed deliberately, and the marginalia date back near 1371 DR. Someone inside Candlekeep was hiding books down here.',
       },
       {
         speaker: 'npc',
-        text: 'Review the books you collect (press B)—their passages preserve the very history and divine lore needed to unseal our older riddle-bypass doors when rubble blocks your path.',
+        text: 'Then this infestation has uncovered a very old secret. Recover any other lost volumes you find—and review their pages (press B). The archival lore inside them can help you unlock our older Avowed riddle-passages safely.',
       },
     ],
   },
@@ -440,15 +448,15 @@ export const CUTSCENES = {
     lines: [
       {
         speaker: 'npc',
-        text: 'You are still alive, Shaedmokker? Refreshing. Our ward-stones indicate the masonry grows far more unstable below the first tier—expect crushed doorways and thicker brood nests.',
+        text: 'Shaedmokker—report. Our ward-stones show you descended to the second underlevel. The masonry down there is far older and less stable; I told the council we should shore up the ceiling before sending anyone lower.',
       },
       {
         speaker: 'player',
-        text: 'Oh, wonderful. Collapsed hallways, bigger metal roach nests, and ancient Avowed pop-quizzes on pantheon trivia. At least *The Tenebris Devoratem* seems weirdly enthusiastic.',
+        text: 'Aw, you *do* check the ward-stones for me! Er—I mean, noted, Great Reader! Crushed doorways, bigger metal roach nests, and ancient Avowed pop-quizzes. At least *The Tenebris Devoratem* seems weirdly enthusiastic.',
       },
       {
         speaker: 'npc',
-        text: 'Keep that dreadful alabaster book pointed at the constructs, mind your rations before resting, and bring back the remaining missing tomes.',
+        text: 'Keep that unsettling alabaster book pointed strictly at the constructs, rest whenever your rations allow, and watch for more of those mysteriously hidden volumes. Do not make me explain to the Periodicals why you got cornered.',
       },
     ],
   },
@@ -460,11 +468,15 @@ export const CUTSCENES = {
     lines: [
       {
         speaker: 'npc',
-        text: 'You have reached the second underlevel, artificer. Expect collapsed passages, larger brood nests, and older Avowed riddle-wards guarding the forgotten chambers.',
+        text: 'Wizbang—the ward-stones indicate you have reached the second underlevel. Expect heavier structural damage, larger brood nests, and older Avowed riddle-wards guarding the lower halls.',
       },
       {
         speaker: 'player',
-        text: 'Structural integrity down here is definitely degrading, Great Reader. I’ll keep the aether sidearm warm and read every recovered tome as I go.',
+        text: 'Structural integrity is definitely degrading down here, Great Reader. I’ll keep the sidearm warm, monitor my supplies, and catalog any other lost volumes I uncover.',
+      },
+      {
+        speaker: 'npc',
+        text: 'Good. Take no needless chances—the Great Readers may forget you are not expendable, but I do not.',
       },
     ],
   },
@@ -476,11 +488,11 @@ export const CUTSCENES = {
     lines: [
       {
         speaker: 'player',
-        text: 'That’s all three hidden volumes on this floor accounted for, Great Reader! Not a single singed page—well, except the ones *The Tenebris Devoratem* accidentally glanced at.',
+        text: 'Great Reader! I just found a third long-lost volume on this tier—that looks like every hidden stash on this floor accounted for, and not a single singed page!',
       },
       {
         speaker: 'npc',
-        text: 'Impressive—for you. I have entered a commendation into the Avowed ledger. Keep up this standard of diligence and we may yet have a civil conversation about your library privileges.',
+        text: 'Three lost volumes on a single level… whoever concealed them in 1371 DR was staggeringly thorough. I have entered an official commendation in the Avowed ledger for you, Corval. Now catch your breath before going any deeper.',
       },
     ],
   },
@@ -492,11 +504,11 @@ export const CUTSCENES = {
     lines: [
       {
         speaker: 'player',
-        text: 'All three missing volumes on this level have been secured and cataloged, Great Reader.',
+        text: 'Update, Great Reader: that makes three long-lost volumes recovered and logged on this level. Whoever hid these beneath the stacks left quite a trail.',
       },
       {
         speaker: 'npc',
-        text: 'Exemplary precision. I have logged a Renown bonus with the Avowed. Proceed downward when ready.',
+        text: 'Remarkable work, Coppertop-Bronzebeard. I have logged a Renown commendation with the Avowed and begun cross-referencing that yellow eye stamp in the upper archives. Mind your plating if you proceed downward.',
       },
     ],
   },
