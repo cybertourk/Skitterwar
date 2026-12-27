@@ -409,8 +409,8 @@ export const HERO_MANIFEST = [
       fillColor: 'rgba(220, 114, 34, 0.24)',
     },
     abilities: {
-      deployK9: { name: 'Deploy K-9', key: '3', unlockLevel: 1, cost: 16, cooldown: 12.0, duration: 14.0 },
-      mountK9: { name: 'Ride & Fire', key: '4', unlockLevel: 1, cost: 14, cooldown: 10.0, duration: 6.5, speedMult: 1.48 },
+      deployK9: { name: 'Deploy K-9', key: '3', unlockLevel: 1, cost: 16, cooldown: 14.0, duration: 28.0 },
+      mountK9: { name: 'Ride & Fire', key: '4', unlockLevel: 1, cost: 14, cooldown: 16.0, duration: 13.0, speedMult: 1.48 },
       doubleTap: { name: 'Double Tap', key: '5', unlockLevel: 2, cost: 16, cooldown: 5.0, range: 5.8, shots: 3 },
       brandingShot: { name: 'Branding Shot', key: '6', unlockLevel: 3, cost: 20, cooldown: 7.5, range: 6.0, splashRadius: 1.85 },
       fieldRepair: { name: 'K-9 Repair & Jolt', key: '7', unlockLevel: 4, cost: 22, cooldown: 13.0, radius: 2.75, healPct: 0.28 },
@@ -438,7 +438,7 @@ export const HERO_MANIFEST = [
           iconClass: 'skill-icon--k9-deploy',
           name: 'Deploy K-9 (Attack Whistle)',
           source: '3rd-Level Battle Smith · Steel Defender',
-          meta: '16 MP · 12.0s CD · 14.0s active',
+          meta: '16 MP · 14.0s CD · 28.0s active',
           desc: 'Blows Wizbang’s brass Attack Whistle to send K-9 charging into the fray. K-9 hunts down nearby Skitterwidgets and Brood Nests with Force-Empowered Rend bites, draws their ire, and offers impeccably polite British commentary.',
         },
         {
@@ -448,7 +448,7 @@ export const HERO_MANIFEST = [
           iconClass: 'skill-icon--k9-ride',
           name: 'Mount K-9 (Ride & Fire)',
           source: 'Steel Defender Mount · Deflect Attack',
-          meta: '14 MP · 10.0s CD · 6.5s mounted',
+          meta: '14 MP · 16.0s CD · 13.0s mounted',
           desc: 'Hops astride K-9 at full 40-ft gallop (+48% Move Speed), breaks Grapple, boosts Revolver fire rate by +20%, and lets K-9 deflect 30% of incoming damage while shoving attackers back with a cyan force spark.',
         },
         {

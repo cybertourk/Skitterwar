@@ -808,7 +808,7 @@ export class Game {
     const healed = this.player.heal(Math.round(this.player.maxHp * spec.healPct));
     if (this.companion && !this.companion.dead) {
       this.companion.heal(this.companion.maxHp);
-      this.companion.life = Math.min(this.companion.maxLife, this.companion.life + 4.0);
+      this.companion.life = Math.min(this.companion.maxLife, this.companion.life + 8.0);
     }
 
     this.effects.push({

@@ -163,13 +163,17 @@ export class Enemy {
 
     if (player.dead || player.dying) return;
 
+    const tileVisible =
+      map.inBounds(Math.floor(this.x), Math.floor(this.y)) &&
+      map.visible[map.idx(Math.floor(this.x), Math.floor(this.y))] === 1;
+
     const dPlayer = Math.hypot(player.x - this.x, player.y - this.y);
     const dComp =
       companion && !companion.dead
         ? Math.hypot(companion.x - this.x, companion.y - this.y)
         : Infinity;
     const focusCompanion = Boolean(
-      companion && !companion.dead && dComp < 5.2 && dComp <= dPlayer + 0.65
+      companion && !companion.dead && tileVisible && dComp < 5.2 && dComp <= dPlayer + 0.65
     );
     const target = focusCompanion ? companion : player;
 
@@ -177,11 +181,7 @@ export class Enemy {
     const dy = target.y - this.y;
     const dist = Math.hypot(dx, dy);
 
-    const tileVisible =
-      map.inBounds(Math.floor(this.x), Math.floor(this.y)) &&
-      map.visible[map.idx(Math.floor(this.x), Math.floor(this.y))] === 1;
-
-    if ((dPlayer <= this.aggroRange && tileVisible) || dComp <= 4.2) {
+    if (tileVisible && (dPlayer <= this.aggroRange || dComp <= 4.2)) {
       this.alerted = true;
     }
 
