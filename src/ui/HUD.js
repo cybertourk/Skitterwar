@@ -12,6 +12,8 @@ export class HUD {
       sp: document.getElementById('hud-sp'),
       gold: document.getElementById('hud-gold'),
       level: document.getElementById('hud-level'),
+      restBtn: document.getElementById('btn-rest'),
+      rations: document.getElementById('hud-rations'),
       tomeHp: document.getElementById('tome-hp'),
       hpCur: document.getElementById('hud-hp-cur'),
       hpMax: document.getElementById('hud-hp-max'),
@@ -23,20 +25,25 @@ export class HUD {
       hpCount: document.getElementById('belt-hp-count'),
       mpCount: document.getElementById('belt-mp-count'),
       mpSlot: document.getElementById('belt-slot-2'),
-      novaSlot: document.getElementById('belt-slot-3'),
-      novaIcon: document.getElementById('belt-nova-icon'),
-      novaTag: document.getElementById('belt-nova-tag'),
-      shoveSlot: document.getElementById('belt-slot-r'),
-      mistySlot: document.getElementById('belt-slot-c'),
-      wingsSlot: document.getElementById('belt-slot-v'),
-      drainSlot: document.getElementById('belt-slot-x'),
-      metaSlot: document.getElementById('belt-slot-t'),
-      cdQ: document.getElementById('belt-cd-q'),
-      cdR: document.getElementById('belt-cd-r'),
-      cdC: document.getElementById('belt-cd-c'),
-      cdV: document.getElementById('belt-cd-v'),
-      cdX: document.getElementById('belt-cd-x'),
-      cdT: document.getElementById('belt-cd-t'),
+      slot3: document.getElementById('belt-slot-3'),
+      slot3Icon: document.getElementById('belt-slot3-icon'),
+      slot3Tag: document.getElementById('belt-slot3-tag'),
+      slot4: document.getElementById('belt-slot-4'),
+      slot5: document.getElementById('belt-slot-5'),
+      slot6: document.getElementById('belt-slot-6'),
+      slot7: document.getElementById('belt-slot-7'),
+      slot8: document.getElementById('belt-slot-8'),
+      cd3: document.getElementById('belt-cd-3'),
+      cd4: document.getElementById('belt-cd-4'),
+      cd5: document.getElementById('belt-cd-5'),
+      cd6: document.getElementById('belt-cd-6'),
+      cd7: document.getElementById('belt-cd-7'),
+      cd8: document.getElementById('belt-cd-8'),
+      lock4: document.getElementById('belt-lock-4'),
+      lock5: document.getElementById('belt-lock-5'),
+      lock6: document.getElementById('belt-lock-6'),
+      lock7: document.getElementById('belt-lock-7'),
+      lock8: document.getElementById('belt-lock-8'),
       controlsStrip: document.getElementById('controls-strip'),
       logList: document.getElementById('combat-log'),
       roomPlaque: document.getElementById('room-plaque'),
@@ -65,6 +72,7 @@ export class HUD {
 
     this.maxLogEntries = 26;
 
+    this.el.restBtn.addEventListener('click', () => callbacks.onRest());
     document.getElementById('btn-sheet').addEventListener('click', () => callbacks.onToggleSheet());
     document.getElementById('btn-close-sheet').addEventListener('click', () => this.toggleSheetModal(false));
     document.getElementById('btn-hero').addEventListener('click', () => this.toggleHeroModal());
@@ -86,13 +94,13 @@ export class HUD {
 
     document.getElementById('belt-slot-1').addEventListener('click', () => callbacks.onUseHpPotion());
     document.getElementById('belt-slot-2').addEventListener('click', () => callbacks.onUseMpPotion());
-    document.getElementById('belt-slot-3').addEventListener('click', () => callbacks.onCastNova());
-    document.getElementById('belt-slot-r').addEventListener('click', () => callbacks.onCastShove());
-    document.getElementById('belt-slot-c').addEventListener('click', () => callbacks.onCastMistyStep());
-    document.getElementById('belt-slot-v').addEventListener('click', () => callbacks.onCastShield());
-    document.getElementById('belt-slot-x').addEventListener('click', () => callbacks.onCastEnervation());
-    document.getElementById('belt-slot-t').addEventListener('click', () => callbacks.onCastMetamagic());
-    document.getElementById('belt-slot-4').addEventListener('click', () => callbacks.onInteract());
+    document.getElementById('belt-slot-3').addEventListener('click', () => callbacks.onCastSlot3());
+    document.getElementById('belt-slot-4').addEventListener('click', () => callbacks.onCastSlot4());
+    document.getElementById('belt-slot-5').addEventListener('click', () => callbacks.onCastSlot5());
+    document.getElementById('belt-slot-6').addEventListener('click', () => callbacks.onCastSlot6());
+    document.getElementById('belt-slot-7').addEventListener('click', () => callbacks.onCastSlot7());
+    document.getElementById('belt-slot-8').addEventListener('click', () => callbacks.onCastSlot8());
+    document.getElementById('belt-slot-e').addEventListener('click', () => callbacks.onInteract());
   }
 
   renderHeroOptions(heroes, assets, activeHeroId) {
@@ -132,6 +140,7 @@ export class HUD {
 
   setActiveHero(hero) {
     const isCorval = hero.id === 'corval';
+    this._prev = {};
     this.el.heroBadge.textContent = isCorval
       ? 'Corval — Aberrant Mind'
       : `${hero.name} — ${hero.classTitle}`;
@@ -141,28 +150,28 @@ export class HUD {
       ? 'Drink Mana Potion — Restores MP & +2 Sorcery Points via Bloodwell Vial +2 (2)'
       : 'Drink Mana Potion (2)';
 
-    this.el.novaSlot.title = isCorval
-      ? 'Wither and Bloom — 28 MP · 9s CD: Smoky necrotic AoE that siphons HP from withered foes (3)'
+    this.el.slot3.title = isCorval
+      ? 'Telekinetic Shove — 10 MP · 4.5s CD: Push constructs back & break Grapple (3)'
       : `${hero.nova.name} — Costs ${hero.nova.cost} Mana (3)`;
-    this.el.novaTag.textContent = isCorval ? 'Wither' : 'Blast';
-    this.el.novaIcon.className = isCorval
-      ? 'skill-icon skill-icon--wither'
+    this.el.slot3Tag.textContent = isCorval ? 'Shove' : 'Blast';
+    this.el.slot3Icon.className = isCorval
+      ? 'skill-icon skill-icon--shove'
       : 'skill-icon skill-icon--nova';
 
     const corvalSlots = [
-      this.el.shoveSlot,
-      this.el.mistySlot,
-      this.el.wingsSlot,
-      this.el.drainSlot,
-      this.el.metaSlot,
+      this.el.slot4,
+      this.el.slot5,
+      this.el.slot6,
+      this.el.slot7,
+      this.el.slot8,
     ];
     for (const slot of corvalSlots) {
       slot.classList.toggle('hidden', !isCorval);
     }
 
     this.el.controlsStrip.innerHTML = isCorval
-      ? '<span><kbd>WASD</kbd>/<kbd>Click</kbd> Move &amp; Mind Sliver</span><span><kbd>1</kbd>-<kbd>2</kbd> Potions</span><span><kbd>3</kbd>-<kbd>8</kbd> Spells &amp; Metamagic</span><span><kbd>E</kbd> Doors &amp; Stairs</span><span><kbd>C</kbd> Sheet</span><span><kbd>H</kbd> Hero</span>'
-      : '<span><kbd>WASD</kbd> / <kbd>Click</kbd> Move &amp; Fire</span><span><kbd>1</kbd>-<kbd>2</kbd> Potions</span><span><kbd>3</kbd> Clockwork Blast</span><span><kbd>E</kbd> Doors &amp; Stairs</span><span><kbd>C</kbd> Sheet</span><span><kbd>H</kbd> Hero</span>';
+      ? '<span><kbd>WASD</kbd>/<kbd>Click</kbd> Move &amp; Mind Sliver</span><span><kbd>1</kbd>-<kbd>2</kbd> Potions</span><span><kbd>3</kbd>-<kbd>8</kbd> Spells</span><span><kbd>R</kbd> Rest</span><span><kbd>E</kbd> Doors &amp; Stairs</span><span><kbd>C</kbd> Sheet</span><span><kbd>H</kbd> Hero</span>'
+      : '<span><kbd>WASD</kbd>/<kbd>Click</kbd> Move &amp; Fire</span><span><kbd>1</kbd>-<kbd>2</kbd> Potions</span><span><kbd>3</kbd> Clockwork Blast</span><span><kbd>R</kbd> Rest</span><span><kbd>E</kbd> Doors &amp; Stairs</span><span><kbd>C</kbd> Sheet</span><span><kbd>H</kbd> Hero</span>';
 
     // Highlight active card in hero modal
     this.el.heroGrid.querySelectorAll('.hero-card').forEach((card) => {
@@ -219,6 +228,19 @@ export class HUD {
     }
   }
 
+  _syncLock(key, slotEl, lockEl, unlocked, reqLvl) {
+    const prev = this._prev;
+    const locked = !unlocked;
+    if (prev[`lock_${key}`] !== locked) {
+      prev[`lock_${key}`] = locked;
+      slotEl.classList.toggle('belt-slot--locked', locked);
+      if (lockEl) {
+        lockEl.textContent = locked ? `Lvl ${reqLvl}` : '';
+        lockEl.classList.toggle('hidden', !locked);
+      }
+    }
+  }
+
   update(player, floorName, depth, interactPrompt, currentZone) {
     if (!this._prev) this._prev = {};
     const prev = this._prev;
@@ -237,6 +259,13 @@ export class HUD {
         prev.spStr = spStr;
         this.el.sp.textContent = spStr;
       }
+    }
+
+    const rationsStr = String(player.rations);
+    if (prev.rations !== rationsStr) {
+      prev.rations = rationsStr;
+      this.el.rations.textContent = rationsStr;
+      this.el.restBtn.classList.toggle('stone-btn--rest-empty', player.rations <= 0);
     }
 
     const modalOpen = this.isAnyModalOpen();
@@ -326,14 +355,22 @@ export class HUD {
       this.el.mpCount.textContent = mpCount;
     }
 
-    // Live spell cooldowns & active buff glows
-    this._syncCooldown('q', this.el.novaSlot, this.el.cdQ, player.novaCooldown, false);
+    // Live spell cooldowns, active buff glows, and level-lock overlays
     if (player.heroId === 'corval') {
-      this._syncCooldown('r', this.el.shoveSlot, this.el.cdR, player.shoveCooldown, false);
-      this._syncCooldown('c', this.el.mistySlot, this.el.cdC, player.mistyStepCooldown, false);
-      this._syncCooldown('v', this.el.wingsSlot, this.el.cdV, player.shieldCooldown, player.hasShieldWard);
-      this._syncCooldown('x', this.el.drainSlot, this.el.cdX, player.enervationCooldown, false);
-      this._syncCooldown('t', this.el.metaSlot, this.el.cdT, player.metamagicCooldown, player.hasMetamagic);
+      this._syncCooldown('3', this.el.slot3, this.el.cd3, player.shoveCooldown, false);
+      this._syncCooldown('4', this.el.slot4, this.el.cd4, player.shieldCooldown, player.hasShieldWard);
+      this._syncCooldown('5', this.el.slot5, this.el.cd5, player.novaCooldown, false);
+      this._syncCooldown('6', this.el.slot6, this.el.cd6, player.mistyStepCooldown, false);
+      this._syncCooldown('7', this.el.slot7, this.el.cd7, player.metamagicCooldown, player.hasMetamagic);
+      this._syncCooldown('8', this.el.slot8, this.el.cd8, player.enervationCooldown, false);
+
+      this._syncLock('4', this.el.slot4, this.el.lock4, player.isAbilityUnlocked('protectiveWings'), player.getAbilityUnlockLevel('protectiveWings'));
+      this._syncLock('5', this.el.slot5, this.el.lock5, player.isAbilityUnlocked('witherBloom'), player.getAbilityUnlockLevel('witherBloom'));
+      this._syncLock('6', this.el.slot6, this.el.lock6, player.isAbilityUnlocked('mistyStep'), player.getAbilityUnlockLevel('mistyStep'));
+      this._syncLock('7', this.el.slot7, this.el.lock7, player.isAbilityUnlocked('metamagic'), player.getAbilityUnlockLevel('metamagic'));
+      this._syncLock('8', this.el.slot8, this.el.lock8, player.isAbilityUnlocked('enervation'), player.getAbilityUnlockLevel('enervation'));
+    } else {
+      this._syncCooldown('3', this.el.slot3, this.el.cd3, player.novaCooldown, false);
     }
 
     const coords = `${player.tileX}, ${player.tileY}`;
@@ -414,8 +451,8 @@ export class HUD {
       );
     }
     statChips.push(
+      `<span class="sheet-stat-chip sheet-stat-chip--rations">Rations <strong>${player.rations}</strong></span>`,
       `<span class="sheet-stat-chip">Attack <strong>${player.minDamage}–${player.maxDamage}</strong></span>`,
-      `<span class="sheet-stat-chip">Range <strong>${player.attackRange.toFixed(1)} tiles</strong></span>`,
       `<span class="sheet-stat-chip">XP <strong>${player.xp} / ${player.xpToNext}</strong></span>`
     );
     this.el.sheetStatsBar.innerHTML = statChips.join('');
@@ -435,15 +472,23 @@ export class HUD {
     }
 
     this.el.sheetAbilitiesGrid.innerHTML = (sheet.abilitiesList || [])
-      .map(
-        (ab) => `
-          <div class="sheet-ability-card">
+      .map((ab) => {
+        const reqLvl = ab.unlockLevel || 1;
+        const unlocked = player.level >= reqLvl;
+        const statusBadge = unlocked
+          ? '<span class="sheet-ability-badge sheet-ability-badge--unlocked">Unlocked</span>'
+          : `<span class="sheet-ability-badge sheet-ability-badge--locked">Lvl ${reqLvl}</span>`;
+        return `
+          <div class="sheet-ability-card ${unlocked ? '' : 'sheet-ability-card--locked'}">
             <div class="sheet-ability-top">
               <div class="sheet-ability-title-wrap">
                 <span class="skill-icon ${ab.iconClass} sheet-ability-icon" aria-hidden="true"></span>
                 <span class="sheet-ability-name">${ab.name}</span>
               </div>
-              <span class="sheet-ability-key">${ab.key}</span>
+              <div class="sheet-ability-badges">
+                ${statusBadge}
+                <span class="sheet-ability-key ${unlocked ? '' : 'sheet-ability-key--locked'}">${ab.key}</span>
+              </div>
             </div>
             <div class="sheet-ability-sub">
               <span>${ab.source}</span>
@@ -451,8 +496,8 @@ export class HUD {
             </div>
             <p class="sheet-ability-desc">${ab.desc}</p>
           </div>
-        `
-      )
+        `;
+      })
       .join('');
 
     const passives = sheet.passives || [];

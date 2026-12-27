@@ -2,6 +2,7 @@ import {
   ENEMY_MANIFEST,
   FURNITURE_MANIFEST,
   HERO_MANIFEST,
+  ITEM_MANIFEST,
   TILE_MANIFEST,
   VFX_MANIFEST,
 } from '../assets/tileManifest.js';
@@ -64,6 +65,7 @@ export class AssetLoader {
     this.tiles = {};
     this.furniture = {};
     this.vfx = {};
+    this.items = {};
     this.heroes = {};
     this.heroUrls = {};
     this.enemies = {};
@@ -150,6 +152,26 @@ export class AssetLoader {
       });
     }
 
+    // 2c. Load loot & consumable sprites (gold piles, travel rations, potion bottles)
+    const loadedItems = new Map();
+    await Promise.all(
+      ITEM_MANIFEST.map(async (entry) => {
+        const img = await loadImage(resolveRepoUrl(entry.path));
+        if (img) loadedItems.set(entry.key, img);
+      })
+    );
+
+    for (const entry of ITEM_MANIFEST) {
+      const raw = loadedItems.get(entry.key) || null;
+      this.items[entry.key] = raw ? buildCachedTokenCanvas(raw, entry.crop, 128) : null;
+      this.status.push({
+        ...entry,
+        category: 'item',
+        source: raw ? 'custom' : 'fallback',
+        note: raw ? 'Loaded item sprite' : 'Procedural loot fallback',
+      });
+    }
+
     // 3. Load playable hero tokens
     await Promise.all(
       HERO_MANIFEST.map(async (hero) => {
@@ -221,6 +243,10 @@ export class AssetLoader {
 
   getVfx(key) {
     return this.vfx[key] || null;
+  }
+
+  getItem(key) {
+    return this.items[key] || null;
   }
 
   getHero(heroId) {

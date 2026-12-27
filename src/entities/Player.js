@@ -39,6 +39,7 @@ export class Player {
 
     this.hpPotions = 3;
     this.mpPotions = 2;
+    this.rations = 1;
 
     // Combat & ability timers
     this.attackCooldown = 0;
@@ -79,6 +80,15 @@ export class Player {
 
   get hasShieldWard() {
     return this.shieldTimer > 0 && this.shieldCharges > 0;
+  }
+
+  getAbilityUnlockLevel(abilityId) {
+    const ab = this.hero.abilities && this.hero.abilities[abilityId];
+    return ab && ab.unlockLevel ? ab.unlockLevel : 1;
+  }
+
+  isAbilityUnlocked(abilityId) {
+    return this.level >= this.getAbilityUnlockLevel(abilityId);
   }
 
   resetForFloor(x, y) {
@@ -164,7 +174,8 @@ export class Player {
   rollDamage() {
     const base =
       this.minDamage + Math.floor(Math.random() * (this.maxDamage - this.minDamage + 1));
-    const crit = Math.random() < (this.heroId === 'corval' ? 0.2 : 0.18);
+    const critChance = Math.min(0.45, (this.heroId === 'corval' ? 0.2 : 0.18) + (this.level - 1) * 0.02);
+    const crit = Math.random() < critChance;
     return {
       amount: crit ? Math.round(base * 1.6) : base,
       crit,
@@ -220,25 +231,59 @@ export class Player {
     return restore;
   }
 
+  restWithRation() {
+    if (this.dead || this.rations <= 0) return null;
+    const needsHp = this.hp < this.maxHp;
+    const needsMp = this.mp < this.maxMp;
+    const needsSp = this.maxSp > 0 && this.sp < this.maxSp;
+    if (!needsHp && !needsMp && !needsSp) return { alreadyFull: true };
+
+    this.rations -= 1;
+    const hpGain = Math.round(this.maxHp - this.hp);
+    const mpGain = Math.round(this.maxMp - this.mp);
+    this.hp = this.maxHp;
+    this.mp = this.maxMp;
+    if (this.maxSp > 0) this.sp = this.maxSp;
+
+    this.grappleTimer = 0;
+    this.stunTimer = 0;
+    this.novaCooldown = 0;
+    this.shoveCooldown = 0;
+    this.mistyStepCooldown = 0;
+    this.shieldCooldown = 0;
+    this.enervationCooldown = 0;
+    this.metamagicCooldown = 0;
+
+    return { alreadyFull: false, hpGain, mpGain };
+  }
+
   gainXp(amount) {
     this.xp += amount;
     let leveledUp = false;
+    const unlockedAbilities = [];
+
     while (this.xp >= this.xpToNext) {
       this.xp -= this.xpToNext;
       this.level += 1;
       this.xpToNext = Math.round(this.xpToNext * 1.45);
-      this.maxHp += this.heroId === 'wizbang' ? 22 : 12;
-      this.maxMp += this.heroId === 'corval' ? 16 : 9;
+      this.maxHp += this.heroId === 'wizbang' ? 20 : 12;
+      this.maxMp += this.heroId === 'corval' ? 14 : 8;
       if (this.maxSp > 0) {
         this.maxSp = Math.min(12, this.maxSp + 1);
-        this.sp = this.maxSp;
       }
-      this.hp = this.maxHp;
-      this.mp = this.maxMp;
+      // Leveling up raises max capacity and spell power without refilling current HP/MP
       this.minDamage += 3;
       this.maxDamage += 4;
       leveledUp = true;
+
+      if (this.hero.abilities) {
+        for (const spec of Object.values(this.hero.abilities)) {
+          if (spec.unlockLevel === this.level) {
+            unlockedAbilities.push(spec);
+          }
+        }
+      }
     }
-    return leveledUp;
+    return { leveledUp, unlockedAbilities };
   }
 }

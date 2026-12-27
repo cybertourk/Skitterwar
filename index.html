@@ -44,7 +44,10 @@
           <span class="stat-label">Lvl</span>
           <span id="hud-level" class="stat-value">1</span>
         </div>
-        <button id="btn-sheet" class="stone-btn" type="button" title="Open Character Sheet & Unlocked Abilities (C)">
+        <button id="btn-rest" class="stone-btn stone-btn--rest" type="button" title="Take a Short Rest using 1 Travel Ration when safe — restores full HP, MP, and Sorcery Points (R)">
+          <span class="rest-icon" aria-hidden="true"></span> Rest <span id="hud-rations" class="rest-count">1</span> <kbd>R</kbd>
+        </button>
+        <button id="btn-sheet" class="stone-btn" type="button" title="Open Character Sheet & Abilities (C)">
           Sheet <kbd>C</kbd>
         </button>
         <button id="btn-hero" class="stone-btn" type="button" title="Choose Hero (H)">
@@ -140,7 +143,7 @@
           <div id="sheet-stats-bar" class="sheet-stats-bar"></div>
           <div id="sheet-scores-row" class="sheet-scores-row"></div>
 
-          <div class="sheet-section-title">Unlocked Abilities &amp; Spells</div>
+          <div class="sheet-section-title">Abilities &amp; Spells (Unlock by Level)</div>
           <div id="sheet-abilities-grid" class="sheet-abilities-grid"></div>
 
           <div id="sheet-passives-wrap" class="sheet-passives-wrap">
@@ -202,43 +205,48 @@
               <span class="potion-icon potion-icon--mp"></span>
               <span id="belt-mp-count" class="slot-count">2</span>
             </button>
-            <button id="belt-slot-3" class="belt-slot" type="button" title="Wither and Bloom — 28 MP · 9s CD: Smoky necrotic AoE that siphons HP from withered foes (3)">
+            <button id="belt-slot-3" class="belt-slot" type="button" title="Telekinetic Shove — 10 MP · 4.5s CD: Push constructs back & break Grapple (3)">
               <span class="slot-key">3</span>
-              <span id="belt-nova-icon" class="skill-icon skill-icon--wither"></span>
-              <span id="belt-nova-tag" class="slot-tag">Wither</span>
-              <span id="belt-cd-q" class="slot-cd hidden"></span>
+              <span id="belt-slot3-icon" class="skill-icon skill-icon--shove"></span>
+              <span id="belt-slot3-tag" class="slot-tag">Shove</span>
+              <span id="belt-cd-3" class="slot-cd hidden"></span>
             </button>
-            <button id="belt-slot-r" class="belt-slot belt-slot--corval" type="button" title="Telekinetic Shove — 10 MP · 4.5s CD: Push constructs back & break Grapple (4)">
+            <button id="belt-slot-4" class="belt-slot belt-slot--corval" type="button" title="Protective Wings / Shield — 20 MP · 12s CD: Smoky violet wings absorb 2 strikes & block stun/grapple (4)">
               <span class="slot-key">4</span>
-              <span class="skill-icon skill-icon--shove"></span>
-              <span class="slot-tag">Shove</span>
-              <span id="belt-cd-r" class="slot-cd hidden"></span>
-            </button>
-            <button id="belt-slot-c" class="belt-slot belt-slot--corval" type="button" title="Misty Step — 18 MP · 6s CD: Dissolve into dark purple smoke & blink toward cursor (5)">
-              <span class="slot-key">5</span>
-              <span class="skill-icon skill-icon--misty"></span>
-              <span class="slot-tag">Blink</span>
-              <span id="belt-cd-c" class="slot-cd hidden"></span>
-            </button>
-            <button id="belt-slot-v" class="belt-slot belt-slot--corval" type="button" title="Shield / Protective Wings — 20 MP · 12s CD: Smoky violet wings absorb 2 strikes & block stun/grapple (6)">
-              <span class="slot-key">6</span>
               <span class="skill-icon skill-icon--wings"></span>
               <span class="slot-tag">Wings</span>
-              <span id="belt-cd-v" class="slot-cd hidden"></span>
+              <span id="belt-cd-4" class="slot-cd hidden"></span>
+              <span id="belt-lock-4" class="slot-lock hidden"></span>
             </button>
-            <button id="belt-slot-x" class="belt-slot belt-slot--corval" type="button" title="Enervation — 34 MP · 11s CD: Smoky purple necrotic tether that drains 35% damage as HP (7)">
+            <button id="belt-slot-5" class="belt-slot belt-slot--corval" type="button" title="Wither and Bloom — Unlocks at Level 2 · 28 MP · 9s CD: Smoky necrotic AoE that siphons HP from withered foes (5)">
+              <span class="slot-key">5</span>
+              <span class="skill-icon skill-icon--wither"></span>
+              <span class="slot-tag">Wither</span>
+              <span id="belt-cd-5" class="slot-cd hidden"></span>
+              <span id="belt-lock-5" class="slot-lock hidden">Lvl 2</span>
+            </button>
+            <button id="belt-slot-6" class="belt-slot belt-slot--corval" type="button" title="Misty Step — Unlocks at Level 3 · 18 MP · 6s CD: Dissolve into dark purple smoke & blink toward cursor (6)">
+              <span class="slot-key">6</span>
+              <span class="skill-icon skill-icon--misty"></span>
+              <span class="slot-tag">Blink</span>
+              <span id="belt-cd-6" class="slot-cd hidden"></span>
+              <span id="belt-lock-6" class="slot-lock hidden">Lvl 3</span>
+            </button>
+            <button id="belt-slot-7" class="belt-slot belt-slot--corval" type="button" title="Metamagic Surge — Unlocks at Level 4 · 2 SP · 14s CD: 6s of Twinned Mind Sliver/Enervation & Quickened cooldowns (7)">
               <span class="slot-key">7</span>
-              <span class="skill-icon skill-icon--drain"></span>
-              <span class="slot-tag">Drain</span>
-              <span id="belt-cd-x" class="slot-cd hidden"></span>
-            </button>
-            <button id="belt-slot-t" class="belt-slot belt-slot--corval" type="button" title="Metamagic Surge — 2 SP · 14s CD: 6s of Twinned Mind Sliver/Enervation & Quickened cooldowns (8)">
-              <span class="slot-key">8</span>
               <span class="skill-icon skill-icon--meta"></span>
               <span class="slot-tag">Meta</span>
-              <span id="belt-cd-t" class="slot-cd hidden"></span>
+              <span id="belt-cd-7" class="slot-cd hidden"></span>
+              <span id="belt-lock-7" class="slot-lock hidden">Lvl 4</span>
             </button>
-            <button id="belt-slot-4" class="belt-slot" type="button" title="Open/Close Door, Use Stairs/Grate, or Interact (E / Space)">
+            <button id="belt-slot-8" class="belt-slot belt-slot--corval" type="button" title="Enervation — Unlocks at Level 5 · 34 MP · 11s CD: Smoky purple necrotic tether that drains 35% damage as HP (8)">
+              <span class="slot-key">8</span>
+              <span class="skill-icon skill-icon--drain"></span>
+              <span class="slot-tag">Drain</span>
+              <span id="belt-cd-8" class="slot-cd hidden"></span>
+              <span id="belt-lock-8" class="slot-lock hidden">Lvl 5</span>
+            </button>
+            <button id="belt-slot-e" class="belt-slot" type="button" title="Open/Close Door, Use Stairs/Grate, or Interact (E / Space)">
               <span class="slot-key">E</span>
               <span class="skill-icon skill-icon--interact"></span>
               <span class="slot-tag">Use</span>
@@ -254,8 +262,10 @@
         <div id="controls-strip" class="controls-strip">
           <span><kbd>WASD</kbd>/<kbd>Click</kbd> Move &amp; Mind Sliver</span>
           <span><kbd>1</kbd>-<kbd>2</kbd> Potions</span>
-          <span><kbd>3</kbd>-<kbd>8</kbd> Spells &amp; Metamagic</span>
+          <span><kbd>3</kbd>-<kbd>8</kbd> Spells</span>
+          <span><kbd>R</kbd> Rest</span>
           <span><kbd>E</kbd> Doors &amp; Stairs</span>
+          <span><kbd>C</kbd> Sheet</span>
           <span><kbd>H</kbd> Hero</span>
         </div>
       </div>

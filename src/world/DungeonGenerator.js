@@ -615,17 +615,51 @@ export function generateDungeon(depth = 1, options = {}) {
       }
     }
 
-    if (Math.random() < 0.65) {
+    const isProvisionRoom =
+      /pantry|dry goods|refectory|provisions|sleeping|dormitory|quarters|kitchen|larder|cellarer|mess|storeroom|cellar|bunk/i.test(
+        `${room.name} ${room.note || ''}`
+      );
+
+    // Provision, dining, and sleeping rooms often hold Travel Rations for resting
+    if (isProvisionRoom && Math.random() < 0.72) {
+      for (let tries = 0; tries < 8; tries++) {
+        const rx = randInt(room.x + 1, room.x + room.w - 2);
+        const ry = randInt(room.y + 1, room.y + room.h - 2);
+        if (map.getTile(rx, ry) === TILE.FLOOR) {
+          map.lootSpawns.push({
+            x: rx + 0.5,
+            y: ry + 0.5,
+            kind: 'ration',
+            amount: 1,
+          });
+          break;
+        }
+      }
+    }
+
+    if (Math.random() < 0.68) {
       for (let tries = 0; tries < 8; tries++) {
         const lx = randInt(room.x + 1, room.x + room.w - 2);
         const ly = randInt(room.y + 1, room.y + room.h - 2);
         if (map.getTile(lx, ly) === TILE.FLOOR) {
+          const roll = Math.random();
+          let kind = 'gold';
+          let amount = randInt(8, 22) * depth;
+          if (roll >= 0.58 && roll < 0.78) {
+            kind = 'ration';
+            amount = 1;
+          } else if (roll >= 0.78 && roll < 0.91) {
+            kind = 'hp_potion';
+            amount = 1;
+          } else if (roll >= 0.91) {
+            kind = 'mp_potion';
+            amount = 1;
+          }
           map.lootSpawns.push({
             x: lx + 0.5,
             y: ly + 0.5,
-            kind:
-              Math.random() < 0.72 ? 'gold' : Math.random() < 0.6 ? 'hp_potion' : 'mp_potion',
-            amount: randInt(8, 22) * depth,
+            kind,
+            amount,
           });
           break;
         }

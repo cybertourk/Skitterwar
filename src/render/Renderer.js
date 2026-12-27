@@ -1011,12 +1011,45 @@ export class Renderer {
 
   _drawLoot(ctx, item, cam, tileSize, timeSec) {
     const px = item.x * tileSize - cam.x;
-    const py = item.y * tileSize - cam.y + Math.sin(timeSec * 4 + item.x) * 1.6;
+    const py = item.y * tileSize - cam.y + Math.sin(timeSec * 3.6 + item.x * 1.7) * 1.3;
 
-    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    let spriteKey = null;
+    let drawScale = 0.54;
+    if (item.kind === 'gold') {
+      const amt = item.amount || 10;
+      if (amt < 15) {
+        spriteKey = 'gold_small';
+        drawScale = 0.48;
+      } else if (amt < 30) {
+        spriteKey = 'gold_med';
+        drawScale = 0.52;
+      } else {
+        spriteKey = 'gold_large';
+        drawScale = 0.58;
+      }
+    } else if (item.kind === 'ration') {
+      spriteKey = 'ration';
+      drawScale = 0.58;
+    } else if (item.kind === 'hp_potion') {
+      spriteKey = 'hp_potion';
+      drawScale = 0.54;
+    } else if (item.kind === 'mp_potion') {
+      spriteKey = 'mp_potion';
+      drawScale = 0.54;
+    }
+
+    const sprite = spriteKey ? this.assets.getItem(spriteKey) : null;
+
+    ctx.fillStyle = 'rgba(0,0,0,0.46)';
     ctx.beginPath();
-    ctx.ellipse(px, py + 7, 8, 4, 0, 0, Math.PI * 2);
+    ctx.ellipse(px, py + tileSize * 0.16, tileSize * 0.18, tileSize * 0.09, 0, 0, Math.PI * 2);
     ctx.fill();
+
+    if (sprite) {
+      const drawSize = tileSize * drawScale;
+      ctx.drawImage(sprite, px - drawSize / 2, py - drawSize / 2, drawSize, drawSize);
+      return;
+    }
 
     if (item.kind === 'gold') {
       ctx.fillStyle = '#c28d2c';
@@ -1027,6 +1060,14 @@ export class Renderer {
       ctx.fill();
       ctx.fillStyle = '#ffe58c';
       ctx.fillRect(px - 1, py - 4, 2, 2);
+    } else if (item.kind === 'ration') {
+      ctx.fillStyle = '#d9cdb4';
+      ctx.beginPath();
+      ctx.roundRect(px - 7, py - 5, 14, 10, 3);
+      ctx.fill();
+      ctx.strokeStyle = '#755436';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
     } else {
       const isHp = item.kind === 'hp_potion';
       ctx.fillStyle = isHp ? '#c9262e' : '#2665c9';
@@ -1595,6 +1636,25 @@ export class Renderer {
         ctx.beginPath();
         ctx.arc(px, py, radius, 0, Math.PI * 2);
         ctx.fill();
+        ctx.restore();
+      } else if (fx.kind === 'rest_glow') {
+        const radius = fx.maxRadius * tileSize * (0.35 + t * 0.65);
+        const alpha = (1 - t) * 0.85;
+        ctx.save();
+        const grad = ctx.createRadialGradient(px, py, 4, px, py, radius);
+        grad.addColorStop(0, `rgba(255, 224, 146, ${(alpha * 0.55).toFixed(2)})`);
+        grad.addColorStop(0.55, `rgba(232, 168, 72, ${(alpha * 0.28).toFixed(2)})`);
+        grad.addColorStop(1, 'rgba(200, 120, 32, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(px, py, radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = `rgba(252, 220, 134, ${alpha.toFixed(2)})`;
+        ctx.lineWidth = 3 * (1 - t) + 1;
+        ctx.beginPath();
+        ctx.arc(px, py, radius * 0.85, 0, Math.PI * 2);
+        ctx.stroke();
         ctx.restore();
       } else if (fx.kind === 'impact') {
         const radius = 0.38 * tileSize * (0.4 + t * 0.8);

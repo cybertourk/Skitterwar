@@ -63,14 +63,17 @@ export class Game {
       onNewRun: () => this.startNewRun(),
       onSelectHero: (heroId) => this.selectHero(heroId),
       onToggleSheet: () => this.toggleCharacterSheet(),
+      onRest: () => this.restAtCamp(),
       onUseHpPotion: () => this.useHealthPotion(),
       onUseMpPotion: () => this.useManaPotion(),
-      onCastNova: () => this.castHeroNova(),
-      onCastShove: () => this.castTelekineticShove(),
-      onCastMistyStep: () => this.castMistyStep(),
-      onCastShield: () => this.castProtectiveWings(),
-      onCastEnervation: () => this.castEnervation(),
-      onCastMetamagic: () => this.castMetamagic(),
+      onCastSlot3: () => this.castSlot3(),
+      onCastSlot4: () => this.castProtectiveWings(),
+      onCastSlot5: () => {
+        if (this.player && this.player.heroId === 'corval') this.castHeroNova();
+      },
+      onCastSlot6: () => this.castMistyStep(),
+      onCastSlot7: () => this.castMetamagic(),
+      onCastSlot8: () => this.castEnervation(),
       onInteract: () => this.interactNearby(),
     });
 
@@ -236,12 +239,14 @@ export class Game {
 
     if (code === 'Digit1') this.useHealthPotion();
     else if (code === 'Digit2') this.useManaPotion();
-    else if (code === 'Digit3') this.castHeroNova();
-    else if (code === 'Digit4') this.castTelekineticShove();
-    else if (code === 'Digit5') this.castMistyStep();
-    else if (code === 'Digit6') this.castProtectiveWings();
-    else if (code === 'Digit7') this.castEnervation();
-    else if (code === 'Digit8') this.castMetamagic();
+    else if (code === 'Digit3') this.castSlot3();
+    else if (code === 'Digit4') this.castProtectiveWings();
+    else if (code === 'Digit5') {
+      if (this.player.heroId === 'corval') this.castHeroNova();
+    } else if (code === 'Digit6') this.castMistyStep();
+    else if (code === 'Digit7') this.castMetamagic();
+    else if (code === 'Digit8') this.castEnervation();
+    else if (code === 'KeyR') this.restAtCamp();
     else if (code === 'KeyE' || code === 'Space') this.interactNearby();
   }
 
@@ -351,6 +356,76 @@ export class Game {
     }
   }
 
+  restAtCamp() {
+    if (this.player.dead) return;
+    if (this.player.rations <= 0) {
+      this.hud.log(
+        'No rations left! Search provision rooms or defeat constructs to find Travel Rations.',
+        'danger'
+      );
+      this._spawnFloatingText(this.player.x, this.player.y - 0.65, 'NO RATIONS', '#eb6660', false);
+      return;
+    }
+
+    const nearbyThreat = this.enemies.some((e) => {
+      if (e.dead) return false;
+      const ex = Math.floor(e.x);
+      const ey = Math.floor(e.y);
+      if (this.map.inBounds(ex, ey) && this.map.visible[this.map.idx(ex, ey)]) return true;
+      const dist = Math.hypot(e.x - this.player.x, e.y - this.player.y);
+      return e.alerted && dist <= 8.5;
+    });
+
+    if (nearbyThreat) {
+      this.hud.log(
+        'Cannot rest while constructs are nearby! Clear the room or shut a door first.',
+        'danger'
+      );
+      this._spawnFloatingText(this.player.x, this.player.y - 0.65, 'NOT SAFE!', '#eb6660', true);
+      return;
+    }
+
+    const res = this.player.restWithRation();
+    if (!res) return;
+    if (res.alreadyFull) {
+      this.hud.log('You are already fully rested.', 'default');
+      return;
+    }
+
+    this.effects.push({
+      kind: 'rest_glow',
+      x: this.player.x,
+      y: this.player.y,
+      maxRadius: 1.85,
+      life: 0.72,
+      maxLife: 0.72,
+    });
+    this._spawnFloatingText(this.player.x, this.player.y - 0.72, 'RESTED!', '#f4d37c', true);
+    this.hud.log(
+      `You eat 1 Travel Ration and take a short rest — Health, Mana${this.player.maxSp > 0 ? ', and Sorcery Points' : ''} fully restored!`,
+      'system'
+    );
+  }
+
+  castSlot3() {
+    if (this.player.dead) return;
+    if (this.player.heroId === 'corval') {
+      this.castTelekineticShove();
+    } else {
+      this.castHeroNova();
+    }
+  }
+
+  _checkSpellUnlocked(abilityId) {
+    if (this.player.isAbilityUnlocked(abilityId)) return true;
+    const spec = this.player.hero.abilities && this.player.hero.abilities[abilityId];
+    const reqLvl = this.player.getAbilityUnlockLevel(abilityId);
+    const label = spec ? spec.name : 'That ability';
+    this.hud.log(`${label} unlocks at Level ${reqLvl}.`, 'default');
+    this._spawnFloatingText(this.player.x, this.player.y - 0.65, `LVL ${reqLvl}`, '#bfa5d8', false);
+    return false;
+  }
+
   _spawnTenebrisSmoke(x, y, count = 8, opts = {}) {
     const speedMin = opts.speedMin ?? 0.4;
     const speedMax = opts.speedMax ?? 1.8;
@@ -406,6 +481,7 @@ export class Game {
 
   castHeroNova() {
     if (this.player.dead) return;
+    if (this.player.heroId === 'corval' && !this._checkSpellUnlocked('witherBloom')) return;
     if (this.player.novaCooldown > 0) return;
 
     const nova = this.player.hero.nova;
@@ -594,6 +670,7 @@ export class Game {
 
   castMistyStep() {
     if (this.player.dead || this.player.heroId !== 'corval') return;
+    if (!this._checkSpellUnlocked('mistyStep')) return;
     if (this.player.mistyStepCooldown > 0) return;
 
     const spec = this.player.hero.abilities.mistyStep;
@@ -700,6 +777,7 @@ export class Game {
 
   castEnervation() {
     if (this.player.dead || this.player.heroId !== 'corval') return;
+    if (!this._checkSpellUnlocked('enervation')) return;
     if (this.player.enervationCooldown > 0) return;
 
     const spec = this.player.hero.abilities.enervation;
@@ -784,6 +862,7 @@ export class Game {
 
   castMetamagic() {
     if (this.player.dead || this.player.heroId !== 'corval') return;
+    if (!this._checkSpellUnlocked('metamagic')) return;
     if (this.player.metamagicCooldown > 0) return;
 
     const spec = this.player.hero.abilities.metamagic;
@@ -1044,21 +1123,41 @@ export class Game {
         });
       }
 
-      const leveledUp = this.player.gainXp(enemy.xpValue);
+      if (Math.random() < 0.18) {
+        this.loot.push({
+          x: enemy.x - 0.18,
+          y: enemy.y + 0.15,
+          kind: 'ration',
+          amount: 1,
+        });
+      }
+
+      const { leveledUp, unlockedAbilities } = this.player.gainXp(enemy.xpValue);
       this.hud.log(`Destroyed ${enemy.name} (+${enemy.xpValue} XP).`, 'combat');
 
       if (leveledUp) {
         this._spawnFloatingText(
           this.player.x,
-          this.player.y - 0.75,
+          this.player.y - 0.78,
           `LEVEL ${this.player.level}!`,
           '#f5cf6e',
           true
         );
         this.hud.log(
-          `Level Up! ${this.player.hero.name} reached Level ${this.player.level}. Health, Mana${this.player.maxSp > 0 ? ', and Sorcery Points' : ''} restored.`,
+          `Level Up! ${this.player.hero.name} reached Level ${this.player.level} — Max HP, MP & spell power increased (Rest with a ration to recover).`,
           'loot'
         );
+        for (let idx = 0; idx < unlockedAbilities.length; idx++) {
+          const ab = unlockedAbilities[idx];
+          this._spawnFloatingText(
+            this.player.x,
+            this.player.y - 1.15 - idx * 0.34,
+            `UNLOCKED: ${ab.name.toUpperCase()}!`,
+            '#e4a8ff',
+            true
+          );
+          this.hud.log(`New Spell Unlocked: [${ab.key}] ${ab.name}!`, 'loot');
+        }
       }
     }
   }
@@ -1466,6 +1565,10 @@ export class Game {
           this.player.gold += item.amount;
           this._spawnFloatingText(item.x, item.y - 0.3, `+${item.amount}g`, '#e8c05a', false);
           this.hud.log(`Picked up ${item.amount} gold.`, 'loot');
+        } else if (item.kind === 'ration') {
+          this.player.rations += item.amount || 1;
+          this._spawnFloatingText(item.x, item.y - 0.3, '+1 Ration', '#f2d59b', false);
+          this.hud.log('Picked up Travel Rations (press R when safe to Rest).', 'loot');
         } else if (item.kind === 'hp_potion') {
           this.player.hpPotions += 1;
           this._spawnFloatingText(item.x, item.y - 0.3, '+1 HP Vial', '#f26a6a', false);
