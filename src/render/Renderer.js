@@ -1513,39 +1513,8 @@ export class Renderer {
       ctx.restore();
     }
 
-    // Shield / Protective Wings: spectral dark-purple smoky wings behind Corval + ward ring
+    // Arcane Shield: animated dark-purple barrier sprite sheet + ward charge pips
     if (player.hasShieldWard) {
-      const flap = Math.sin(timeSec * 7) * 0.14;
-      ctx.save();
-      ctx.translate(px, py + bob);
-      ctx.rotate(player.facingAngle - HALF_PI);
-
-      // Left & right spectral smoky wings
-      for (const side of [-1, 1]) {
-        ctx.save();
-        ctx.scale(side, 1);
-        ctx.rotate(flap);
-        const wingGrad = ctx.createRadialGradient(r * 0.9, -r * 0.2, 2, r * 1.1, -r * 0.1, r * 1.8);
-        wingGrad.addColorStop(0, 'rgba(176, 98, 255, 0.58)');
-        wingGrad.addColorStop(0.55, 'rgba(84, 22, 138, 0.38)');
-        wingGrad.addColorStop(1, 'rgba(28, 6, 48, 0)');
-        ctx.fillStyle = wingGrad;
-        ctx.beginPath();
-        ctx.moveTo(4, -2);
-        ctx.quadraticCurveTo(r * 1.75, -r * 1.35, r * 2.15, -r * 0.15);
-        ctx.quadraticCurveTo(r * 1.55, r * 0.45, r * 0.85, r * 0.65);
-        ctx.quadraticCurveTo(r * 0.5, r * 0.2, 4, 4);
-        ctx.closePath();
-        ctx.fill();
-
-        ctx.strokeStyle = 'rgba(210, 152, 255, 0.65)';
-        ctx.lineWidth = 1.4;
-        ctx.stroke();
-        ctx.restore();
-      }
-      ctx.restore();
-
-      // Animated dark-purple Shield ward sprite sheet + charge pips
       const shieldSheet = this.assets.getVfx('shield_ward');
       if (shieldSheet) {
         const frameIdx = Math.floor(timeSec * 14) % shieldSheet.frames;

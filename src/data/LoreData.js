@@ -412,7 +412,7 @@ export const CUTSCENES = {
       },
       {
         speaker: 'npc',
-        text: 'And actually *read* the books you recover (press B), Shaedmokker. Their pages hold Candlekeep histories and divine lore that will help you pass our ancestors’ riddle-wards without getting yourself jolted like an amateur.',
+        text: 'And take the time to read what you recover (press B), Shaedmokker. Old Candlekeep volumes have a habit of holding forgotten knowledge that may aid you in your endeavors down there.',
       },
     ],
   },
@@ -436,7 +436,7 @@ export const CUTSCENES = {
       },
       {
         speaker: 'npc',
-        text: 'I will not speculate on a single specimen. Secure any other lost volumes you encounter, and inspect their pages (press B)—the Realmslore inside them can unlock our older Avowed riddle-passages safely.',
+        text: 'I will not speculate on a single specimen. Secure any other lost volumes you encounter, and take the time to read them (press B)—you may well find forgotten knowledge inside that aids you in your endeavors.',
       },
     ],
   },

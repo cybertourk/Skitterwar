@@ -870,9 +870,9 @@ export class Game {
       maxLife: 0.36,
     });
     this._spawnTenebrisSmoke(this.player.x, this.player.y, 10, { speedMax: 1.5, embers: 6 });
-    this._spawnFloatingText(this.player.x, this.player.y - 0.65, 'PROTECTIVE WINGS', '#d5a8ff', true);
+    this._spawnFloatingText(this.player.x, this.player.y - 0.65, 'SHIELD WARD', '#d5a8ff', true);
     this.hud.log(
-      `Spectral smoky purple wings flare from The Tenebris Devoratem (${this.player.shieldCharges} ward charges)!`,
+      `A shimmering dark-purple arcane Shield flares around Corval (${this.player.shieldCharges} ward charges)!`,
       'system'
     );
   }
@@ -1820,7 +1820,7 @@ export class Game {
             attacker.applyStagger(0.35);
             this._spawnFloatingText(this.player.x, this.player.y - 0.65, 'SHIELDED!', '#d7a8ff', true);
             this.hud.log(
-              `Protective Wings deflect ${attacker.name}’s strike in a burst of purple smoke (-${result.taken} HP)!`,
+              `Arcane Shield deflects ${attacker.name}’s strike in a burst of purple smoke (-${result.taken} HP)!`,
               'system'
             );
             return;
