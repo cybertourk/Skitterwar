@@ -128,11 +128,20 @@ export class Game {
     this.selectedHeroId = heroId;
     this.depth = 1;
     this.floors.clear();
+    // Clear active floor reference so _enterFloor(1) generates a brand-new dungeon
+    // instead of saving and immediately reloading the previous run's map.
+    this.map = null;
+    this.enemies = [];
+    this.nests = [];
+    this.loot = [];
     this.usedRoomNames = new Set();
     this.usedTomeIds = new Set();
     this.usedRiddleIds = new Set();
     this.playedCutscenes = new Set();
     this.player = new Player(0, 0, heroId);
+    this.hud.closeBookModal();
+    this.hud.closeRiddleModal();
+    this.hud.toggleSheetModal(false);
     this.hud.clearLog();
     this.hud.setActiveHero(this.player.hero, this.assets);
     this._enterFloor(1, 'fromAbove');
