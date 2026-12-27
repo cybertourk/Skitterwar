@@ -4,6 +4,7 @@ import {
   CUTSCENES,
   getResurrectionCost,
   getShopItemPrice,
+  K9_BRITISH_BARKS,
   MODRON_SHOP_ITEMS,
 } from '../data/LoreData.js';
 import { AssetLoader } from '../engine/AssetLoader.js';
@@ -12,6 +13,7 @@ import { Input } from '../engine/Input.js';
 import { BroodNest } from '../entities/BroodNest.js';
 import { Enemy } from '../entities/Enemy.js';
 import { Player } from '../entities/Player.js';
+import { SteelDefender } from '../entities/SteelDefender.js';
 import { Renderer } from '../render/Renderer.js';
 import { HUD } from '../ui/HUD.js';
 import { generateDungeon, getFloorDisplayName } from '../world/DungeonGenerator.js';
@@ -48,6 +50,7 @@ export class Game {
     this.floors = new Map(); // Persisted floors by depth so player can climb UP & DOWN
     this.map = null;
     this.player = null;
+    this.companion = null; // Active Steel Defender K-9 (for Wizbang)
     this.enemies = [];
     this.nests = [];
     this.loot = [];
@@ -82,13 +85,11 @@ export class Game {
       onUseHpPotion: () => this.useHealthPotion(),
       onUseMpPotion: () => this.useManaPotion(),
       onCastSlot3: () => this.castSlot3(),
-      onCastSlot4: () => this.castProtectiveWings(),
-      onCastSlot5: () => {
-        if (this.player && this.player.heroId === 'corval') this.castHeroNova();
-      },
-      onCastSlot6: () => this.castMistyStep(),
-      onCastSlot7: () => this.castMetamagic(),
-      onCastSlot8: () => this.castEnervation(),
+      onCastSlot4: () => this.castSlot4(),
+      onCastSlot5: () => this.castSlot5(),
+      onCastSlot6: () => this.castSlot6(),
+      onCastSlot7: () => this.castSlot7(),
+      onCastSlot8: () => this.castSlot8(),
       onInteract: () => this.interactNearby(),
     });
 
@@ -145,6 +146,7 @@ export class Game {
     // Clear active floor reference so _enterFloor(1) generates a brand-new dungeon
     // instead of saving and immediately reloading the previous run's map.
     this.map = null;
+    this.companion = null;
     this.enemies = [];
     this.nests = [];
     this.loot = [];
@@ -236,6 +238,7 @@ export class Game {
     this.effects = [];
     this.floatingTexts = [];
     this.orrinNpc = null;
+    this.companion = null;
 
     this._refreshVisibility(true);
     this.currentZone = this.map.getZoneAt(this.player.tileX, this.player.tileY);
@@ -355,12 +358,11 @@ export class Game {
     if (code === 'Digit1') this.useHealthPotion();
     else if (code === 'Digit2') this.useManaPotion();
     else if (code === 'Digit3') this.castSlot3();
-    else if (code === 'Digit4') this.castProtectiveWings();
-    else if (code === 'Digit5') {
-      if (this.player.heroId === 'corval') this.castHeroNova();
-    } else if (code === 'Digit6') this.castMistyStep();
-    else if (code === 'Digit7') this.castMetamagic();
-    else if (code === 'Digit8') this.castEnervation();
+    else if (code === 'Digit4') this.castSlot4();
+    else if (code === 'Digit5') this.castSlot5();
+    else if (code === 'Digit6') this.castSlot6();
+    else if (code === 'Digit7') this.castSlot7();
+    else if (code === 'Digit8') this.castSlot8();
     else if (code === 'KeyR') this.restAtCamp();
     else if (code === 'KeyE' || code === 'Space') this.interactNearby();
   }
@@ -565,11 +567,320 @@ export class Game {
 
   castSlot3() {
     if (this.player.isIncapacitated) return;
-    if (this.player.heroId === 'corval') {
-      this.castTelekineticShove();
-    } else {
-      this.castHeroNova();
+    if (this.player.heroId === 'corval') this.castTelekineticShove();
+    else this.castDeployK9();
+  }
+
+  castSlot4() {
+    if (this.player.isIncapacitated) return;
+    if (this.player.heroId === 'corval') this.castProtectiveWings();
+    else this.castMountK9();
+  }
+
+  castSlot5() {
+    if (this.player.isIncapacitated) return;
+    if (this.player.heroId === 'corval') this.castHeroNova();
+    else this.castDoubleTap();
+  }
+
+  castSlot6() {
+    if (this.player.isIncapacitated) return;
+    if (this.player.heroId === 'corval') this.castMistyStep();
+    else this.castBrandingShot();
+  }
+
+  castSlot7() {
+    if (this.player.isIncapacitated) return;
+    if (this.player.heroId === 'corval') this.castMetamagic();
+    else this.castFieldRepair();
+  }
+
+  castSlot8() {
+    if (this.player.isIncapacitated) return;
+    if (this.player.heroId === 'corval') this.castEnervation();
+    else this.castConjureBarrage();
+  }
+
+  _getWizbangAimAngle(maxRange = 6.0) {
+    if (
+      this.player.targetEnemy &&
+      !this.player.targetEnemy.dead &&
+      Math.hypot(this.player.targetEnemy.x - this.player.x, this.player.targetEnemy.y - this.player.y) <= maxRange + 1.5 &&
+      this._hasClearShot(this.player.targetEnemy)
+    ) {
+      return Math.atan2(
+        this.player.targetEnemy.y - this.player.y,
+        this.player.targetEnemy.x - this.player.x
+      );
     }
+    const nearest = this._findNearestVisibleEnemy(maxRange, true);
+    if (nearest) {
+      return Math.atan2(nearest.y - this.player.y, nearest.x - this.player.x);
+    }
+    if (this.hoverTile && this.input.mouse.inside) {
+      const wx = this.hoverTile.worldX / CONFIG.TILE_SIZE;
+      const wy = this.hoverTile.worldY / CONFIG.TILE_SIZE;
+      if (Math.hypot(wx - this.player.x, wy - this.player.y) > 0.25) {
+        return Math.atan2(wy - this.player.y, wx - this.player.x);
+      }
+    }
+    return this.player.facingAngle;
+  }
+
+  _spawnGunshotRound(angle, opts = {}) {
+    const spec = this.player.hero.attack;
+    const speed = opts.speed ?? spec.speed;
+    const dmg = opts.damage ?? this.player.rollDamage().amount;
+    const crit = opts.crit ?? false;
+    this.projectiles.push({
+      x: this.player.x + Math.cos(angle) * 0.42,
+      y: this.player.y + Math.sin(angle) * 0.42,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      damage: dmg,
+      crit,
+      coreColor: opts.coreColor || spec.coreColor,
+      glowColor: opts.glowColor || spec.glowColor,
+      trailColor: opts.trailColor || spec.trailColor,
+      bullet: true,
+      brandingBlast: Boolean(opts.brandingBlast),
+      splashRadius: opts.splashRadius || 0,
+      staggerDuration: opts.staggerDuration || 0,
+      life: opts.life ?? 0.56,
+    });
+  }
+
+  castDeployK9() {
+    if (this.player.isIncapacitated || this.player.heroId !== 'wizbang') return;
+    if (this.player.k9DeployCooldown > 0) return;
+
+    const spec = this.player.hero.abilities.deployK9;
+    if (this.player.mp < spec.cost) {
+      this.hud.log(`Not enough power for ${spec.name}.`, 'danger');
+      return;
+    }
+
+    this.player.mp -= spec.cost;
+    this.player.k9DeployCooldown = spec.cooldown;
+    // If Wizbang was riding K-9, hop off so K-9 bounds forward into battle!
+    if (this.player.mountedTimer > 0) {
+      this.player.mountedTimer = 0;
+    }
+
+    const spot = this._findOrrinStandSpot();
+    this.companion = new SteelDefender(spot.x, spot.y, this.player.level, spec.duration);
+    this.companion.facingAngle = this.player.facingAngle;
+
+    this.effects.push({
+      kind: 'jolt_ring',
+      x: spot.x,
+      y: spot.y,
+      maxRadius: 1.45,
+      life: 0.45,
+      maxLife: 0.45,
+    });
+    this._spawnFloatingText(spot.x, spot.y - 0.68, 'K-9 DEPLOYED!', '#7ee8ff', true);
+    this.hud.log(
+      'Wizbang blows his brass Attack Whistle — K-9 bounds into battle: “Right away, Master Wizbang!”',
+      'system'
+    );
+    this._playCutsceneOnce('k9_first_deploy');
+  }
+
+  castMountK9() {
+    if (this.player.isIncapacitated || this.player.heroId !== 'wizbang') return;
+    if (this.player.k9MountCooldown > 0) return;
+
+    const spec = this.player.hero.abilities.mountK9;
+    if (this.player.mp < spec.cost) {
+      this.hud.log(`Not enough power for ${spec.name}.`, 'danger');
+      return;
+    }
+
+    this.player.mp -= spec.cost;
+    this.player.k9MountCooldown = spec.cooldown;
+    this.player.mountedTimer = spec.duration;
+    this.player.grappleTimer = 0;
+    // Merge stand-alone K-9 cleanly underneath Wizbang as his mount
+    this.companion = null;
+
+    this.effects.push({
+      kind: 'jolt_ring',
+      x: this.player.x,
+      y: this.player.y,
+      maxRadius: 1.55,
+      life: 0.46,
+      maxLife: 0.46,
+    });
+    this._spawnFloatingText(this.player.x, this.player.y - 0.72, 'RIDE & FIRE!', '#ffd778', true);
+    this.hud.log(
+      'Wizbang mounts K-9 at full gallop (+48% Speed, +20% Fire Rate, Deflect Attack active)!',
+      'system'
+    );
+    this._playCutsceneOnce('k9_first_mount');
+  }
+
+  castDoubleTap() {
+    if (this.player.isIncapacitated || this.player.heroId !== 'wizbang') return;
+    if (!this._checkSpellUnlocked('doubleTap')) return;
+    if (this.player.doubleTapCooldown > 0) return;
+
+    const spec = this.player.hero.abilities.doubleTap;
+    if (this.player.mp < spec.cost) {
+      this.hud.log(`Not enough power for ${spec.name}.`, 'danger');
+      return;
+    }
+
+    this.player.mp -= spec.cost;
+    this.player.doubleTapCooldown = spec.cooldown;
+    const angle = this._getWizbangAimAngle(spec.range);
+    this.player.facingAngle = angle;
+    this.player.castFlash = 0.24;
+
+    const spread = [-0.075, 0, 0.075];
+    for (const off of spread) {
+      const roll = this.player.rollDamage();
+      const boostedCrit = roll.crit || Math.random() < 0.25;
+      const dmg = boostedCrit && !roll.crit ? Math.round(roll.amount * 1.45) : roll.amount;
+      this._spawnGunshotRound(angle + off, {
+        damage: dmg,
+        crit: boostedCrit,
+        speed: 17.5,
+        staggerDuration: 0.3,
+        life: 0.54,
+      });
+    }
+
+    this.camera.triggerShake(4.2, 0.12);
+    this._spawnFloatingText(this.player.x, this.player.y - 0.65, 'DOUBLE TAP!', '#ffcf6e', true);
+    this.hud.log('Wizbang fans the Repeating Shot Revolver — 3-round burst!', 'combat');
+  }
+
+  castBrandingShot() {
+    if (this.player.isIncapacitated || this.player.heroId !== 'wizbang') return;
+    if (!this._checkSpellUnlocked('brandingShot')) return;
+    if (this.player.brandingShotCooldown > 0) return;
+
+    const spec = this.player.hero.abilities.brandingShot;
+    if (this.player.mp < spec.cost) {
+      this.hud.log(`Not enough power for ${spec.name}.`, 'danger');
+      return;
+    }
+
+    this.player.mp -= spec.cost;
+    this.player.brandingShotCooldown = spec.cooldown;
+    const angle = this._getWizbangAimAngle(spec.range);
+    this.player.facingAngle = angle;
+    this.player.castFlash = 0.28;
+
+    this._spawnGunshotRound(angle, {
+      damage: Math.round(this.player.maxDamage * 1.48),
+      crit: true,
+      speed: 14.5,
+      coreColor: '#fffbe0',
+      glowColor: '#ff7a1c',
+      trailColor: 'rgba(255, 134, 34, 0.85)',
+      brandingBlast: true,
+      splashRadius: spec.splashRadius,
+      life: 0.68,
+    });
+
+    this.camera.triggerShake(4.8, 0.14);
+    this._spawnFloatingText(this.player.x, this.player.y - 0.65, 'BRANDING SHOT!', '#ffae42', true);
+    this.hud.log('Wizbang fires a radiant copper-gold Branding Shot!', 'combat');
+  }
+
+  castFieldRepair() {
+    if (this.player.isIncapacitated || this.player.heroId !== 'wizbang') return;
+    if (!this._checkSpellUnlocked('fieldRepair')) return;
+    if (this.player.fieldRepairCooldown > 0) return;
+
+    const spec = this.player.hero.abilities.fieldRepair;
+    if (this.player.mp < spec.cost) {
+      this.hud.log(`Not enough power for ${spec.name}.`, 'danger');
+      return;
+    }
+
+    this.player.mp -= spec.cost;
+    this.player.fieldRepairCooldown = spec.cooldown;
+    this.player.castFlash = 0.24;
+
+    const healed = this.player.heal(Math.round(this.player.maxHp * spec.healPct));
+    if (this.companion && !this.companion.dead) {
+      this.companion.heal(this.companion.maxHp);
+      this.companion.life = Math.min(this.companion.maxLife, this.companion.life + 4.0);
+    }
+
+    this.effects.push({
+      kind: 'jolt_ring',
+      x: this.player.x,
+      y: this.player.y,
+      maxRadius: spec.radius,
+      life: 0.56,
+      maxLife: 0.56,
+    });
+    this.camera.triggerShake(5.0, 0.14);
+
+    let hits = 0;
+    for (const enemy of this._getCombatTargets()) {
+      if (enemy.dead) continue;
+      const dx = enemy.x - this.player.x;
+      const dy = enemy.y - this.player.y;
+      if (Math.hypot(dx, dy) <= spec.radius) {
+        const mult = enemy.isBranded ? 1.45 : 1.15;
+        const dmg = Math.round(this.player.maxDamage * mult);
+        this._damageEnemy(enemy, dmg, true, 'force');
+        enemy.knockback(dx || Math.cos(this.player.facingAngle), dy || Math.sin(this.player.facingAngle), 1.5, this.map);
+        enemy.applyStagger(0.45);
+        hits++;
+      }
+    }
+
+    if (healed > 0) {
+      this._spawnFloatingText(this.player.x, this.player.y - 0.65, `+${healed} HP`, '#7cf2b8', true);
+    }
+    this._spawnFloatingText(this.player.x, this.player.y - 0.96, 'ARCANE JOLT!', '#84e4ff', true);
+    this.hud.log(
+      `K-9 triggers Repair & Arcane Jolt${healed > 0 ? ` (+${healed} HP)` : ''}${hits > 0 ? ` — jolted ${hits} construct${hits === 1 ? '' : 's'}!` : '!'}`,
+      'system'
+    );
+  }
+
+  castConjureBarrage() {
+    if (this.player.isIncapacitated || this.player.heroId !== 'wizbang') return;
+    if (!this._checkSpellUnlocked('conjureBarrage')) return;
+    if (this.player.barrageCooldown > 0) return;
+
+    const spec = this.player.hero.abilities.conjureBarrage;
+    if (this.player.mp < spec.cost) {
+      this.hud.log(`Not enough power for ${spec.name}.`, 'danger');
+      return;
+    }
+
+    this.player.mp -= spec.cost;
+    this.player.barrageCooldown = spec.cooldown;
+    const baseAngle = this._getWizbangAimAngle(spec.range);
+    this.player.facingAngle = baseAngle;
+    this.player.castFlash = 0.32;
+
+    const pellets = spec.pellets || 7;
+    const coneRad = 1.08; // ~62-degree scattergun volley
+    for (let i = 0; i < pellets; i++) {
+      const frac = pellets > 1 ? i / (pellets - 1) - 0.5 : 0;
+      const a = baseAngle + frac * coneRad;
+      const roll = this.player.rollDamage();
+      this._spawnGunshotRound(a, {
+        damage: Math.round(roll.amount * 0.98),
+        crit: roll.crit,
+        speed: 16.0 + (i % 2) * 1.4,
+        staggerDuration: 0.25,
+        life: 0.44,
+      });
+    }
+
+    this.camera.triggerShake(6.5, 0.18);
+    this._spawnFloatingText(this.player.x, this.player.y - 0.72, 'CONJURE BARRAGE!', '#ffb84d', true);
+    this.hud.log('Conjure Barrage! Wizbang unleashes a thunderous 7-slug scattergun cone!', 'combat');
   }
 
   _checkSpellUnlocked(abilityId) {
@@ -1744,8 +2055,8 @@ export class Game {
     const metaMult = isCorval && this.player.hasMetamagic ? 1.18 : 1.0;
 
     this.projectiles.push({
-      x: this.player.x + Math.cos(angle) * 0.36,
-      y: this.player.y + Math.sin(angle) * 0.36,
+      x: this.player.x + Math.cos(angle) * 0.38,
+      y: this.player.y + Math.sin(angle) * 0.38,
       vx: Math.cos(angle) * spec.speed,
       vy: Math.sin(angle) * spec.speed,
       damage: Math.round(amount * metaMult),
@@ -1754,9 +2065,10 @@ export class Game {
       glowColor: spec.glowColor,
       trailColor: spec.trailColor,
       smoky: Boolean(spec.smoky),
+      bullet: Boolean(spec.bullet),
       appliesMindSliver: isCorval,
       smokeTimer: 0,
-      life: 0.78,
+      life: spec.bullet ? 0.56 : 0.78,
     });
 
     if (isCorval) {
@@ -1780,8 +2092,12 @@ export class Game {
     const dy = enemy.y - this.player.y;
     const angle = Math.atan2(dy, dx);
 
-    this.player.attackCooldown =
-      this.player.attackCooldownMax * (this.player.hasMetamagic ? 0.75 : 1.0);
+    const cdScale = this.player.hasMetamagic
+      ? 0.75
+      : this.player.isMounted
+        ? 0.8
+        : 1.0;
+    this.player.attackCooldown = this.player.attackCooldownMax * cdScale;
     this.player.facingAngle = angle;
     this.player.castFlash = 0.16;
 
@@ -2017,6 +2333,7 @@ export class Game {
         hoverTile: this.hoverTile,
         visibilityVersion: this._visibilityVersion,
         orrinNpc: this.orrinNpc,
+        companion: this.companion,
       },
       now / 1000
     );
@@ -2096,6 +2413,44 @@ export class Game {
     this._updateProjectiles(simDt);
 
     if (!this.hud.isAnyModalOpen()) {
+      // Update deployed Steel Defender K-9 (Force-Empowered Rend + British combat barks)
+      if (this.companion && !this.companion.dead && !this.player.isIncapacitated) {
+        this.companion.update(
+          simDt,
+          this.player,
+          this._getCombatTargets(),
+          this.map,
+          (k9, target, baseDmg, crit) => {
+            const dmg = target.isBranded ? Math.round(baseDmg * 1.25) : baseDmg;
+            this._damageEnemy(target, dmg, crit, 'force');
+            this.effects.push({
+              kind: 'impact',
+              x: target.x,
+              y: target.y,
+              color: '#6ce2ff',
+              smoky: false,
+              life: 0.24,
+              maxLife: 0.24,
+            });
+            if (k9.barkTimer <= 0) {
+              k9.barkTimer = 3.8 + Math.random() * 2.2;
+              const bark = K9_BRITISH_BARKS[Math.floor(Math.random() * K9_BRITISH_BARKS.length)];
+              this._spawnFloatingText(k9.x, k9.y - 0.78, `“${bark}”`, '#8eeeff', false);
+            }
+          }
+        );
+
+        if (this.companion.dead) {
+          if (this.companion.expired) {
+            this.hud.log(
+              'K-9 trots back to Wizbang’s satchel: “Standing by whenever you need me, Master Wizbang.”',
+              'system'
+            );
+          }
+          this.companion = null;
+        }
+      }
+
       for (const nest of this.nests) {
         if (nest.dead) continue;
         if (this.player.isIncapacitated) continue;
@@ -2111,77 +2466,110 @@ export class Game {
       }
 
       for (const enemy of this.enemies) {
-        enemy.update(simDt, this.player, this.map, (attacker, hit) => {
-          if (hit.attackType === 'tail') {
-            this.effects.push({
-              kind: 'skitter_lightning',
-              fromX: attacker.x,
-              fromY: attacker.y,
-              x: this.player.x,
-              y: this.player.y,
-              life: 0.36,
-              maxLife: 0.36,
-            });
-          }
+        enemy.update(
+          simDt,
+          this.player,
+          this.map,
+          (attacker, hit) => {
+            if (hit.attackType === 'tail') {
+              this.effects.push({
+                kind: 'skitter_lightning',
+                fromX: attacker.x,
+                fromY: attacker.y,
+                x: this.player.x,
+                y: this.player.y,
+                life: 0.36,
+                maxLife: 0.36,
+              });
+            }
 
-          const result = this.player.takeDamage(hit.damage);
-          if (result.invulnerable) {
-            this._spawnFloatingText(this.player.x, this.player.y - 0.62, 'WARDED', '#f6dc92', false);
-            return;
-          }
+            const result = this.player.takeDamage(hit.damage);
+            if (result.invulnerable) {
+              this._spawnFloatingText(this.player.x, this.player.y - 0.62, 'WARDED', '#f6dc92', false);
+              return;
+            }
 
-          if (result.blocked) {
-            this.camera.triggerShake(2.5, 0.08);
-            this._spawnTenebrisSmoke(this.player.x, this.player.y, 8, { speedMax: 2.0, embers: 4 });
-            attacker.knockback(attacker.x - this.player.x, attacker.y - this.player.y, 0.9, this.map);
-            attacker.applyStagger(0.35);
-            this._spawnFloatingText(this.player.x, this.player.y - 0.65, 'SHIELDED!', '#d7a8ff', true);
-            this.hud.log(
-              `Arcane Shield deflects ${attacker.name}’s strike in a burst of purple smoke (-${result.taken} HP)!`,
-              'system'
-            );
-            return;
-          }
+            if (result.blocked) {
+              this.camera.triggerShake(2.5, 0.08);
+              this._spawnTenebrisSmoke(this.player.x, this.player.y, 8, { speedMax: 2.0, embers: 4 });
+              attacker.knockback(attacker.x - this.player.x, attacker.y - this.player.y, 0.9, this.map);
+              attacker.applyStagger(0.35);
+              this._spawnFloatingText(this.player.x, this.player.y - 0.65, 'SHIELDED!', '#d7a8ff', true);
+              this.hud.log(
+                `Arcane Shield deflects ${attacker.name}’s strike in a burst of purple smoke (-${result.taken} HP)!`,
+                'system'
+              );
+              return;
+            }
 
-          this.camera.triggerShake(result.fatal ? 9.5 : 4.5, result.fatal ? 0.34 : 0.12);
-          this._spawnFloatingText(
-            this.player.x,
-            this.player.y - 0.5,
-            `-${result.taken}`,
-            hit.attackType === 'tail' ? '#7fd6ff' : '#ee5252',
-            true
-          );
+            if (result.deflected) {
+              attacker.knockback(attacker.x - this.player.x, attacker.y - this.player.y, 0.65, this.map);
+              this.effects.push({
+                kind: 'impact',
+                x: attacker.x,
+                y: attacker.y,
+                color: '#72e6ff',
+                smoky: false,
+                life: 0.22,
+                maxLife: 0.22,
+              });
+              this._spawnFloatingText(this.player.x, this.player.y - 0.85, 'K-9 DEFLECT!', '#82eaff', false);
+            }
 
-          if (result.fatal) {
-            this._lastKillerName = attacker.name;
-            this._spawnFloatingText(this.player.x, this.player.y - 0.9, 'FALLEN!', '#f04a44', true);
-            this.hud.log(
-              `${this.player.hero.name} collapses under ${attacker.name}’s assault…`,
-              'danger'
+            this.camera.triggerShake(result.fatal ? 9.5 : 4.5, result.fatal ? 0.34 : 0.12);
+            this._spawnFloatingText(
+              this.player.x,
+              this.player.y - 0.5,
+              `-${result.taken}`,
+              hit.attackType === 'tail' ? '#7fd6ff' : '#ee5252',
+              true
             );
-            return;
-          }
 
-          if (hit.stunDuration > 0) {
-            this.player.stunTimer = Math.max(this.player.stunTimer, hit.stunDuration);
-            this._spawnFloatingText(this.player.x, this.player.y - 0.85, 'STUNNED!', '#8be0ff', true);
-            this.hud.log(
-              `${attacker.name}'s lightning tail shocks you for ${result.taken} damage (stunned)!`,
-              'danger'
-            );
-          } else if (hit.grappleDuration > 0) {
-            this.player.grappleTimer = Math.max(this.player.grappleTimer, hit.grappleDuration);
-            this.hud.log(
-              `${attacker.name} clamps down with a bite for ${result.taken} damage!`,
-              'danger'
-            );
-          } else {
-            this.hud.log(
-              `${attacker.name} jolts you with its tail for ${result.taken} damage.`,
-              'danger'
-            );
+            if (result.fatal) {
+              this.companion = null;
+              this._lastKillerName = attacker.name;
+              this._spawnFloatingText(this.player.x, this.player.y - 0.9, 'FALLEN!', '#f04a44', true);
+              this.hud.log(
+                `${this.player.hero.name} collapses under ${attacker.name}’s assault…`,
+                'danger'
+              );
+              return;
+            }
+
+            if (hit.stunDuration > 0) {
+              this.player.stunTimer = Math.max(this.player.stunTimer, hit.stunDuration);
+              this._spawnFloatingText(this.player.x, this.player.y - 0.85, 'STUNNED!', '#8be0ff', true);
+              this.hud.log(
+                `${attacker.name}'s lightning tail shocks you for ${result.taken} damage (stunned)!`,
+                'danger'
+              );
+            } else if (hit.grappleDuration > 0) {
+              this.player.grappleTimer = Math.max(this.player.grappleTimer, hit.grappleDuration);
+              this.hud.log(
+                `${attacker.name} clamps down with a bite for ${result.taken} damage!`,
+                'danger'
+              );
+            } else {
+              this.hud.log(
+                `${attacker.name} jolts you with its tail for ${result.taken} damage.`,
+                'danger'
+              );
+            }
+          },
+          this.companion,
+          (attacker, k9, hit) => {
+            const defeated = k9.takeDamage(hit.damage);
+            this._spawnFloatingText(k9.x, k9.y - 0.5, `-${hit.damage}`, '#7ed6ff', false);
+            if (defeated) {
+              this._spawnFloatingText(k9.x, k9.y - 0.82, 'RECALLING!', '#f4c86a', true);
+              this.hud.log(
+                'K-9 withdraws to Wizbang’s satchel for repairs: “Dreadfully sorry, sir—minor chassis dent!”',
+                'system'
+              );
+              this.companion = null;
+            }
           }
-        });
+        );
       }
     }
 
@@ -2244,8 +2632,37 @@ export class Game {
       interactPrompt,
       this.currentZone,
       this.map,
-      this._lastKillerName
+      this._lastKillerName,
+      this.companion
     );
+  }
+
+  _detonateBrandingShot(x, y, damage, radius, directTarget = null) {
+    this.effects.push({
+      kind: 'brand_blast',
+      x,
+      y,
+      maxRadius: radius,
+      life: 0.44,
+      maxLife: 0.44,
+    });
+    this.camera.triggerShake(4.2, 0.12);
+
+    for (const foe of this._getCombatTargets()) {
+      if (foe.dead) continue;
+      const d = Math.hypot(foe.x - x, foe.y - y);
+      if (foe === directTarget || d <= radius) {
+        const splashDmg = foe === directTarget ? damage : Math.round(damage * 0.65);
+        this._damageEnemy(foe, splashDmg, foe === directTarget, 'fire');
+        if (!foe.dead) {
+          const wasBranded = foe.isBranded;
+          foe.applyBrand(5.0);
+          if (!wasBranded) {
+            this._spawnFloatingText(foe.x, foe.y - 0.72, 'BRANDED!', '#ffbe52', false);
+          }
+        }
+      }
+    }
   }
 
   _updateProjectiles(dt) {
@@ -2277,8 +2694,12 @@ export class Game {
       }
 
       if (p.life <= 0 || blocksSightTile(this.map.getTile(Math.floor(p.x), Math.floor(p.y)))) {
-        this.effects.push({ kind: 'impact', x: p.x, y: p.y, color: p.glowColor, smoky: p.smoky, life: 0.2, maxLife: 0.2 });
-        if (p.smoky) this._spawnTenebrisSmoke(p.x, p.y, 4, { speedMax: 1.1, sizeMax: 0.22, embers: 1 });
+        if (p.brandingBlast) {
+          this._detonateBrandingShot(p.x, p.y, p.damage, p.splashRadius || 1.85, null);
+        } else {
+          this.effects.push({ kind: 'impact', x: p.x, y: p.y, color: p.glowColor, smoky: p.smoky, life: 0.2, maxLife: 0.2 });
+          if (p.smoky) this._spawnTenebrisSmoke(p.x, p.y, 4, { speedMax: 1.1, sizeMax: 0.22, embers: 1 });
+        }
         this.projectiles.splice(i, 1);
         continue;
       }
@@ -2287,16 +2708,25 @@ export class Game {
       for (const enemy of this._getCombatTargets()) {
         if (enemy.dead) continue;
         if (Math.hypot(enemy.x - p.x, enemy.y - p.y) <= enemy.radius + 0.24) {
-          this._damageEnemy(enemy, p.damage, p.crit, p.appliesMindSliver ? 'psychic' : 'default');
-          if (p.appliesMindSliver && !enemy.dead) {
-            const wasSlivered = enemy.isMindSlivered;
-            enemy.applyMindSliver(4.5);
-            if (!wasSlivered) {
-              this._spawnFloatingText(enemy.x, enemy.y - 0.72, 'MIND SLIVER', '#d2a2ff', false);
+          if (p.brandingBlast) {
+            this._detonateBrandingShot(enemy.x, enemy.y, p.damage, p.splashRadius || 1.85, enemy);
+          } else {
+            const finalDmg =
+              p.bullet && enemy.isBranded ? Math.round(p.damage * 1.25) : p.damage;
+            this._damageEnemy(enemy, finalDmg, p.crit, p.appliesMindSliver ? 'psychic' : 'default');
+            if (p.staggerDuration && !enemy.dead) {
+              enemy.applyStagger(p.staggerDuration);
             }
+            if (p.appliesMindSliver && !enemy.dead) {
+              const wasSlivered = enemy.isMindSlivered;
+              enemy.applyMindSliver(4.5);
+              if (!wasSlivered) {
+                this._spawnFloatingText(enemy.x, enemy.y - 0.72, 'MIND SLIVER', '#d2a2ff', false);
+              }
+            }
+            this.effects.push({ kind: 'impact', x: enemy.x, y: enemy.y, color: p.glowColor, smoky: p.smoky, life: 0.22, maxLife: 0.22 });
+            if (p.smoky) this._spawnTenebrisSmoke(enemy.x, enemy.y, 5, { speedMax: 1.35, sizeMax: 0.26, embers: 2 });
           }
-          this.effects.push({ kind: 'impact', x: enemy.x, y: enemy.y, color: p.glowColor, smoky: p.smoky, life: 0.22, maxLife: 0.22 });
-          if (p.smoky) this._spawnTenebrisSmoke(enemy.x, enemy.y, 5, { speedMax: 1.35, sizeMax: 0.26, embers: 2 });
           hit = true;
           break;
         }

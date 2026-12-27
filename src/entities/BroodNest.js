@@ -78,6 +78,7 @@ export class BroodNest {
     this.tome = tome; // Hidden Benign Order of the Third Eye tome buried in nest
     this.hitFlash = 0;
     this.mindSliverTimer = 0;
+    this.brandedTimer = 0;
     this.pulsePhase = Math.random() * Math.PI * 2;
     this.dead = false;
   }
@@ -86,9 +87,18 @@ export class BroodNest {
     return this.mindSliverTimer > 0;
   }
 
+  get isBranded() {
+    return this.brandedTimer > 0;
+  }
+
   applyMindSliver(duration = 4.5) {
     if (this.dead) return;
     this.mindSliverTimer = Math.max(this.mindSliverTimer, duration);
+  }
+
+  applyBrand(duration = 5.0) {
+    if (this.dead) return;
+    this.brandedTimer = Math.max(this.brandedTimer, duration);
   }
 
   applyStagger() {
@@ -114,6 +124,7 @@ export class BroodNest {
     if (this.dead) return;
     if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt);
     if (this.mindSliverTimer > 0) this.mindSliverTimer = Math.max(0, this.mindSliverTimer - dt);
+    if (this.brandedTimer > 0) this.brandedTimer = Math.max(0, this.brandedTimer - dt);
     this.pulsePhase += dt * 3.4;
 
     if (this.spawnedTotal >= this.maxSpawns) return;

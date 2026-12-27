@@ -600,7 +600,57 @@ export const CUTSCENES = {
       },
     ],
   },
+
+  k9_first_deploy_wizbang: {
+    npcId: 'k9',
+    npcName: 'K-9',
+    npcTitle: 'Steel Defender · Coppertop-Bronzebeard Construct',
+    lines: [
+      {
+        speaker: 'npc',
+        text: 'Right you are, Master Wizbang! Dreadfully dusty down here in the lower stacks, isn’t it? And those unmannered brass arachnids appear to be chewing on the stonework—most uncivilized.',
+      },
+      {
+        speaker: 'player',
+        text: 'Glad to have you on point, K-9! Keep their mandibles busy while I line up my Repeating Shot Revolver—and stay close if we need to ride!',
+      },
+      {
+        speaker: 'npc',
+        text: 'Splendid plan, sir. Force-Empowered Rend primed and calibrated. Tally-ho, Master Wizbang!',
+      },
+    ],
+  },
+
+  k9_first_mount_wizbang: {
+    npcId: 'k9',
+    npcName: 'K-9',
+    npcTitle: 'Steel Defender · Coppertop-Bronzebeard Construct',
+    lines: [
+      {
+        speaker: 'npc',
+        text: 'Saddle locks engaged, Master Wizbang! Do mind your top hat on the low archways—I shall take us up to a brisk forty-foot gallop.',
+      },
+      {
+        speaker: 'player',
+        text: 'Hah! Now we’re moving! Keep your deflectors up and hold steady—let’s show Stonky’s scrap-bugs what real Coppertop-Bronzebeard firepower looks like!',
+      },
+      {
+        speaker: 'npc',
+        text: 'Quite right, sir. Deflect Attack at the ready—fire at your leisure!',
+      },
+    ],
+  },
 };
+
+export const K9_BRITISH_BARKS = [
+  'Tally-ho!',
+  'Most uncivilized!',
+  'Right away, sir!',
+  'Cheerio, beetle!',
+  'Frightfully rude!',
+  'Splendid form!',
+  'Mind the chassis!',
+];
 
 export const ORRIN_DEATH_QUOTES = [
   '“Eh? Speak up! Someone took a tumble in the lower stacks? Toss the diamond-dust fee in the tray and I’ll shuffle down as soon as I find my spectacles…”',

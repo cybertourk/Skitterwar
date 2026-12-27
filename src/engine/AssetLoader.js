@@ -71,6 +71,7 @@ export class AssetLoader {
     this.portraits = {};
     this.portraitUrls = {};
     this.heroes = {};
+    this.heroMounted = {};
     this.heroUrls = {};
     this.enemies = {};
     this.npcs = {};
@@ -199,7 +200,7 @@ export class AssetLoader {
       });
     }
 
-    // 3. Load playable hero tokens
+    // 3. Load playable hero tokens (plus optional mounted forms like Wizbang + K-9)
     await Promise.all(
       HERO_MANIFEST.map(async (hero) => {
         const url = resolveRepoUrl(hero.path);
@@ -225,6 +226,31 @@ export class AssetLoader {
             source: 'fallback',
             note: 'Procedural hero fallback',
           });
+        }
+
+        if (hero.mountedPath) {
+          const mImg = await loadImage(resolveRepoUrl(hero.mountedPath));
+          if (mImg) {
+            this.heroMounted[hero.id] = buildCachedTokenCanvas(mImg, hero.mountedCrop, 256);
+            this.status.push({
+              key: `hero_${hero.id}_mounted`,
+              label: `Hero Mounted: ${hero.name} Riding K-9`,
+              path: hero.mountedPath,
+              category: 'hero',
+              source: 'custom',
+              note: 'Loaded mounted token (cached 256px)',
+            });
+          } else {
+            this.heroMounted[hero.id] = null;
+            this.status.push({
+              key: `hero_${hero.id}_mounted`,
+              label: `Hero Mounted: ${hero.name} Riding K-9`,
+              path: hero.mountedPath,
+              category: 'hero',
+              source: 'fallback',
+              note: 'Missing mounted hero PNG',
+            });
+          }
         }
       })
     );
@@ -257,7 +283,7 @@ export class AssetLoader {
       })
     );
 
-    // 4b. Load friendly NPC tokens (Modron Quartermaster & Avowed Adjutant Orrin Glass)
+    // 4b. Load friendly NPC & companion tokens (Modron Quartermaster, Orrin Glass, K-9)
     await Promise.all(
       NPC_MANIFEST.map(async (npc) => {
         const img = await loadImage(resolveRepoUrl(npc.path));
@@ -310,6 +336,10 @@ export class AssetLoader {
 
   getHero(heroId) {
     return this.heroes[heroId] || null;
+  }
+
+  getHeroMounted(heroId) {
+    return this.heroMounted[heroId] || null;
   }
 
   getEnemy(kind) {

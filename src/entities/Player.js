@@ -57,7 +57,7 @@ export class Player {
     this.mpPotions = 1;
     this.rations = 1;
 
-    // Combat & ability timers
+    // Combat & ability timers (Corval & Wizbang)
     this.attackCooldown = 0;
     this.novaCooldown = 0;
     this.shoveCooldown = 0;
@@ -66,9 +66,17 @@ export class Player {
     this.enervationCooldown = 0;
     this.metamagicCooldown = 0;
 
+    this.k9DeployCooldown = 0;
+    this.k9MountCooldown = 0;
+    this.doubleTapCooldown = 0;
+    this.brandingShotCooldown = 0;
+    this.fieldRepairCooldown = 0;
+    this.barrageCooldown = 0;
+
     this.shieldTimer = 0;
     this.shieldCharges = 0;
     this.metamagicTimer = 0;
+    this.mountedTimer = 0;
 
     this.castFlash = 0;
     this.hitFlash = 0;
@@ -108,6 +116,10 @@ export class Player {
     return this.shieldTimer > 0 && this.shieldCharges > 0;
   }
 
+  get isMounted() {
+    return this.mountedTimer > 0 && !this.isIncapacitated;
+  }
+
   get renownRank() {
     return getRenownRank(this.renown, this.heroId);
   }
@@ -140,6 +152,7 @@ export class Player {
     this.targetEnemy = null;
     this.grappleTimer = 0;
     this.stunTimer = 0;
+    this.mountedTimer = 0;
   }
 
   updateTimers(dt) {
@@ -150,11 +163,20 @@ export class Player {
     if (this.shieldCooldown > 0) this.shieldCooldown = Math.max(0, this.shieldCooldown - dt);
     if (this.enervationCooldown > 0) this.enervationCooldown = Math.max(0, this.enervationCooldown - dt);
     if (this.metamagicCooldown > 0) this.metamagicCooldown = Math.max(0, this.metamagicCooldown - dt);
+
+    if (this.k9DeployCooldown > 0) this.k9DeployCooldown = Math.max(0, this.k9DeployCooldown - dt);
+    if (this.k9MountCooldown > 0) this.k9MountCooldown = Math.max(0, this.k9MountCooldown - dt);
+    if (this.doubleTapCooldown > 0) this.doubleTapCooldown = Math.max(0, this.doubleTapCooldown - dt);
+    if (this.brandingShotCooldown > 0) this.brandingShotCooldown = Math.max(0, this.brandingShotCooldown - dt);
+    if (this.fieldRepairCooldown > 0) this.fieldRepairCooldown = Math.max(0, this.fieldRepairCooldown - dt);
+    if (this.barrageCooldown > 0) this.barrageCooldown = Math.max(0, this.barrageCooldown - dt);
+
     if (this.shieldTimer > 0) {
       this.shieldTimer = Math.max(0, this.shieldTimer - dt);
       if (this.shieldTimer === 0) this.shieldCharges = 0;
     }
     if (this.metamagicTimer > 0) this.metamagicTimer = Math.max(0, this.metamagicTimer - dt);
+    if (this.mountedTimer > 0) this.mountedTimer = Math.max(0, this.mountedTimer - dt);
     if (this.castFlash > 0) this.castFlash = Math.max(0, this.castFlash - dt);
     if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt);
     if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dt);
@@ -163,7 +185,7 @@ export class Player {
 
     // Slow ambient mana trickle so Mana Vials & Resting with Rations genuinely matter
     if (!this.isIncapacitated && this.mp < this.maxMp) {
-      const regen = this.heroId === 'corval' ? 0.35 : 0.3;
+      const regen = this.heroId === 'corval' ? 0.35 : 0.32;
       this.mp = Math.min(this.maxMp, this.mp + regen * dt);
     }
 
@@ -178,11 +200,15 @@ export class Player {
     if (this.stunTimer > 0 || this.isIncapacitated) return false;
 
     const slowFactor = this.grappleTimer > 0 ? 0.45 : 1;
-    const stepX = dx * this.speed * slowFactor * dt;
-    const stepY = dy * this.speed * slowFactor * dt;
+    const mountBoost =
+      this.isMounted && this.hero.abilities && this.hero.abilities.mountK9
+        ? this.hero.abilities.mountK9.speedMult || 1.48
+        : 1;
+    const stepX = dx * this.speed * mountBoost * slowFactor * dt;
+    const stepY = dy * this.speed * mountBoost * slowFactor * dt;
 
     this.facingAngle = Math.atan2(dy, dx);
-    this.walkCycle += dt * 10;
+    this.walkCycle += dt * (this.isMounted ? 14 : 10);
 
     // Independent axis sliding for silky doorway & wall navigation
     const nextX = this.x + stepX;
@@ -233,9 +259,9 @@ export class Player {
   }
 
   takeDamage(amount) {
-    if (this.isIncapacitated) return { taken: 0, blocked: false, fatal: false, invulnerable: false };
+    if (this.isIncapacitated) return { taken: 0, blocked: false, deflected: false, fatal: false, invulnerable: false };
     if (this.invulnTimer > 0) {
-      return { taken: 0, blocked: false, fatal: false, invulnerable: true };
+      return { taken: 0, blocked: false, deflected: false, fatal: false, invulnerable: true };
     }
 
     // Shield deflects incoming construct strikes
@@ -244,29 +270,39 @@ export class Player {
       if (this.shieldCharges <= 0) this.shieldTimer = 0;
       const chip = Math.max(1, Math.round(amount * 0.2));
       this.hp = Math.max(1, this.hp - chip);
-      return { taken: chip, blocked: true, fatal: false, invulnerable: false };
+      return { taken: chip, blocked: true, deflected: false, fatal: false, invulnerable: false };
     }
 
-    this.hp = Math.max(0, this.hp - amount);
+    // Mounted K-9 Deflect Attack mitigates 30% of incoming strikes
+    let finalAmount = amount;
+    let deflected = false;
+    if (this.isMounted) {
+      finalAmount = Math.max(1, Math.round(amount * 0.7));
+      deflected = true;
+    }
+
+    this.hp = Math.max(0, this.hp - finalAmount);
     this.hitFlash = 0.2;
     let fatal = false;
     if (this.hp <= 0) {
       // Begin dramatic slow-death phase instead of an abrupt instant Game Over
       this.dying = true;
       this.deathTimer = this.deathDuration;
+      this.mountedTimer = 0;
       this.path = [];
       this.targetEnemy = null;
       this.grappleTimer = 0;
       this.stunTimer = 0;
       fatal = true;
     }
-    return { taken: amount, blocked: false, fatal, invulnerable: false };
+    return { taken: finalAmount, blocked: false, deflected, fatal, invulnerable: false };
   }
 
   reviveInPlace() {
     this.dying = false;
     this.dead = false;
     this.deathTimer = 0;
+    this.mountedTimer = 0;
     this.hp = Math.max(1, Math.round(this.maxHp * 0.5));
     this.mp = Math.round(this.maxMp * 0.5);
     if (this.maxSp > 0) {
@@ -323,6 +359,12 @@ export class Player {
     this.shieldCooldown = 0;
     this.enervationCooldown = 0;
     this.metamagicCooldown = 0;
+    this.k9DeployCooldown = 0;
+    this.k9MountCooldown = 0;
+    this.doubleTapCooldown = 0;
+    this.brandingShotCooldown = 0;
+    this.fieldRepairCooldown = 0;
+    this.barrageCooldown = 0;
 
     return { alreadyFull: false, hpGain, mpGain };
   }

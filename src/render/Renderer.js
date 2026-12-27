@@ -241,6 +241,7 @@ export class Renderer {
       hoverTile,
       visibilityVersion,
       orrinNpc = null,
+      companion = null,
     } = state;
     const ctx = this.ctx;
     const tileSize = CONFIG.TILE_SIZE;
@@ -377,7 +378,7 @@ export class Renderer {
       this._drawEnemy(ctx, enemy, cam, tileSize, player.targetEnemy === enemy, timeSec);
     }
 
-    // Pass 7b: Friendly NPCs (Modron Quartermaster & visiting Orrin Glass)
+    // Pass 7b: Friendly NPCs (Modron Quartermaster, visiting Orrin Glass) & Steel Defender K-9
     if (map.merchant) {
       const mx = Math.floor(map.merchant.x);
       const my = Math.floor(map.merchant.y);
@@ -390,6 +391,13 @@ export class Renderer {
       const oy = Math.floor(orrinNpc.y);
       if (map.inBounds(ox, oy) && map.visible[map.idx(ox, oy)]) {
         this._drawFriendlyNpc(ctx, orrinNpc, player, cam, tileSize, timeSec);
+      }
+    }
+    if (companion && !companion.dead) {
+      const cx = Math.floor(companion.x);
+      const cy = Math.floor(companion.y);
+      if (map.inBounds(cx, cy) && map.visible[map.idx(cx, cy)]) {
+        this._drawCompanion(ctx, companion, cam, tileSize, timeSec);
       }
     }
 
@@ -410,7 +418,7 @@ export class Renderer {
 
     // Cached automap (only rebuilds tile grid when visibility/doors change)
     if (this.minimapCtx) {
-      this._drawMinimap(map, player, enemies, visibilityVersion);
+      this._drawMinimap(map, player, enemies, visibilityVersion, companion);
     }
   }
 
@@ -1453,6 +1461,25 @@ export class Renderer {
       ctx.restore();
     }
 
+    if (enemy.isBranded) {
+      // Radiant copper-gold Branding Shot target ring (+25% damage from Wizbang & K-9)
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(-timeSec * 2.2);
+      ctx.strokeStyle = 'rgba(255, 178, 66, 0.9)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 3]);
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 6, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = 'rgba(255, 144, 38, 0.18)';
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
     if (enemy.isEnraged) {
       ctx.strokeStyle = 'rgba(235, 118, 42, 0.88)';
       ctx.lineWidth = 2;
@@ -1461,9 +1488,9 @@ export class Renderer {
       ctx.stroke();
     }
 
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
     ctx.beginPath();
-    ctx.ellipse(px, py + r * 0.45, r * 0.95, r * 0.55, 0, 0, Math.PI * 2);
+    ctx.ellipse(px, py + r * 0.55, r * 0.95, r * 0.55, 0, 0, Math.PI * 2);
     ctx.fill();
 
     if (sprite) {
@@ -1498,6 +1525,79 @@ export class Renderer {
       ctx.fillStyle = enemy.isEnraged ? '#f08a24' : '#c42428';
       ctx.fillRect(bx, by, Math.max(0, (enemy.hp / enemy.maxHp) * bw), bh);
     }
+  }
+
+  _drawCompanion(ctx, companion, cam, tileSize, timeSec = 0) {
+    const px = companion.x * tileSize - cam.x;
+    const py = companion.y * tileSize - cam.y;
+    const spec = getNpcSpriteSpec('k9');
+    const sprite = this.assets.getNpc('k9');
+    const bob = Math.sin(companion.animPhase || timeSec * 10) * 1.4;
+    const pulse = 0.72 + Math.sin(timeSec * 4.5) * 0.25;
+
+    ctx.save();
+
+    // Friendly cyan-steel aura ring beneath K-9
+    ctx.strokeStyle = `rgba(106, 224, 255, ${(0.68 * pulse).toFixed(2)})`;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(px, py, tileSize * 0.36, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Force-Empowered Rend cyan snout burst when biting
+    if (companion.biteFlash > 0) {
+      const bx = px + Math.cos(companion.facingAngle) * (tileSize * 0.44);
+      const by = py + Math.sin(companion.facingAngle) * (tileSize * 0.44);
+      const grad = ctx.createRadialGradient(bx, by, 2, bx, by, 18);
+      grad.addColorStop(0, '#e8fcff');
+      grad.addColorStop(0.5, 'rgba(72, 214, 255, 0.75)');
+      grad.addColorStop(1, 'rgba(30, 140, 220, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(bx, by, 18, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Shadow
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+    ctx.beginPath();
+    ctx.ellipse(px, py + tileSize * 0.22, tileSize * 0.32, tileSize * 0.18, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Top-down K-9 Steel Defender token
+    const drawSize = tileSize * (spec.drawScale || 1.48);
+    if (sprite) {
+      ctx.save();
+      ctx.translate(px, py + bob);
+      ctx.rotate(companion.facingAngle - (spec.facingOffset ?? -HALF_PI));
+      ctx.drawImage(sprite, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
+      ctx.restore();
+    } else {
+      ctx.fillStyle = '#7adcf7';
+      ctx.beginPath();
+      ctx.arc(px, py + bob, tileSize * 0.26, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    if (companion.hitFlash > 0) {
+      ctx.fillStyle = 'rgba(255, 240, 215, 0.48)';
+      ctx.beginPath();
+      ctx.arc(px, py + bob, tileSize * 0.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Compact K-9 HP & remaining deploy-time bar above head
+    const bw = 34;
+    const bx = px - bw / 2;
+    const by = py - tileSize * 0.54;
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.82)';
+    ctx.fillRect(bx - 1, by - 1, bw + 2, 8);
+    ctx.fillStyle = '#4ad2f5';
+    ctx.fillRect(bx, by, Math.max(0, (companion.hp / companion.maxHp) * bw), 4);
+    ctx.fillStyle = '#f0cb72';
+    ctx.fillRect(bx, by + 5, Math.max(0, (companion.life / companion.maxLife) * bw), 2);
+
+    ctx.restore();
   }
 
   _drawFriendlyNpc(ctx, npc, player, cam, tileSize, timeSec = 0) {
@@ -1596,8 +1696,9 @@ export class Renderer {
       : player.dying
         ? Math.max(0, Math.min(1, 1 - player.deathTimer / (player.deathDuration || 1.75)))
         : 0;
-    const bob = deathProgress > 0 ? 0 : Math.sin(player.walkCycle) * 1.1;
-    const heroToken = this.assets.getHero(player.heroId);
+    const bob = deathProgress > 0 ? 0 : Math.sin(player.walkCycle) * (player.isMounted ? 1.8 : 1.1);
+    const mountedToken = player.isMounted ? this.assets.getHeroMounted(player.heroId) : null;
+    const heroToken = mountedToken || this.assets.getHero(player.heroId);
 
     // Golden Deneir grace ring immediately after Orrin Glass resurrects the hero
     if (player.invulnTimer > 0 && !player.isIncapacitated) {
@@ -1607,6 +1708,18 @@ export class Renderer {
       ctx.lineWidth = 2.4;
       ctx.beginPath();
       ctx.arc(px, py, r + 9, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Mounted K-9 Ride & Fire gallop / Deflect Attack aura
+    if (player.isMounted) {
+      const pulse = 0.7 + Math.sin(timeSec * 9) * 0.28;
+      ctx.save();
+      ctx.strokeStyle = `rgba(112, 228, 255, ${(0.72 * pulse).toFixed(2)})`;
+      ctx.lineWidth = 2.1;
+      ctx.beginPath();
+      ctx.arc(px, py, r + 11, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
@@ -1680,8 +1793,9 @@ export class Renderer {
     }
 
     if (player.castFlash > 0 && !player.isIncapacitated) {
-      const fx = px + Math.cos(player.facingAngle) * (tileSize * 0.36);
-      const fy = py + Math.sin(player.facingAngle) * (tileSize * 0.36);
+      const muzzleDist = player.isMounted ? tileSize * 0.56 : tileSize * 0.36;
+      const fx = px + Math.cos(player.facingAngle) * muzzleDist;
+      const fy = py + Math.sin(player.facingAngle) * muzzleDist;
       const alpha = Math.min(1, player.castFlash / 0.16);
       const grad = ctx.createRadialGradient(fx, fy, 2, fx, fy, 22);
       grad.addColorStop(0, player.hero.attack.coreColor);
@@ -1709,23 +1823,28 @@ export class Renderer {
       ctx.fill();
     }
 
-    const shadowScale = (player.hero.drawScale || 0.9) * tileSize * 0.36;
+    const activeDrawScale = mountedToken
+      ? player.hero.mountedDrawScale || 1.54
+      : player.hero.drawScale || 0.9;
+    const activeFacingOffset = mountedToken
+      ? player.hero.mountedFacingOffset ?? -HALF_PI
+      : player.hero.facingOffset || 0;
+
+    const shadowScale = (mountedToken ? 1.12 : player.hero.drawScale || 0.9) * tileSize * 0.36;
     ctx.fillStyle = 'rgba(0, 0, 0, 0.52)';
     ctx.beginPath();
     ctx.ellipse(px, py + shadowScale * 0.52, shadowScale, shadowScale * 0.56, 0, 0, Math.PI * 2);
     ctx.fill();
 
     if (heroToken) {
-      const drawSize = tileSize * (player.hero.drawScale || 0.9);
+      const drawSize = tileSize * activeDrawScale;
       ctx.save();
       ctx.translate(px, py + bob + deathProgress * 4);
       if (deathProgress > 0) {
         ctx.globalAlpha = 1 - deathProgress * 0.42;
         ctx.scale(1 - deathProgress * 0.1, 1 - deathProgress * 0.22);
       }
-      ctx.rotate(
-        player.facingAngle - (player.hero.facingOffset || 0) + deathProgress * 0.65
-      );
+      ctx.rotate(player.facingAngle - activeFacingOffset + deathProgress * 0.65);
       ctx.drawImage(heroToken, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
       ctx.restore();
 
@@ -1797,6 +1916,41 @@ export class Renderer {
         ctx.lineTo(-2, 0);
         ctx.lineTo(-4, 3.2);
         ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+        continue;
+      }
+
+      if (p.bullet) {
+        ctx.save();
+        ctx.lineCap = 'round';
+        const bTailX = (p.x - p.vx * 0.045) * tileSize - cam.x;
+        const bTailY = (p.y - p.vy * 0.045) * tileSize - cam.y;
+
+        ctx.strokeStyle = p.brandingBlast
+          ? 'rgba(255, 118, 22, 0.92)'
+          : 'rgba(255, 174, 58, 0.85)';
+        ctx.lineWidth = p.brandingBlast ? 7 : 3.8;
+        ctx.beginPath();
+        ctx.moveTo(bTailX, bTailY);
+        ctx.lineTo(px, py);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#fff9df';
+        ctx.lineWidth = p.brandingBlast ? 2.6 : 1.6;
+        ctx.beginPath();
+        ctx.moveTo((bTailX + px) * 0.5, (bTailY + py) * 0.5);
+        ctx.lineTo(px, py);
+        ctx.stroke();
+
+        const glowR = p.brandingBlast ? 15 : 8;
+        const grad = ctx.createRadialGradient(px, py, 1, px, py, glowR);
+        grad.addColorStop(0, '#fffdf0');
+        grad.addColorStop(0.45, p.glowColor);
+        grad.addColorStop(1, 'rgba(255, 110, 20, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(px, py, glowR, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
         continue;
@@ -2088,6 +2242,50 @@ export class Renderer {
         ctx.arc(px, py, radius * 0.85, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
+      } else if (fx.kind === 'jolt_ring') {
+        const radius = fx.maxRadius * tileSize * (0.3 + t * 0.72);
+        const alpha = (1 - t) * 0.9;
+        ctx.save();
+        const grad = ctx.createRadialGradient(px, py, 3, px, py, radius);
+        grad.addColorStop(0, `rgba(148, 240, 255, ${(alpha * 0.45).toFixed(2)})`);
+        grad.addColorStop(0.65, `rgba(76, 206, 248, ${(alpha * 0.22).toFixed(2)})`);
+        grad.addColorStop(1, 'rgba(30, 120, 180, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(px, py, radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = `rgba(142, 236, 255, ${alpha.toFixed(2)})`;
+        ctx.lineWidth = 3.5 * (1 - t) + 1.2;
+        ctx.beginPath();
+        ctx.arc(px, py, radius, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = `rgba(255, 214, 118, ${(alpha * 0.85).toFixed(2)})`;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(px, py, radius * 0.72, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      } else if (fx.kind === 'brand_blast') {
+        const radius = fx.maxRadius * tileSize * (0.28 + t * 0.75);
+        const alpha = (1 - t) * 0.92;
+        ctx.save();
+        const grad = ctx.createRadialGradient(px, py, 3, px, py, radius);
+        grad.addColorStop(0, `rgba(255, 248, 206, ${(alpha * 0.65).toFixed(2)})`);
+        grad.addColorStop(0.55, `rgba(255, 138, 36, ${(alpha * 0.36).toFixed(2)})`);
+        grad.addColorStop(1, 'rgba(180, 48, 12, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(px, py, radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = `rgba(255, 198, 92, ${alpha.toFixed(2)})`;
+        ctx.lineWidth = 3.2 * (1 - t) + 1;
+        ctx.beginPath();
+        ctx.arc(px, py, radius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
       } else if (fx.kind === 'impact') {
         const radius = 0.38 * tileSize * (0.4 + t * 0.8);
         ctx.save();
@@ -2182,7 +2380,7 @@ export class Renderer {
     ctx.restore();
   }
 
-  _drawMinimap(map, player, enemies, visibilityVersion) {
+  _drawMinimap(map, player, enemies, visibilityVersion, companion = null) {
     const cw = this.minimapCanvas.width;
     const ch = this.minimapCanvas.height;
     const scale = Math.min(cw / map.width, ch / map.height);
@@ -2281,6 +2479,17 @@ export class Renderer {
           3
         );
       }
+    }
+
+    // Deployed Steel Defender K-9 sky-blue blip
+    if (companion && !companion.dead) {
+      ctx.fillStyle = '#6be6ff';
+      ctx.fillRect(
+        offX + Math.floor(companion.x * scale) - 1.5,
+        offY + Math.floor(companion.y * scale) - 1.5,
+        3.5,
+        3.5
+      );
     }
 
     ctx.fillStyle = '#fff2d2';

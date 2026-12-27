@@ -66,16 +66,27 @@ export class HUD {
       slot3Icon: document.getElementById('belt-slot3-icon'),
       slot3Tag: document.getElementById('belt-slot3-tag'),
       slot4: document.getElementById('belt-slot-4'),
+      slot4Icon: document.getElementById('belt-slot4-icon'),
+      slot4Tag: document.getElementById('belt-slot4-tag'),
       slot5: document.getElementById('belt-slot-5'),
+      slot5Icon: document.getElementById('belt-slot5-icon'),
+      slot5Tag: document.getElementById('belt-slot5-tag'),
       slot6: document.getElementById('belt-slot-6'),
+      slot6Icon: document.getElementById('belt-slot6-icon'),
+      slot6Tag: document.getElementById('belt-slot6-tag'),
       slot7: document.getElementById('belt-slot-7'),
+      slot7Icon: document.getElementById('belt-slot7-icon'),
+      slot7Tag: document.getElementById('belt-slot7-tag'),
       slot8: document.getElementById('belt-slot-8'),
+      slot8Icon: document.getElementById('belt-slot8-icon'),
+      slot8Tag: document.getElementById('belt-slot8-tag'),
       cd3: document.getElementById('belt-cd-3'),
       cd4: document.getElementById('belt-cd-4'),
       cd5: document.getElementById('belt-cd-5'),
       cd6: document.getElementById('belt-cd-6'),
       cd7: document.getElementById('belt-cd-7'),
       cd8: document.getElementById('belt-cd-8'),
+      lock3: document.getElementById('belt-lock-3'),
       lock4: document.getElementById('belt-lock-4'),
       lock5: document.getElementById('belt-lock-5'),
       lock6: document.getElementById('belt-lock-6'),
@@ -252,35 +263,125 @@ export class HUD {
     this._prev = {};
     this.el.heroBadge.textContent = isCorval
       ? 'Corval — Aberrant Mind'
-      : `${hero.name} — ${hero.classTitle}`;
+      : 'Wizbang — Battle Smith';
     this.el.spPill.classList.toggle('hidden', !isCorval);
 
     this.el.mpSlot.title = isCorval
       ? 'Drink Mana Potion — Restores MP & +2 Sorcery Points via Bloodwell Vial +2 (2)'
-      : 'Drink Mana Potion (2)';
+      : 'Drink Sapphire Power Vial — Restores 55% MP (2)';
 
-    this.el.slot3.title = isCorval
-      ? 'Telekinetic Shove — 10 MP · 4.5s CD: Push constructs back & break Grapple (3)'
-      : `${hero.nova.name} — Costs ${hero.nova.cost} Mana (3)`;
-    this.el.slot3Tag.textContent = isCorval ? 'Shove' : 'Blast';
-    this.el.slot3Icon.className = isCorval
-      ? 'skill-icon skill-icon--shove'
-      : 'skill-icon skill-icon--nova';
+    const slotConfigs = isCorval
+      ? [
+          {
+            slot: this.el.slot3,
+            icon: this.el.slot3Icon,
+            tag: this.el.slot3Tag,
+            iconClass: 'skill-icon skill-icon--shove',
+            label: 'Shove',
+            title: 'Telekinetic Shove — 10 MP · 4.5s CD: Push constructs back & break Grapple (3)',
+          },
+          {
+            slot: this.el.slot4,
+            icon: this.el.slot4Icon,
+            tag: this.el.slot4Tag,
+            iconClass: 'skill-icon skill-icon--shield',
+            label: 'Shield',
+            title: 'Shield — 20 MP · 12s CD: Dark purple arcane barrier absorbs 2 strikes & blocks stun/grapple (4)',
+          },
+          {
+            slot: this.el.slot5,
+            icon: this.el.slot5Icon,
+            tag: this.el.slot5Tag,
+            iconClass: 'skill-icon skill-icon--wither',
+            label: 'Wither',
+            title: 'Wither and Bloom — Unlocks at Level 2 · 28 MP · 9s CD: Smoky necrotic AoE that siphons HP from withered foes (5)',
+          },
+          {
+            slot: this.el.slot6,
+            icon: this.el.slot6Icon,
+            tag: this.el.slot6Tag,
+            iconClass: 'skill-icon skill-icon--misty',
+            label: 'Blink',
+            title: 'Misty Step — Unlocks at Level 3 · 18 MP · 6s CD: Dissolve into dark purple smoke & blink toward cursor (6)',
+          },
+          {
+            slot: this.el.slot7,
+            icon: this.el.slot7Icon,
+            tag: this.el.slot7Tag,
+            iconClass: 'skill-icon skill-icon--meta',
+            label: 'Meta',
+            title: 'Metamagic Surge — Unlocks at Level 4 · 2 SP · 14s CD: 6s of Twinned Mind Sliver/Enervation & Quickened cooldowns (7)',
+          },
+          {
+            slot: this.el.slot8,
+            icon: this.el.slot8Icon,
+            tag: this.el.slot8Tag,
+            iconClass: 'skill-icon skill-icon--drain',
+            label: 'Drain',
+            title: 'Enervation — Unlocks at Level 5 · 34 MP · 11s CD: Smoky purple necrotic tether that drains 35% damage as HP (8)',
+          },
+        ]
+      : [
+          {
+            slot: this.el.slot3,
+            icon: this.el.slot3Icon,
+            tag: this.el.slot3Tag,
+            iconClass: 'skill-icon skill-icon--k9-deploy',
+            label: 'K-9',
+            title: 'Deploy K-9 (Attack Whistle) — 16 MP · 12s CD: Summons Steel Defender K-9 to fight for 14s (3)',
+          },
+          {
+            slot: this.el.slot4,
+            icon: this.el.slot4Icon,
+            tag: this.el.slot4Tag,
+            iconClass: 'skill-icon skill-icon--k9-ride',
+            label: 'Ride',
+            title: 'Mount K-9 (Ride & Fire) — 14 MP · 10s CD: +48% Speed, +20% Fire Rate & Deflect Attack for 6.5s (4)',
+          },
+          {
+            slot: this.el.slot5,
+            icon: this.el.slot5Icon,
+            tag: this.el.slot5Tag,
+            iconClass: 'skill-icon skill-icon--double-tap',
+            label: 'Burst',
+            title: 'Double Tap — Unlocks at Level 2 · 16 MP · 5s CD: Fan the Revolver for a 3-round high-crit burst (5)',
+          },
+          {
+            slot: this.el.slot6,
+            icon: this.el.slot6Icon,
+            tag: this.el.slot6Tag,
+            iconClass: 'skill-icon skill-icon--branding-shot',
+            label: 'Brand',
+            title: 'Branding Shot — Unlocks at Level 3 · 20 MP · 7.5s CD: Incendiary splash round; Branded foes take +25% damage (6)',
+          },
+          {
+            slot: this.el.slot7,
+            icon: this.el.slot7Icon,
+            tag: this.el.slot7Tag,
+            iconClass: 'skill-icon skill-icon--field-repair',
+            label: 'Repair',
+            title: 'K-9 Repair & Arcane Jolt — Unlocks at Level 4 · 22 MP · 13s CD: Restores 28% HP & blasts nearby foes back (7)',
+          },
+          {
+            slot: this.el.slot8,
+            icon: this.el.slot8Icon,
+            tag: this.el.slot8Tag,
+            iconClass: 'skill-icon skill-icon--barrage',
+            label: 'Volley',
+            title: 'Conjure Barrage — Unlocks at Level 5 · 30 MP · 10.5s CD: Thunderous 7-slug scattergun cone (8)',
+          },
+        ];
 
-    const corvalSlots = [
-      this.el.slot4,
-      this.el.slot5,
-      this.el.slot6,
-      this.el.slot7,
-      this.el.slot8,
-    ];
-    for (const slot of corvalSlots) {
-      slot.classList.toggle('hidden', !isCorval);
+    for (const cfg of slotConfigs) {
+      cfg.slot.classList.remove('hidden');
+      cfg.slot.title = cfg.title;
+      cfg.icon.className = cfg.iconClass;
+      cfg.tag.textContent = cfg.label;
     }
 
     this.el.controlsStrip.innerHTML = isCorval
       ? '<span><kbd>WASD</kbd>/<kbd>Click</kbd> Move &amp; Mind Sliver</span><span><kbd>1</kbd>-<kbd>2</kbd> Potions</span><span><kbd>3</kbd>-<kbd>8</kbd> Spells</span><span><kbd>R</kbd> Rest</span><span><kbd>E</kbd> Interact</span><span><kbd>B</kbd> Books</span><span><kbd>C</kbd> Sheet</span>'
-      : '<span><kbd>WASD</kbd>/<kbd>Click</kbd> Move &amp; Fire</span><span><kbd>1</kbd>-<kbd>2</kbd> Potions</span><span><kbd>3</kbd> Clockwork Blast</span><span><kbd>R</kbd> Rest</span><span><kbd>E</kbd> Interact</span><span><kbd>B</kbd> Books</span><span><kbd>C</kbd> Sheet</span>';
+      : '<span><kbd>WASD</kbd>/<kbd>Click</kbd> Move &amp; Revolver</span><span><kbd>1</kbd>-<kbd>2</kbd> Vials</span><span><kbd>3</kbd>-<kbd>4</kbd> K-9 &amp; Ride</span><span><kbd>5</kbd>-<kbd>8</kbd> Gun Tech</span><span><kbd>R</kbd> Rest</span><span><kbd>E</kbd> Use</span><span><kbd>C</kbd> Sheet</span>';
 
     // Highlight active card in hero modal
     this.el.heroGrid.querySelectorAll('.hero-card').forEach((card) => {
@@ -350,7 +451,7 @@ export class HUD {
     }
   }
 
-  update(player, floorName, depth, interactPrompt, currentZone, map = null, lastKiller = '') {
+  update(player, floorName, depth, interactPrompt, currentZone, map = null, lastKiller = '', companion = null) {
     if (!this._prev) this._prev = {};
     const prev = this._prev;
 
@@ -493,7 +594,7 @@ export class HUD {
       this.el.mpCount.textContent = mpCount;
     }
 
-    // Live spell cooldowns, active buff glows, and level-lock overlays
+    // Live ability cooldowns, active buff glows, and level-lock overlays
     if (player.heroId === 'corval') {
       this._syncCooldown('3', this.el.slot3, this.el.cd3, player.shoveCooldown, false);
       this._syncCooldown('4', this.el.slot4, this.el.cd4, player.shieldCooldown, player.hasShieldWard);
@@ -502,13 +603,27 @@ export class HUD {
       this._syncCooldown('7', this.el.slot7, this.el.cd7, player.metamagicCooldown, player.hasMetamagic);
       this._syncCooldown('8', this.el.slot8, this.el.cd8, player.enervationCooldown, false);
 
+      this._syncLock('3', this.el.slot3, this.el.lock3, true, 1);
       this._syncLock('4', this.el.slot4, this.el.lock4, player.isAbilityUnlocked('protectiveWings'), player.getAbilityUnlockLevel('protectiveWings'));
       this._syncLock('5', this.el.slot5, this.el.lock5, player.isAbilityUnlocked('witherBloom'), player.getAbilityUnlockLevel('witherBloom'));
       this._syncLock('6', this.el.slot6, this.el.lock6, player.isAbilityUnlocked('mistyStep'), player.getAbilityUnlockLevel('mistyStep'));
       this._syncLock('7', this.el.slot7, this.el.lock7, player.isAbilityUnlocked('metamagic'), player.getAbilityUnlockLevel('metamagic'));
       this._syncLock('8', this.el.slot8, this.el.lock8, player.isAbilityUnlocked('enervation'), player.getAbilityUnlockLevel('enervation'));
     } else {
-      this._syncCooldown('3', this.el.slot3, this.el.cd3, player.novaCooldown, false);
+      const k9Active = Boolean(companion && !companion.dead);
+      this._syncCooldown('3', this.el.slot3, this.el.cd3, player.k9DeployCooldown, k9Active);
+      this._syncCooldown('4', this.el.slot4, this.el.cd4, player.k9MountCooldown, player.isMounted);
+      this._syncCooldown('5', this.el.slot5, this.el.cd5, player.doubleTapCooldown, false);
+      this._syncCooldown('6', this.el.slot6, this.el.cd6, player.brandingShotCooldown, false);
+      this._syncCooldown('7', this.el.slot7, this.el.cd7, player.fieldRepairCooldown, false);
+      this._syncCooldown('8', this.el.slot8, this.el.cd8, player.barrageCooldown, false);
+
+      this._syncLock('3', this.el.slot3, this.el.lock3, player.isAbilityUnlocked('deployK9'), player.getAbilityUnlockLevel('deployK9'));
+      this._syncLock('4', this.el.slot4, this.el.lock4, player.isAbilityUnlocked('mountK9'), player.getAbilityUnlockLevel('mountK9'));
+      this._syncLock('5', this.el.slot5, this.el.lock5, player.isAbilityUnlocked('doubleTap'), player.getAbilityUnlockLevel('doubleTap'));
+      this._syncLock('6', this.el.slot6, this.el.lock6, player.isAbilityUnlocked('brandingShot'), player.getAbilityUnlockLevel('brandingShot'));
+      this._syncLock('7', this.el.slot7, this.el.lock7, player.isAbilityUnlocked('fieldRepair'), player.getAbilityUnlockLevel('fieldRepair'));
+      this._syncLock('8', this.el.slot8, this.el.lock8, player.isAbilityUnlocked('conjureBarrage'), player.getAbilityUnlockLevel('conjureBarrage'));
     }
 
     const coords = `${player.tileX}, ${player.tileY}`;

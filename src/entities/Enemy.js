@@ -77,7 +77,8 @@ export class Enemy {
     this.hitFlash = 0;
     this.enragedTimer = 0; // Triggered by Good Parent when a nearby Kiddywidget is hurt
     this.mindSliverTimer = 0; // Mind Sliver psychic debuff (-1d4 saves -> +25% spell damage taken)
-    this.staggerTimer = 0; // Brief stagger from Telekinetic Shove / Protective Wings
+    this.brandedTimer = 0; // Branding Shot fiery mark (+25% damage from Wizbang & K-9)
+    this.staggerTimer = 0; // Brief stagger from Telekinetic Shove / Protective Wings / Double Tap
     this.alerted = false;
     this.dead = false;
     this.animPhase = Math.random() * Math.PI * 2;
@@ -92,9 +93,18 @@ export class Enemy {
     return this.mindSliverTimer > 0;
   }
 
+  get isBranded() {
+    return this.brandedTimer > 0;
+  }
+
   applyMindSliver(duration = 4.5) {
     if (this.dead) return;
     this.mindSliverTimer = Math.max(this.mindSliverTimer, duration);
+  }
+
+  applyBrand(duration = 5.0) {
+    if (this.dead) return;
+    this.brandedTimer = Math.max(this.brandedTimer, duration);
   }
 
   applyStagger(duration = 0.55) {
@@ -136,12 +146,13 @@ export class Enemy {
     return !wasEnraged;
   }
 
-  update(dt, player, map, onAttackPlayer) {
+  update(dt, player, map, onAttackPlayer, companion = null, onAttackCompanion = null) {
     if (this.dead) return;
     if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt);
     if (this.attackCooldown > 0) this.attackCooldown = Math.max(0, this.attackCooldown - dt);
     if (this.enragedTimer > 0) this.enragedTimer = Math.max(0, this.enragedTimer - dt);
     if (this.mindSliverTimer > 0) this.mindSliverTimer = Math.max(0, this.mindSliverTimer - dt);
+    if (this.brandedTimer > 0) this.brandedTimer = Math.max(0, this.brandedTimer - dt);
     if (this.staggerTimer > 0) {
       this.staggerTimer = Math.max(0, this.staggerTimer - dt);
       return;
@@ -152,15 +163,25 @@ export class Enemy {
 
     if (player.dead || player.dying) return;
 
-    const dx = player.x - this.x;
-    const dy = player.y - this.y;
+    const dPlayer = Math.hypot(player.x - this.x, player.y - this.y);
+    const dComp =
+      companion && !companion.dead
+        ? Math.hypot(companion.x - this.x, companion.y - this.y)
+        : Infinity;
+    const focusCompanion = Boolean(
+      companion && !companion.dead && dComp < 5.2 && dComp <= dPlayer + 0.65
+    );
+    const target = focusCompanion ? companion : player;
+
+    const dx = target.x - this.x;
+    const dy = target.y - this.y;
     const dist = Math.hypot(dx, dy);
 
     const tileVisible =
       map.inBounds(Math.floor(this.x), Math.floor(this.y)) &&
       map.visible[map.idx(Math.floor(this.x), Math.floor(this.y))] === 1;
 
-    if (dist <= this.aggroRange && tileVisible) {
+    if ((dPlayer <= this.aggroRange && tileVisible) || dComp <= 4.2) {
       this.alerted = true;
     }
 
@@ -192,12 +213,16 @@ export class Enemy {
       const range = attackType === 'bite' ? this.biteDamage : this.tailDamage;
       const dmg = range[0] + Math.floor(Math.random() * (range[1] - range[0] + 1));
 
-      onAttackPlayer(this, {
-        damage: dmg,
-        attackType,
-        grappleDuration: attackType === 'bite' ? this.grappleDuration : 0,
-        stunDuration: attackType === 'tail' && this.canStun && Math.random() < 0.28 ? 0.55 : 0,
-      });
+      if (focusCompanion && onAttackCompanion) {
+        onAttackCompanion(this, companion, { damage: dmg, attackType });
+      } else {
+        onAttackPlayer(this, {
+          damage: dmg,
+          attackType,
+          grappleDuration: attackType === 'bite' ? this.grappleDuration : 0,
+          stunDuration: attackType === 'tail' && this.canStun && Math.random() < 0.28 ? 0.55 : 0,
+        });
+      }
     }
   }
 
