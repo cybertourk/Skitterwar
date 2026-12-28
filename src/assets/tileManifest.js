@@ -679,7 +679,7 @@ export const PORTRAIT_MANIFEST = [
   { key: 'modron', label: 'Portrait: Monodrone-417 (Quartermaster)', path: './assets/portraits/Modron_Merchant.png', flipForLeft: false, flipForRight: true, opaqueBg: false },
   { key: 'k9', label: 'Portrait: K-9 (Steel Defender)', path: './assets/portraits/K9_Chat.png', flipForLeft: true, flipForRight: false, opaqueBg: false },
   { key: 'corval', label: 'Portrait: Corval Shaedmokker', path: './assets/portraits/Corval_Chat.png', flipForLeft: true, flipForRight: false, opaqueBg: false },
-  { key: 'wizbang', label: 'Portrait: Wizbang', path: './assets/portraits/Wizbang_Chat.png', flipForLeft: false, flipForRight: true, opaqueBg: false },
+  { key: 'wizbang', label: 'Portrait: Wizbang', path: './assets/portraits/Wizbang_Chat.png', flipForLeft: true, flipForRight: false, opaqueBg: false },
 ];
 
 export function getHeroSpec(heroId) {

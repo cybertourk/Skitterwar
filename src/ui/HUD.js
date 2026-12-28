@@ -336,11 +336,12 @@ export class HUD {
       card.className = `hero-card ${hero.id === activeHeroId ? 'hero-card--active' : ''}`;
       card.dataset.heroId = hero.id;
 
-      const previewUrl = assets.getHeroPreviewDataUrl(hero.id);
+      const portraitSpec = getPortraitSpec(hero.id);
+      const previewUrl = (portraitSpec && portraitSpec.path) || assets.getHeroPreviewDataUrl(hero.id);
 
       card.innerHTML = `
         <div class="hero-token-frame">
-          <img src="${previewUrl}" alt="${hero.fullName} top-down token" class="hero-token-img" />
+          <img src="${previewUrl}" alt="${hero.fullName} portrait" class="hero-token-img" />
         </div>
         <div class="hero-info">
           <div class="hero-name">${hero.fullName}</div>
@@ -871,7 +872,8 @@ export class HUD {
     const hero = player.hero;
     const sheet = hero.sheet || { origin: hero.classTitle, scores: null, abilitiesList: [], passives: [] };
 
-    this.el.sheetPortrait.src = assets.getHeroPreviewDataUrl(hero.id);
+    const portraitSpec = getPortraitSpec(hero.id);
+    this.el.sheetPortrait.src = (portraitSpec && portraitSpec.path) || assets.getHeroPreviewDataUrl(hero.id);
     this.el.sheetPortrait.alt = `${hero.fullName} portrait`;
     this.el.sheetHeroName.textContent = hero.fullName;
     this.el.sheetHeroClass.textContent = `${hero.classTitle} · Level ${player.level}`;
