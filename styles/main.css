@@ -2906,3 +2906,696 @@ kbd {
     grid-template-columns: 1fr;
   }
 }
+
+/* ==========================================================================
+   GUI Fantasy RPG Kit — Carved Dark-Slate Stone Chrome Theme
+   Strictly wraps surrounding UI chrome (buttons, bezels, frames, XP bar,
+   dividers, close/settings/star/key icons) while preserving all custom
+   user-provided UI assets (HP/MP books, Periodicals emblem, potions,
+   rations, lost volume books, gold, spell icons, and portraits).
+   ========================================================================== */
+
+/* Lock shell strictly to viewport so carved chrome never overflows 1280px */
+.game-shell {
+  grid-template-columns: minmax(0, 1fr);
+  overflow: hidden;
+}
+
+.top-bar,
+.viewport-wrap,
+.hud-bar {
+  max-width: 100%;
+  min-width: 0;
+}
+
+/* Architectural slate-stone harmonization for Top Bar & Bottom HUD */
+.top-bar {
+  padding: 0 8px;
+  gap: 8px;
+  background: linear-gradient(180deg, #25272b 0%, #17181c 68%, #111215 100%);
+  border-bottom: 1px solid #3c4048;
+  box-shadow: 0 3px 14px rgba(0, 0, 0, 0.78), inset 0 -1px 0 rgba(197, 155, 87, 0.22);
+}
+
+.brand-block {
+  gap: 6px;
+  overflow: hidden;
+}
+
+.game-title {
+  font-size: 0.96rem;
+  letter-spacing: 0.11em;
+}
+
+.hero-badge,
+.floor-badge {
+  font-size: 0.66rem;
+  padding-left: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.top-actions {
+  gap: 3px;
+}
+
+.hud-bar {
+  padding: 6px 10px;
+  gap: 10px;
+  background: linear-gradient(180deg, #25272c 0%, #17181c 34%, #101114 100%);
+  border-top: 2px solid #444852;
+  box-shadow: 0 -8px 26px rgba(0, 0, 0, 0.88), inset 0 1px 0 rgba(212, 174, 102, 0.26);
+}
+
+/* Stat Pills (SP / Gold) framed with subtle carved stone trim */
+.stat-pill {
+  padding: 1px 5px;
+  background: rgba(14, 15, 18, 0.9);
+  border: 4px solid transparent;
+  border-image: url('../assets/ui/rpg_kit/inventory-slot-small-frame.png') 24 / 4px / 0 stretch;
+  border-radius: 0;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.6);
+}
+
+.stat-pill--sp {
+  background: linear-gradient(180deg, rgba(42, 22, 66, 0.92) 0%, rgba(20, 11, 32, 0.95) 100%);
+}
+
+/* Carved Stone Buttons (9-sliced button-2.png & button-1.png) */
+.stone-btn {
+  padding: 1px 5px;
+  background: transparent;
+  border: 6px solid transparent;
+  border-width: 6px 8px;
+  border-image: url('../assets/ui/rpg_kit/button-2.png') 28 32 28 32 fill / 6px 8px 6px 8px / 0 stretch;
+  border-radius: 0;
+  box-shadow: none;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95);
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.75));
+  transition: filter 0.14s ease, transform 0.08s ease, color 0.14s ease;
+}
+
+.top-bar .stone-btn {
+  padding: 0 3px;
+  gap: 3px;
+  font-size: 0.65rem;
+  border-width: 5px 6px;
+  border-image-width: 5px 6px;
+}
+
+.top-bar .stone-btn kbd {
+  padding: 0 3px;
+  font-size: 0.62rem;
+}
+
+.stone-btn:hover {
+  background: transparent;
+  border-color: transparent;
+  color: #fff3da;
+  filter: brightness(1.18) drop-shadow(0 2px 6px rgba(212, 166, 78, 0.35));
+}
+
+.stone-btn:active {
+  transform: translateY(1px);
+  filter: brightness(0.95) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.8));
+}
+
+.stone-btn--rest {
+  color: #f6e4be;
+  filter: sepia(0.24) saturate(1.22) brightness(1.02) drop-shadow(0 2px 4px rgba(0, 0, 0, 0.8));
+}
+
+.stone-btn--rest:hover {
+  background: transparent;
+  border-color: transparent;
+  filter: sepia(0.28) saturate(1.38) brightness(1.18) drop-shadow(0 2px 6px rgba(224, 174, 82, 0.42));
+}
+
+.stone-btn--rest-empty {
+  opacity: 0.56;
+  filter: saturate(0.5) brightness(0.85) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.7));
+}
+
+.stone-btn--accent {
+  color: #ffe8d9;
+  filter: sepia(0.38) hue-rotate(-40deg) saturate(2.15) brightness(0.95) drop-shadow(0 2px 4px rgba(0, 0, 0, 0.85));
+}
+
+.stone-btn--accent:hover {
+  background: transparent;
+  border-color: transparent;
+  filter: sepia(0.4) hue-rotate(-40deg) saturate(2.35) brightness(1.14) drop-shadow(0 2px 7px rgba(208, 62, 52, 0.45));
+}
+
+.stone-btn--lg {
+  padding: 4px 16px;
+  border-width: 9px 14px;
+  border-image: url('../assets/ui/rpg_kit/button-1.png') 26 36 26 36 fill / 9px 14px 9px 14px / 0 stretch;
+}
+
+.stone-btn--resurrect {
+  padding: 4px 14px;
+  border-width: 8px 12px;
+  border-image: url('../assets/ui/rpg_kit/button-1.png') 26 36 26 36 fill / 8px 12px 8px 12px / 0 stretch;
+  color: #fff6db;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
+  box-shadow: none;
+  filter: sepia(0.52) hue-rotate(4deg) saturate(1.9) brightness(1.14) drop-shadow(0 3px 8px rgba(214, 156, 52, 0.4));
+}
+
+.stone-btn--resurrect:hover:not(:disabled) {
+  color: #fffdf0;
+  filter: sepia(0.56) hue-rotate(4deg) saturate(2.1) brightness(1.26) drop-shadow(0 3px 10px rgba(235, 182, 72, 0.55));
+}
+
+.stone-btn--resurrect:disabled {
+  background: transparent;
+  border-color: transparent;
+  color: #8f8a82;
+  filter: grayscale(0.8) brightness(0.72);
+}
+
+/* Gear Icon on Keys Button */
+.keys-icon {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  background: url('../assets/ui/rpg_kit/settings-btn.png') center / contain no-repeat;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.85));
+}
+
+/* Carved Close Buttons (.icon-close and .icon-btn) */
+.icon-close,
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  padding: 0;
+  border: none;
+  background: url('../assets/ui/rpg_kit/close-btn.png') center / contain no-repeat;
+  color: transparent;
+  font-size: 0;
+  line-height: 0;
+  cursor: pointer;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.85));
+  transition: transform 0.1s ease, filter 0.14s ease;
+}
+
+.icon-close:hover,
+.icon-btn:hover {
+  color: transparent;
+  filter: brightness(1.22) drop-shadow(0 2px 6px rgba(224, 178, 92, 0.4));
+  transform: scale(1.06);
+}
+
+.icon-close:active,
+.icon-btn:active {
+  transform: scale(0.96);
+}
+
+/* Secondary Action Buttons using Carved Stone Chrome */
+.tracker-books-btn,
+.keybind-btn,
+.riddle-choice-btn,
+.hero-choose-cta {
+  background: transparent;
+  border-style: solid;
+  border-color: transparent;
+  border-radius: 0;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.92);
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.75));
+}
+
+.tracker-books-btn {
+  padding: 1px 6px;
+  border-width: 7px 10px;
+  border-image: url('../assets/ui/rpg_kit/button-1.png') 26 36 26 36 fill / 7px 10px 7px 10px / 0 stretch;
+  filter: sepia(0.2) saturate(1.18) brightness(1.02) drop-shadow(0 2px 4px rgba(0, 0, 0, 0.8));
+}
+
+.tracker-books-btn:hover {
+  background: transparent;
+  border-color: transparent;
+  filter: sepia(0.28) saturate(1.32) brightness(1.2) drop-shadow(0 2px 6px rgba(224, 178, 86, 0.4));
+}
+
+.keybind-btn {
+  padding: 2px 8px;
+  border-width: 6px 9px;
+  border-image: url('../assets/ui/rpg_kit/button-2.png') 28 32 28 32 fill / 6px 9px 6px 9px / 0 stretch;
+}
+
+.keybind-btn:hover {
+  background: transparent;
+  border-color: transparent;
+  filter: brightness(1.2) drop-shadow(0 2px 5px rgba(212, 166, 78, 0.35));
+}
+
+.keybind-btn--listening {
+  filter: sepia(0.5) saturate(1.8) brightness(1.25) drop-shadow(0 0 8px rgba(244, 198, 104, 0.55));
+}
+
+.riddle-choice-btn {
+  padding: 4px 10px;
+  border-width: 8px 12px;
+  border-image: url('../assets/ui/rpg_kit/button-1.png') 26 36 26 36 fill / 8px 12px 8px 12px / 0 stretch;
+}
+
+.riddle-choice-btn:hover {
+  background: transparent;
+  border-color: transparent;
+  color: #dff4ff;
+  filter: hue-rotate(155deg) saturate(1.35) brightness(1.22) drop-shadow(0 2px 7px rgba(114, 198, 245, 0.42));
+}
+
+.hero-choose-cta {
+  padding: 2px 10px;
+  border-width: 7px 11px;
+  border-image: url('../assets/ui/rpg_kit/button-1.png') 26 36 26 36 fill / 7px 11px 7px 11px / 0 stretch;
+  filter: sepia(0.36) hue-rotate(-38deg) saturate(2.1) brightness(0.98) drop-shadow(0 2px 5px rgba(0, 0, 0, 0.82));
+}
+
+.hero-card:hover .hero-choose-cta {
+  background: transparent;
+  border-color: transparent;
+  filter: sepia(0.4) hue-rotate(-38deg) saturate(2.35) brightness(1.18) drop-shadow(0 3px 8px rgba(218, 82, 68, 0.45));
+}
+
+/* Carved Hotbar Sockets — Preserves all custom potion bottles & spell icons */
+.belt {
+  gap: 3px;
+}
+
+.belt-slot {
+  width: 42px;
+  height: 48px;
+  border: none;
+  border-radius: 0;
+  background: url('../assets/ui/rpg_kit/inventory-slot-small.png') center / 100% 100% no-repeat;
+  box-shadow: 0 3px 7px rgba(0, 0, 0, 0.78);
+  overflow: hidden;
+  transition: transform 0.08s ease, filter 0.14s ease, box-shadow 0.14s ease;
+}
+
+.belt-slot::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: url('../assets/ui/rpg_kit/inventory-slot-small-frame.png') center / 100% 100% no-repeat;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.belt-slot:hover {
+  border-color: transparent;
+  filter: brightness(1.18) drop-shadow(0 0 5px rgba(218, 174, 92, 0.45));
+}
+
+.belt-slot--active {
+  border-color: transparent;
+  box-shadow:
+    0 0 14px rgba(176, 98, 255, 0.85),
+    inset 0 0 12px rgba(148, 62, 240, 0.55);
+  filter: brightness(1.15);
+}
+
+.belt-slot--hard {
+  border-color: transparent;
+}
+
+.belt-slot--locked {
+  background: url('../assets/ui/rpg_kit/inventory-slot-small.png') center / 100% 100% no-repeat;
+  filter: saturate(0.45) brightness(0.75);
+}
+
+.belt-slot--locked:hover {
+  border-color: transparent;
+  filter: saturate(0.55) brightness(0.86);
+}
+
+.slot-key {
+  top: 4px;
+  left: 5px;
+  z-index: 6;
+  color: #dcd4c6;
+  text-shadow: 0 1px 2px #000, 0 0 4px #000;
+}
+
+.slot-key--wide {
+  left: 4px;
+  color: #f8d684;
+}
+
+.slot-count,
+.slot-tag {
+  bottom: 4px;
+  right: 5px;
+  z-index: 6;
+  text-shadow: 0 1px 2px #000, 0 0 4px #000;
+}
+
+.slot-cd,
+.slot-lock {
+  inset: 3px;
+  z-index: 5;
+}
+
+/* Keybind & Shop Icon Sockets */
+.keybind-icon-wrap,
+.shop-item-icon {
+  position: relative;
+  border: none;
+  border-radius: 0;
+  background-color: transparent;
+  background-image: url('../assets/ui/rpg_kit/inventory-slot-small.png');
+  background-size: 100% 100%;
+  background-position: center;
+}
+
+.keybind-icon-wrap::after,
+.shop-item-icon::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: url('../assets/ui/rpg_kit/inventory-slot-small-frame.png') center / 100% 100% no-repeat;
+  pointer-events: none;
+}
+
+/* XP & Loading Bars (hp-bar-2.png trough + stamina-bar-fill.png gold fill) */
+.xp-track {
+  height: 12px;
+  padding: 1px 2px;
+  background: transparent;
+  border: 3px solid transparent;
+  border-width: 3px 8px;
+  border-image: url('../assets/ui/rpg_kit/hp-bar-2.png') 18 32 18 32 fill / 3px 8px 3px 8px / 0 stretch;
+  border-radius: 0;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.78));
+}
+
+.xp-fill {
+  height: 100%;
+  border-radius: 1px;
+  background: url('../assets/ui/rpg_kit/stamina-bar-fill.png') left center / auto 100% repeat-x;
+  box-shadow: 0 0 8px rgba(235, 186, 84, 0.55);
+}
+
+.loading-bar-track {
+  height: 16px;
+  padding: 1px 2px;
+  background: transparent;
+  border: 4px solid transparent;
+  border-width: 4px 10px;
+  border-image: url('../assets/ui/rpg_kit/hp-bar-2.png') 18 32 18 32 fill / 4px 10px 4px 10px / 0 stretch;
+  border-radius: 0;
+}
+
+.loading-bar-fill {
+  border-radius: 1px;
+  background: url('../assets/ui/rpg_kit/stamina-bar-fill.png') left center / auto 100% repeat-x;
+  box-shadow: 0 0 10px rgba(235, 186, 84, 0.6);
+}
+
+/* Avowed Tracker Icons (Star & Key; Lost Volumes keeps user's Yellow Book!) */
+.tracker-star-icon {
+  width: 15px;
+  height: 16px;
+  flex-shrink: 0;
+  background: url('../assets/ui/rpg_kit/star-icon.png') center / contain no-repeat;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.9));
+}
+
+.tracker-key-icon {
+  width: 14px;
+  height: 16px;
+  flex-shrink: 0;
+  background: url('../assets/ui/rpg_kit/key-icon.png') center / contain no-repeat;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.9));
+}
+
+/* Floating Room Plaque & Interact Hint Carved Banners (button-3.png) */
+.room-plaque {
+  padding: 2px 16px 3px;
+  background: transparent;
+  border: 9px solid transparent;
+  border-width: 9px 16px;
+  border-image: url('../assets/ui/rpg_kit/button-3.png') 26 42 26 42 fill / 9px 16px 9px 16px / 0 stretch;
+  border-radius: 0;
+  box-shadow: none;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.85));
+}
+
+.room-plaque--damaged {
+  border-color: transparent;
+  filter: sepia(0.28) hue-rotate(-32deg) saturate(1.55) drop-shadow(0 6px 14px rgba(0, 0, 0, 0.88));
+}
+
+.interact-hint {
+  padding: 2px 14px;
+  background: transparent;
+  border: 8px solid transparent;
+  border-width: 8px 14px;
+  border-image: url('../assets/ui/rpg_kit/button-3.png') 26 42 26 42 fill / 8px 14px 8px 14px / 0 stretch;
+  border-radius: 0;
+  box-shadow: none;
+  text-shadow: 0 1px 3px #000;
+  filter: drop-shadow(0 5px 14px rgba(0, 0, 0, 0.86));
+}
+
+/* Floating Panels & Adventure Log (inventory-slot-medium-frame.png 9-slice) */
+.avowed-tracker,
+.minimap-panel,
+.combat-log-wrap {
+  background: linear-gradient(180deg, rgba(20, 21, 24, 0.93) 0%, rgba(11, 12, 14, 0.95) 100%);
+  border: 9px solid transparent;
+  border-image: url('../assets/ui/rpg_kit/inventory-slot-medium-frame.png') 42 / 9px / 0 stretch;
+  border-radius: 0;
+  box-shadow: none;
+  filter: drop-shadow(0 6px 16px rgba(0, 0, 0, 0.8));
+}
+
+.avowed-tracker {
+  width: 224px;
+  padding: 4px 7px;
+}
+
+.minimap-panel {
+  padding: 3px 4px 4px;
+}
+
+.combat-log-wrap {
+  height: 100px;
+  padding: 4px 8px;
+  border-width: 7px;
+  border-image-width: 7px;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.72));
+}
+
+/* Carved Stone Modal Windows & Dialogue Box */
+.hero-modal-card,
+.sheet-card,
+.book-card,
+.shop-card,
+.keybinds-panel,
+.cutscene-dialogue-box,
+.asset-drawer {
+  background:
+    linear-gradient(180deg, rgba(24, 24, 28, 0.94) 0%, rgba(12, 13, 16, 0.97) 100%),
+    url('../assets/ui/rpg_kit/pop-up-window-01.png') center / 100% 100% no-repeat;
+  background-blend-mode: multiply;
+  border: 14px solid transparent;
+  border-image: url('../assets/ui/rpg_kit/pop-up-window-01-frame.png') 58 / 14px / 0 stretch;
+  border-radius: 0;
+  box-shadow: none;
+  filter: drop-shadow(0 20px 44px rgba(0, 0, 0, 0.92));
+}
+
+/* Keep Hero Selector & Modals comfortably inside 620px viewport height */
+.hero-modal {
+  padding: 8px;
+}
+
+.hero-modal-card {
+  padding: 12px 18px 14px;
+  max-height: calc(100% - 8px);
+  overflow-y: auto;
+}
+
+.hero-modal-header {
+  margin-bottom: 10px;
+}
+
+.hero-modal-header h2 {
+  font-size: 1.16rem;
+}
+
+.hero-modal-subtitle {
+  font-size: 0.9rem;
+  line-height: 1.3;
+}
+
+.hero-token-frame {
+  width: 92px;
+  height: 92px;
+  margin-bottom: 8px;
+}
+
+.hero-token-img {
+  width: 76px;
+  height: 76px;
+}
+
+.hero-bio {
+  font-size: 0.88rem;
+  line-height: 1.3;
+  margin: 2px 0 6px;
+}
+
+.hero-stats-row {
+  margin-bottom: 8px;
+}
+
+.keybinds-panel {
+  width: min(650px, 94vw);
+  max-height: calc(100% - 8px);
+  overflow-y: auto;
+  padding: 14px 18px 16px;
+}
+
+.hero-kicker {
+  font-family: var(--font-display);
+  font-size: 0.66rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--border-gold-bright);
+  margin-bottom: 2px;
+}
+
+.hero-modal-sub {
+  margin-top: 4px;
+  font-size: 0.9rem;
+  line-height: 1.38;
+  color: var(--text-muted);
+}
+
+.shop-card {
+  background:
+    linear-gradient(180deg, rgba(22, 31, 33, 0.95) 0%, rgba(12, 17, 19, 0.98) 100%),
+    url('../assets/ui/rpg_kit/pop-up-window-01.png') center / 100% 100% no-repeat;
+  background-blend-mode: multiply;
+}
+
+/* Extra-Ornate Corner-Sculpted Windows (Loading, Game Over, Ancient Riddle) */
+.loading-card,
+.gameover-card,
+.riddle-card {
+  max-height: calc(100% - 8px);
+  overflow-y: auto;
+  background:
+    linear-gradient(180deg, rgba(25, 25, 29, 0.95) 0%, rgba(12, 13, 16, 0.98) 100%),
+    url('../assets/ui/rpg_kit/pop-up-window-01.png') center / 100% 100% no-repeat;
+  background-blend-mode: multiply;
+  border: 18px solid transparent;
+  border-image: url('../assets/ui/rpg_kit/pop-up-window-02-frame.png') 96 / 18px / 0 stretch;
+  border-radius: 0;
+  box-shadow: none;
+  filter: drop-shadow(0 22px 52px rgba(0, 0, 0, 0.94));
+}
+
+.riddle-card {
+  background:
+    linear-gradient(180deg, rgba(23, 30, 38, 0.95) 0%, rgba(13, 17, 23, 0.98) 100%),
+    url('../assets/ui/rpg_kit/pop-up-window-01.png') center / 100% 100% no-repeat;
+  background-blend-mode: multiply;
+}
+
+/* Carved Celtic Stone Dividers in Modal Headers */
+.hero-modal-header,
+.sheet-header,
+.riddle-header,
+.book-header,
+.shop-header {
+  position: relative;
+  border-bottom: none;
+  padding-bottom: 18px;
+}
+
+.hero-modal-header::after,
+.sheet-header::after,
+.riddle-header::after,
+.book-header::after,
+.shop-header::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  width: min(360px, 84%);
+  height: 16px;
+  background: url('../assets/ui/rpg_kit/devider.png') center / contain no-repeat;
+  opacity: 0.78;
+  pointer-events: none;
+}
+
+/* Hero Cards & Inner Carved Sub-Cards */
+.hero-card {
+  background: linear-gradient(180deg, rgba(26, 27, 31, 0.94) 0%, rgba(15, 15, 18, 0.96) 100%);
+  border: 9px solid transparent;
+  border-image: url('../assets/ui/rpg_kit/inventory-slot-medium-frame.png') 42 / 9px / 0 stretch;
+  border-radius: 0;
+  padding: 10px 12px;
+}
+
+.hero-card:hover {
+  background: linear-gradient(180deg, rgba(35, 36, 42, 0.96) 0%, rgba(19, 20, 24, 0.98) 100%);
+  border-color: transparent;
+  filter: drop-shadow(0 6px 14px rgba(212, 166, 78, 0.25));
+}
+
+.hero-card--active {
+  border-color: transparent;
+  box-shadow: inset 0 0 22px rgba(212, 166, 78, 0.14);
+}
+
+/* Ornate Carved Portrait Frames (portrait-frame-ornate.png) */
+.sheet-portrait-wrap,
+.shop-portrait-wrap,
+.orrin-portrait-wrap,
+.cutscene-portrait-wrap {
+  position: relative;
+  border: none;
+  border-radius: 0;
+  overflow: hidden;
+}
+
+.sheet-portrait-wrap {
+  width: 68px;
+  height: 68px;
+  padding: 6px;
+}
+
+.sheet-portrait {
+  border-radius: 2px;
+}
+
+.sheet-portrait-wrap::after,
+.shop-portrait-wrap::after,
+.orrin-portrait-wrap::after,
+.cutscene-portrait-wrap::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: url('../assets/ui/rpg_kit/portrait-frame-ornate.png') center / 100% 100% no-repeat;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.cutscene-portrait-wrap--speaking {
+  border-color: transparent;
+  filter: brightness(1.06) drop-shadow(0 0 14px rgba(218, 170, 82, 0.45));
+}
+

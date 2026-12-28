@@ -52,8 +52,8 @@
         <button id="btn-rest" class="stone-btn stone-btn--rest" type="button" title="Take a Short Rest using 1 Travel Ration when safe — restores full HP, MP, and Sorcery Points (R)">
           <span class="rest-icon" aria-hidden="true"></span> Rest <span id="hud-rations" class="rest-count">1</span> <kbd>R</kbd>
         </button>
-        <button id="btn-keybinds" class="stone-btn" type="button" title="Customize Hotbar Keybinds (1–0, Right-Click, Wheel-Click)">
-          Keys
+        <button id="btn-keybinds" class="stone-btn stone-btn--keys" type="button" title="Customize Hotbar Keybinds (1–0, Right-Click, Wheel-Click)">
+          <span class="keys-icon" aria-hidden="true"></span> Keys
         </button>
         <button id="btn-sheet" class="stone-btn" type="button" title="Open Character Sheet & Abilities (C)">
           Sheet <kbd>C</kbd>
@@ -110,11 +110,13 @@
           <span id="hud-tomes-floor" class="tracker-val">0 / 3</span>
         </div>
         <div class="tracker-row tracker-row--renown">
+          <span class="tracker-star-icon" aria-hidden="true"></span>
           <span class="tracker-label">Avowed Renown</span>
           <span id="hud-renown" class="tracker-val">0</span>
         </div>
         <div id="hud-renown-rank" class="tracker-rank">Tolerated</div>
         <div id="hud-keys-row" class="tracker-row tracker-row--key hidden">
+          <span class="tracker-key-icon" aria-hidden="true"></span>
           <span class="tracker-label">Avowed Iron Key</span>
           <span id="hud-keys" class="tracker-val">0</span>
         </div>
