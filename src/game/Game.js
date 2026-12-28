@@ -251,7 +251,7 @@ export class Game {
 
     if (this.map.merchant && arrivalMode === 'fromAbove') {
       this.hud.log(
-        'Monodrone-417 maintains a Candlekeep Quartermaster Depot in this stairwell — press E or click the Modron to spend gold.',
+        'Monodrone-417 maintains a Candlekeep Quartermaster Depot in this stairwell — press E beside the Modron to spend gold.',
         'loot'
       );
     }
@@ -2019,6 +2019,7 @@ export class Game {
       glowColor: spec.glowColor,
       trailColor: spec.trailColor,
       smoky: Boolean(spec.smoky),
+      usesArcVfx: isCorval,
       bullet: Boolean(spec.bullet),
       appliesMindSliver: isCorval,
       smokeTimer: 0,
@@ -2638,8 +2639,8 @@ export class Game {
       p.y += p.vy * dt;
       p.life -= dt;
 
-      // Leave drifting dark purple smoky wisps behind Corval's Mind Sliver
-      if (p.smoky) {
+      // Leave drifting dark purple smoky wisps behind non-arc smoky projectiles
+      if (p.smoky && !p.usesArcVfx) {
         p.smokeTimer += dt;
         if (p.smokeTimer >= 0.032) {
           p.smokeTimer = 0;
@@ -2772,22 +2773,20 @@ export class Game {
 
   _getInteractPrompt() {
     if (this._isNearMerchant(2.15)) {
-      return 'Press E or Click — Trade with Monodrone-417 (Quartermaster Shop)';
+      return 'Press E — Trade with Monodrone-417 (Quartermaster Shop)';
     }
 
     if (distToTransition(this.player, this.map.downTransition) <= 1.15) {
-      const noun = transitionNoun(this.map.downTransition);
       const verb = this.map.downTransition.kind === 'grate' ? 'Drop Down to' : 'Descend to';
-      return `Press E or Click ${noun} — ${verb} ${getFloorDisplayName(this.depth + 1)}`;
+      return `Press E — ${verb} ${getFloorDisplayName(this.depth + 1)}`;
     }
 
     if (distToTransition(this.player, this.map.upTransition) <= 1.15) {
-      const noun = transitionNoun(this.map.upTransition);
       if (this.depth <= 1) {
-        return `Press E or Click ${noun} — Way Back to Candlekeep Inner Ward`;
+        return `Press E — Way Back to Candlekeep Inner Ward`;
       }
       const verb = this.map.upTransition.kind === 'grate' ? 'Climb Up to' : 'Ascend to';
-      return `Press E or Click ${noun} — ${verb} ${getFloorDisplayName(this.depth - 1)}`;
+      return `Press E — ${verb} ${getFloorDisplayName(this.depth - 1)}`;
     }
 
     const door = this._findNearestDoor(1.55);
@@ -2799,21 +2798,21 @@ export class Game {
       if (lock) {
         if (lock.kind === 'key') {
           return this.player.keys > 0
-            ? `Press E or Click — Locked Iron Door (Use Avowed Iron Key)`
+            ? `Press E — Locked Iron Door (Use Avowed Iron Key)`
             : `Locked Iron Door — Requires an Avowed Iron Key`;
         }
         return lock.secret
-          ? 'Press E or Click — Ancient Avowed Secret Passage (Inspect Riddle)'
-          : 'Press E or Click — Ancient Avowed Ward (Inspect Riddle)';
+          ? 'Press E — Ancient Avowed Secret Passage (Inspect Riddle)'
+          : 'Press E — Ancient Avowed Ward (Inspect Riddle)';
       }
       return door.tile === TILE.DOOR_CLOSED
-        ? 'Press E or Click Door — Open Door'
-        : 'Press E or Click Door — Close Door';
+        ? 'Press E — Open Door'
+        : 'Press E — Close Door';
     }
 
     const searchable = this._findNearestSearchable(1.75);
     if (searchable) {
-      return `Press E or Click — Search ${searchable.label}`;
+      return `Press E — Search ${searchable.label}`;
     }
 
     return '';

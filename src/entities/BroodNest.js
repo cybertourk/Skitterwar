@@ -132,8 +132,8 @@ export class BroodNest {
     const tx = Math.floor(this.x);
     const ty = Math.floor(this.y);
     const visible = map.inBounds(tx, ty) && map.visible[map.idx(tx, ty)] === 1;
-    const dist = Math.hypot(player.x - this.x, player.y - this.y);
-    if (!visible && dist > 6.5) return;
+    // Only awaken and hatch when the player actually has line of sight to the nest
+    if (!visible) return;
 
     // Count currently alive Kiddywidgets hatched from this nest
     const liveChildren = this.childIds.filter((cid) =>

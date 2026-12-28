@@ -436,7 +436,7 @@ export class Renderer {
     this._drawAtmosphere(ctx, player, cam, tileSize, flicker);
 
     // Pass 11: Floating combat text
-    this._drawFloatingTexts(ctx, floatingTexts, cam, tileSize);
+    this._drawFloatingTexts(ctx, floatingTexts, map, player, cam, tileSize);
 
     ctx.restore();
 
@@ -1895,7 +1895,9 @@ export class Renderer {
   }
 
   _drawProjectiles(ctx, projectiles, cam, tileSize) {
+    const hasMindSliverVfx = Boolean(this.assets.getVfx('mind_sliver'));
     for (const p of projectiles) {
+      if (p.usesArcVfx && hasMindSliverVfx) continue;
       const px = p.x * tileSize - cam.x;
       const py = p.y * tileSize - cam.y;
       const tailX = (p.x - p.vx * 0.055) * tileSize - cam.x;
@@ -2384,11 +2386,20 @@ export class Renderer {
     }
   }
 
-  _drawFloatingTexts(ctx, floatingTexts, cam, tileSize) {
+  _drawFloatingTexts(ctx, floatingTexts, map, player, cam, tileSize) {
     if (floatingTexts.length === 0) return;
     ctx.save();
     ctx.textAlign = 'center';
     for (const ft of floatingTexts) {
+      // Never leak floating combat/nest popups through walls or unexplored rooms
+      const nearPlayer = player && Math.hypot(ft.x - player.x, ft.y - player.y) <= 1.65;
+      if (!nearPlayer && map) {
+        const tx = Math.floor(ft.x);
+        const ty = Math.floor(ft.y);
+        if (!map.inBounds(tx, ty) || map.visible[map.idx(tx, ty)] !== 1) {
+          continue;
+        }
+      }
       const px = ft.x * tileSize - cam.x;
       const py = ft.y * tileSize - cam.y;
       const alpha = Math.min(1, ft.life / 0.35);
