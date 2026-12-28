@@ -1429,9 +1429,23 @@ export class Renderer {
       ctx.fillStyle = '#ffe58c';
       ctx.fillRect(px - 1, py - 4, 2, 2);
     } else if (item.kind === 'ration') {
+      const rx = px - 7;
+      const ry = py - 5;
+      const rw = 14;
+      const rh = 10;
+      const rr = 3;
       ctx.fillStyle = '#d9cdb4';
       ctx.beginPath();
-      ctx.roundRect(px - 7, py - 5, 14, 10, 3);
+      ctx.moveTo(rx + rr, ry);
+      ctx.lineTo(rx + rw - rr, ry);
+      ctx.quadraticCurveTo(rx + rw, ry, rx + rw, ry + rr);
+      ctx.lineTo(rx + rw, ry + rh - rr);
+      ctx.quadraticCurveTo(rx + rw, ry + rh, rx + rw - rr, ry + rh);
+      ctx.lineTo(rx + rr, ry + rh);
+      ctx.quadraticCurveTo(rx, ry + rh, rx, ry + rh - rr);
+      ctx.lineTo(rx, ry + rr);
+      ctx.quadraticCurveTo(rx, ry, rx + rr, ry);
+      ctx.closePath();
       ctx.fill();
       ctx.strokeStyle = '#755436';
       ctx.lineWidth = 1.4;

@@ -8,6 +8,7 @@
     name="description"
     content="Skitterwar is a top-down 2D dungeon roguelike set weeks after Kandlekeep Dekonstruktion as heroes cull an unchecked Skitterwidget outbreak in Candlekeep's lower levels."
   />
+  <meta name="color-scheme" content="dark" />
   <link
     rel="icon"
     type="image/svg+xml"
@@ -18,7 +19,15 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Crimson+Pro:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@400;600&display=swap"
     rel="stylesheet"
+    media="print"
+    onload="this.media='all'"
   />
+  <noscript>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Crimson+Pro:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@400;600&display=swap"
+      rel="stylesheet"
+    />
+  </noscript>
   <link rel="stylesheet" href="./styles/main.css" />
 </head>
 <body>
@@ -71,6 +80,22 @@
         id="game-canvas"
         aria-label="Skitterwar top-down dungeon viewport"
       ></canvas>
+
+      <!-- Initial asset loading & error diagnostic overlay -->
+      <div id="loading-overlay" class="loading-overlay" role="status" aria-live="polite">
+        <div class="loading-card">
+          <div class="loading-kicker">CANDLEKEEP ARCHIVES</div>
+          <h2 class="loading-title">Descending Beneath the Emerald Door</h2>
+          <div class="loading-bar-track" aria-hidden="true">
+            <div id="loading-bar-fill" class="loading-bar-fill"></div>
+          </div>
+          <p id="loading-status" class="loading-status">Preparing dungeon assets…</p>
+          <p id="loading-error" class="loading-error hidden"></p>
+          <button id="btn-loading-retry" class="stone-btn stone-btn--accent hidden" type="button">
+            Reload Game
+          </button>
+        </div>
+      </div>
 
       <!-- Live Current Room / Hallway Plaque -->
       <div id="room-plaque" class="room-plaque" aria-live="polite">

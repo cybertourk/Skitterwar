@@ -5,6 +5,7 @@
    ========================================================================== */
 
 :root {
+  color-scheme: dark;
   --bg-abyss: #090807;
   --bg-stone: #171412;
   --bg-stone-raised: #221d1a;
@@ -2599,4 +2600,84 @@ kbd {
     transform: scale(0.85);
     transform-origin: top right;
   }
+}
+
+/* ==========================================================================
+   Initial Asset Loading & Diagnostic Overlay
+   ========================================================================== */
+.loading-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 50% 42%, rgba(26, 20, 17, 0.96), rgba(9, 8, 7, 0.98));
+  padding: 20px;
+}
+
+.loading-overlay.hidden {
+  display: none;
+}
+
+.loading-card {
+  width: min(440px, 92%);
+  background: linear-gradient(180deg, #1d1815, #120f0d);
+  border: 1px solid var(--border-gold);
+  box-shadow: 0 20px 54px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 224, 166, 0.14);
+  border-radius: 6px;
+  padding: 26px 28px 24px;
+  text-align: center;
+}
+
+.loading-kicker {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.72rem;
+  letter-spacing: 0.18em;
+  color: var(--border-gold-bright);
+  margin-bottom: 6px;
+}
+
+.loading-title {
+  margin: 0 0 18px;
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: var(--text-parchment);
+  letter-spacing: 0.04em;
+}
+
+.loading-bar-track {
+  height: 10px;
+  width: 100%;
+  background: #0c0a09;
+  border: 1px solid var(--border-iron);
+  border-radius: 999px;
+  overflow: hidden;
+  margin-bottom: 12px;
+}
+
+.loading-bar-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #8a6b3e, #e0b35e);
+  transition: width 0.12s ease-out;
+}
+
+.loading-status {
+  margin: 0;
+  font-size: 0.92rem;
+  color: var(--text-muted);
+}
+
+.loading-error {
+  margin: 12px 0 14px;
+  padding: 8px 10px;
+  border-radius: 4px;
+  border: 1px solid rgba(224, 51, 60, 0.5);
+  background: rgba(94, 12, 16, 0.35);
+  color: #f6b2b5;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.78rem;
+  word-break: break-word;
 }

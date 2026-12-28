@@ -97,8 +97,8 @@ export class Game {
     this._killsForSp = 0;
   }
 
-  async init() {
-    await this.assets.loadAll();
+  async init(onProgress = null) {
+    await this.assets.loadAll(onProgress);
     this.renderer = new Renderer(this.canvas, this.minimapCanvas, this.assets);
     this.hud.renderAssetStatus(this.assets.status);
     this.hud.renderHeroOptions(HERO_MANIFEST, this.assets, this.selectedHeroId);
@@ -110,6 +110,9 @@ export class Game {
 
     this.startNewRun(this.selectedHeroId, false);
     this.hud.toggleHeroModal(true);
+
+    const loadingOverlay = document.getElementById('loading-overlay');
+    if (loadingOverlay) loadingOverlay.classList.add('hidden');
 
     this._running = true;
     this._lastTime = performance.now();
