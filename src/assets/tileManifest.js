@@ -624,9 +624,9 @@ export const NPC_MANIFEST = [
     kind: 'modron',
     label: 'NPC: Monodrone-417 (Candlekeep Quartermaster)',
     path: './assets/sprites/Modron_Merchant-Token.png',
-    crop: { x: 30, y: 20, w: 180, h: 195 },
+    crop: { x: 0, y: 0, w: 400, h: 400 },
     facingOffset: Math.PI / 2,
-    drawScale: 0.88,
+    drawScale: 0.96,
   },
   {
     kind: 'orrin',
