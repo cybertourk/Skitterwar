@@ -239,6 +239,9 @@ export class Enemy {
   }
 
   _collides(cx, cy, map) {
+    if (map.collidesWithSolid) {
+      return map.collidesWithSolid(cx, cy, this.radius);
+    }
     const r = this.radius;
     const corners = [
       [cx - r, cy - r],

@@ -1605,7 +1605,7 @@ kbd {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  pointer-events: none;
+  pointer-events: auto;
   z-index: 6;
 }
 

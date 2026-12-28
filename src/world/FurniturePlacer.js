@@ -157,6 +157,55 @@ function canPlaceSolid(map, room, x, y, w, h, blockedCoords) {
   return keepsRoomConnected(map, room, x, y, w, h);
 }
 
+function computeFurnitureHitbox(key, x, y, w, h, offsetX, offsetY) {
+  let padX = 0.18;
+  let padY = 0.18;
+  if (
+    key.startsWith('barrel_') ||
+    key.startsWith('crate_') ||
+    key.startsWith('chest_') ||
+    key.startsWith('chair_') ||
+    key.startsWith('sack_') ||
+    key === 'washtub_1x1' ||
+    key === 'rubble_1x1' ||
+    key === 'scroll_shelf_1x1'
+  ) {
+    padX = 0.25;
+    padY = 0.25;
+  } else if (
+    key.startsWith('bookcase') ||
+    key.startsWith('bookshelf') ||
+    key.startsWith('scroll_shelf') ||
+    key.startsWith('wardrobe') ||
+    key.startsWith('cupboard') ||
+    key === 'pew_2x1' ||
+    key === 'basin_1x2'
+  ) {
+    // Tighter depth along the thin axis, moderate inset along the long axis
+    if (w > h) {
+      padX = 0.12;
+      padY = 0.23;
+    } else {
+      padX = 0.23;
+      padY = 0.12;
+    }
+  } else if (key.startsWith('table_') || key === 'bed_base' || key === 'rubble_2x2') {
+    padX = 0.18;
+    padY = 0.18;
+  }
+
+  const minX = x + offsetX + padX;
+  const maxX = x + w + offsetX - padX;
+  const minY = y + offsetY + padY;
+  const maxY = y + h + offsetY - padY;
+  return {
+    minX: Math.min(minX, (minX + maxX) / 2 - 0.12),
+    maxX: Math.max(maxX, (minX + maxX) / 2 + 0.12),
+    minY: Math.min(minY, (minY + maxY) / 2 - 0.12),
+    maxY: Math.max(maxY, (minY + maxY) / 2 + 0.12),
+  };
+}
+
 function placeSolid(map, room, key, x, y, w, h, rot, blockedCoords, extra = {}) {
   if (!canPlaceSolid(map, room, x, y, w, h, blockedCoords)) return false;
   for (let dy = 0; dy < h; dy++) {
@@ -164,6 +213,8 @@ function placeSolid(map, room, key, x, y, w, h, rot, blockedCoords, extra = {}) 
       map.setTile(x + dx, y + dy, TILE.FURNITURE);
     }
   }
+  const offsetX = extra.offsetX || 0;
+  const offsetY = extra.offsetY || 0;
   map.furniture.push({
     key,
     x,
@@ -171,8 +222,9 @@ function placeSolid(map, room, key, x, y, w, h, rot, blockedCoords, extra = {}) 
     w,
     h,
     rot,
-    offsetX: extra.offsetX || 0,
-    offsetY: extra.offsetY || 0,
+    offsetX,
+    offsetY,
+    hitbox: computeFurnitureHitbox(key, x, y, w, h, offsetX, offsetY),
     layer: extra.layer || 'prop',
     solid: true,
     bedSpec: extra.bedSpec || null,

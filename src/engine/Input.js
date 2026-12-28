@@ -41,23 +41,54 @@ export class Input {
       this.mouse.down = false;
     });
 
+    window.addEventListener('mousemove', (e) => {
+      if (e.target !== this.canvas) {
+        this.mouse.inside = false;
+        this.mouse.down = false;
+      }
+    });
+
+    window.addEventListener('mousedown', (e) => {
+      if (e.target !== this.canvas) {
+        this.mouse.inside = false;
+        this.mouse.down = false;
+      }
+    });
+
     this.canvas.addEventListener('mousemove', (e) => {
+      if (e.target !== this.canvas) {
+        this.mouse.inside = false;
+        return;
+      }
       const rect = this.canvas.getBoundingClientRect();
-      this.mouse.x = e.clientX - rect.left;
-      this.mouse.y = e.clientY - rect.top;
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      if (x < 0 || y < 0 || x > rect.width || y > rect.height) {
+        this.mouse.inside = false;
+        this.mouse.down = false;
+        return;
+      }
+      this.mouse.x = x;
+      this.mouse.y = y;
       this.mouse.inside = true;
     });
 
-    this.canvas.addEventListener('mouseleave', () => {
+    const leaveCanvas = () => {
       this.mouse.inside = false;
       this.mouse.down = false;
-    });
+    };
+    this.canvas.addEventListener('mouseleave', leaveCanvas);
+    this.canvas.addEventListener('pointerleave', leaveCanvas);
 
     this.canvas.addEventListener('mousedown', (e) => {
-      if (e.button !== 0) return;
+      if (e.button !== 0 || e.target !== this.canvas) return;
       const rect = this.canvas.getBoundingClientRect();
-      this.mouse.x = e.clientX - rect.left;
-      this.mouse.y = e.clientY - rect.top;
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      if (x < 0 || y < 0 || x > rect.width || y > rect.height) return;
+      this.mouse.x = x;
+      this.mouse.y = y;
+      this.mouse.inside = true;
       this.mouse.down = true;
       if (this.onCanvasClick) {
         this.onCanvasClick(this.mouse.x, this.mouse.y);

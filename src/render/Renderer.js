@@ -239,6 +239,7 @@ export class Renderer {
       floatingTexts,
       camera,
       hoverTile,
+      hoveredInteractable = null,
       visibilityVersion,
       orrinNpc = null,
       companion = null,
@@ -327,6 +328,30 @@ export class Renderer {
         ctx.arc(px, py, 3, 0, Math.PI * 2);
         ctx.fill();
       }
+    }
+
+    if (hoveredInteractable && !player.isIncapacitated) {
+      const pulse = 0.68 + Math.sin(timeSec * 6.5) * 0.16;
+      ctx.save();
+      ctx.strokeStyle = `rgba(246, 200, 96, ${pulse.toFixed(2)})`;
+      ctx.fillStyle = 'rgba(246, 200, 96, 0.12)';
+      ctx.lineWidth = 2;
+      if (hoveredInteractable.circle) {
+        const hx = (hoveredInteractable.x + hoveredInteractable.w * 0.5) * tileSize - cam.x;
+        const hy = (hoveredInteractable.y + hoveredInteractable.h * 0.5) * tileSize - cam.y;
+        ctx.beginPath();
+        ctx.arc(hx, hy, tileSize * 0.52, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        const hx = hoveredInteractable.x * tileSize - cam.x;
+        const hy = hoveredInteractable.y * tileSize - cam.y;
+        const hw = hoveredInteractable.w * tileSize;
+        const hh = hoveredInteractable.h * tileSize;
+        ctx.fillRect(hx + 2, hy + 2, Math.max(8, hw - 4), Math.max(8, hh - 4));
+        ctx.strokeRect(hx + 2, hy + 2, Math.max(8, hw - 4), Math.max(8, hh - 4));
+      }
+      ctx.restore();
     }
 
     if (hoverTile && !player.isIncapacitated) {

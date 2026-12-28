@@ -65,6 +65,9 @@ export class SteelDefender {
   }
 
   _collides(cx, cy, map) {
+    if (map.collidesWithSolid) {
+      return map.collidesWithSolid(cx, cy, this.radius);
+    }
     const r = this.radius;
     const checks = [
       [cx - r, cy - r],

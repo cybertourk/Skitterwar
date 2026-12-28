@@ -58,6 +58,7 @@ export class Game {
     this.floatingTexts = [];
     this.orrinNpc = null;
     this.hoverTile = null;
+    this.hoveredInteractable = null;
     this.currentZone = null;
     this.usedTomeIds = new Set();
     this.usedRiddleIds = new Set();
@@ -89,7 +90,7 @@ export class Game {
       onCastSlot6: () => this.castSlot6(),
       onCastSlot7: () => this.castSlot7(),
       onCastSlot8: () => this.castSlot8(),
-      onInteract: () => this.interactNearby(),
+      onInteract: () => this.interactNearby(true),
     });
 
     this._lastTime = 0;
@@ -1287,11 +1288,36 @@ export class Game {
     );
   }
 
-  interactNearby() {
-    if (this.player.isIncapacitated) return;
+  interactNearby(allowProximityFallback = false) {
+    if (this.player.isIncapacitated || this.hud.isAnyModalOpen()) return;
+
+    const hovered = this._getHoveredInteractable();
+    if (hovered) {
+      if (hovered.kind === 'merchant') {
+        this._openMerchantShop();
+      } else if (hovered.kind === 'searchable') {
+        this._searchContainer(hovered.searchable);
+      } else if (hovered.kind === 'door') {
+        this._toggleDoorAt(hovered.x, hovered.y);
+      } else if (hovered.kind === 'stairs_down') {
+        this._descendLevel();
+      } else if (hovered.kind === 'stairs_up') {
+        this._ascendLevel();
+      }
+      return;
+    }
+
+    // Keyboard E requires cursor to be on the interactable; only the HUD E button uses proximity fallback
+    if (!allowProximityFallback) return;
 
     if (this._isNearMerchant(2.15)) {
       this._openMerchantShop();
+      return;
+    }
+
+    const searchable = this._findNearestSearchable(1.85);
+    if (searchable) {
+      this._searchContainer(searchable);
       return;
     }
 
@@ -1308,16 +1334,7 @@ export class Game {
     const door = this._findNearestDoor(1.65);
     if (door) {
       this._toggleDoorAt(door.x, door.y);
-      return;
     }
-
-    const searchable = this._findNearestSearchable(1.85);
-    if (searchable) {
-      this._searchContainer(searchable);
-      return;
-    }
-
-    this._fireHeroAttackAtAngle(this._getCursorAim().angle);
   }
 
   _isNearMerchant(maxDist = 2.15) {
@@ -2297,6 +2314,7 @@ export class Game {
         floatingTexts: this.floatingTexts,
         camera: this.camera,
         hoverTile: this.hoverTile,
+        hoveredInteractable: this.hoveredInteractable,
         visibilityVersion: this._visibilityVersion,
         orrinNpc: this.orrinNpc,
         companion: this.companion,
@@ -2360,7 +2378,8 @@ export class Game {
       });
     }
 
-    if (this.input.mouse.inside) {
+    const modalOpen = this.hud.isAnyModalOpen();
+    if (this.input.mouse.inside && !modalOpen) {
       this.hoverTile = this.camera.screenToWorldTile(
         this.input.mouse.x,
         this.input.mouse.y,
@@ -2369,11 +2388,12 @@ export class Game {
       );
     } else {
       this.hoverTile = null;
+      this.input.mouse.down = false;
     }
 
-    if (!this.player.isIncapacitated && !this.hud.isAnyModalOpen()) {
+    if (!this.player.isIncapacitated && !modalOpen) {
       this._updatePlayerMovement(dt);
-      if (this.input.mouse.down) {
+      if (this.input.mouse.down && this.input.mouse.inside) {
         const aim = this._getCursorAim();
         this._fireHeroAttackAtAngle(aim.angle);
       }
@@ -2594,7 +2614,9 @@ export class Game {
       dt
     );
 
-    const interactPrompt = this._getInteractPrompt();
+    this.hoveredInteractable =
+      !this.player.isIncapacitated && !modalOpen ? this._getHoveredInteractable() : null;
+    const interactPrompt = this.hoveredInteractable ? this.hoveredInteractable.prompt : '';
     this.hud.update(
       this.player,
       this.map.displayName,
@@ -2774,50 +2796,143 @@ export class Game {
     }
   }
 
-  _getInteractPrompt() {
-    if (this._isNearMerchant(2.15)) {
-      return 'Press E — Trade with Monodrone-417 (Quartermaster Shop)';
-    }
+  _getHoveredInteractable() {
+    if (!this.input.mouse.inside || !this.hoverTile || !this.map) return null;
 
-    if (distToTransition(this.player, this.map.downTransition) <= 1.15) {
-      const verb = this.map.downTransition.kind === 'grate' ? 'Drop Down to' : 'Descend to';
-      return `Press E — ${verb} ${getFloorDisplayName(this.depth + 1)}`;
-    }
+    const wx = this.hoverTile.worldX / CONFIG.TILE_SIZE;
+    const wy = this.hoverTile.worldY / CONFIG.TILE_SIZE;
+    const tx = this.hoverTile.tx;
+    const ty = this.hoverTile.ty;
 
-    if (distToTransition(this.player, this.map.upTransition) <= 1.15) {
-      if (this.depth <= 1) {
-        return `Press E — Way Back to Candlekeep Inner Ward`;
+    // 1. Modron Quartermaster NPC under cursor
+    if (this.map.merchant) {
+      const m = this.map.merchant;
+      const mx = Math.floor(m.x);
+      const my = Math.floor(m.y);
+      if (
+        this.map.inBounds(mx, my) &&
+        this.map.visible[this.map.idx(mx, my)] === 1 &&
+        Math.hypot(m.x - wx, m.y - wy) <= 0.85 &&
+        this._isNearMerchant(2.35)
+      ) {
+        return {
+          kind: 'merchant',
+          merchant: m,
+          x: m.x - 0.5,
+          y: m.y - 0.5,
+          w: 1,
+          h: 1,
+          circle: true,
+          prompt: 'Press E — Trade with Monodrone-417 (Quartermaster Shop)',
+        };
       }
-      const verb = this.map.upTransition.kind === 'grate' ? 'Climb Up to' : 'Ascend to';
-      return `Press E — ${verb} ${getFloorDisplayName(this.depth - 1)}`;
     }
 
-    const door = this._findNearestDoor(1.55);
-    if (door) {
-      if (this.map.isCrushedDoor(door.x, door.y)) {
-        return 'Crushed Doorway — Blocked by Rubble (Find a Secret Avowed Bypass)';
-      }
-      const lock = this.map.getDoorLock(door.x, door.y);
-      if (lock) {
-        if (lock.kind === 'key') {
-          return this.player.keys > 0
-            ? `Press E — Locked Iron Door (Use Avowed Iron Key)`
-            : `Locked Iron Door — Requires an Avowed Iron Key`;
+    // 2. Searchable chest/desk/crate/rubble under cursor
+    for (const s of this.map.searchables) {
+      if (s.searched) continue;
+      const ox = s.offsetX || 0;
+      const oy = s.offsetY || 0;
+      const minX = s.x + ox - 0.12;
+      const maxX = s.x + s.w + ox + 0.12;
+      const minY = s.y + oy - 0.12;
+      const maxY = s.y + s.h + oy + 0.12;
+      if (wx >= minX && wx <= maxX && wy >= minY && wy <= maxY) {
+        if (this._canReachSearchable(s, 2.35) !== null) {
+          return {
+            kind: 'searchable',
+            searchable: s,
+            x: s.hitbox ? s.hitbox.minX : s.x + ox,
+            y: s.hitbox ? s.hitbox.minY : s.y + oy,
+            w: s.hitbox ? s.hitbox.maxX - s.hitbox.minX : s.w,
+            h: s.hitbox ? s.hitbox.maxY - s.hitbox.minY : s.h,
+            prompt: `Press E — Search ${s.label}`,
+          };
         }
-        return lock.secret
-          ? 'Press E — Ancient Avowed Secret Passage (Inspect Riddle)'
-          : 'Press E — Ancient Avowed Ward (Inspect Riddle)';
       }
-      return door.tile === TILE.DOOR_CLOSED
-        ? 'Press E — Open Door'
-        : 'Press E — Close Door';
     }
 
-    const searchable = this._findNearestSearchable(1.75);
-    if (searchable) {
-      return `Press E — Search ${searchable.label}`;
+    if (!this.map.inBounds(tx, ty)) return null;
+
+    // 3. Door under cursor (normal, locked, riddle, secret, or crushed)
+    const tile = this.map.getTile(tx, ty);
+    if (isDoorTile(tile)) {
+      const doorDist = Math.hypot(tx + 0.5 - this.player.x, ty + 0.5 - this.player.y);
+      if (doorDist <= 1.85) {
+        let prompt = tile === TILE.DOOR_CLOSED ? 'Press E — Open Door' : 'Press E — Close Door';
+        if (this.map.isCrushedDoor(tx, ty)) {
+          prompt = 'Crushed Doorway — Blocked by Rubble (Find a Secret Avowed Bypass)';
+        } else {
+          const lock = this.map.getDoorLock(tx, ty);
+          if (lock) {
+            if (lock.kind === 'key') {
+              prompt =
+                this.player.keys > 0
+                  ? 'Press E — Locked Iron Door (Use Avowed Iron Key)'
+                  : 'Locked Iron Door — Requires an Avowed Iron Key';
+            } else {
+              prompt = lock.secret
+                ? 'Press E — Ancient Avowed Secret Passage (Inspect Riddle)'
+                : 'Press E — Ancient Avowed Ward (Inspect Riddle)';
+            }
+          }
+        }
+        return { kind: 'door', x: tx, y: ty, w: 1, h: 1, tile, prompt };
+      }
     }
 
-    return '';
+    // 4. Down transition (stairs or broken grate) under cursor
+    const down = this.map.downTransition;
+    if (
+      down &&
+      tx >= down.x &&
+      tx < down.x + down.w &&
+      ty >= down.y &&
+      ty < down.y + down.h &&
+      distToTransition(this.player, down) <= 1.75
+    ) {
+      const verb = down.kind === 'grate' ? 'Drop Down to' : 'Descend to';
+      return {
+        kind: 'stairs_down',
+        tr: down,
+        x: down.x,
+        y: down.y,
+        w: down.w,
+        h: down.h,
+        prompt: `Press E — ${verb} ${getFloorDisplayName(this.depth + 1)}`,
+      };
+    }
+
+    // 5. Up transition (stairs or broken grate) under cursor
+    const up = this.map.upTransition;
+    if (
+      up &&
+      tx >= up.x &&
+      tx < up.x + up.w &&
+      ty >= up.y &&
+      ty < up.y + up.h &&
+      distToTransition(this.player, up) <= 1.75
+    ) {
+      const prompt =
+        this.depth <= 1
+          ? 'Press E — Way Back to Candlekeep Inner Ward'
+          : `Press E — ${up.kind === 'grate' ? 'Climb Up to' : 'Ascend to'} ${getFloorDisplayName(this.depth - 1)}`;
+      return {
+        kind: 'stairs_up',
+        tr: up,
+        x: up.x,
+        y: up.y,
+        w: up.w,
+        h: up.h,
+        prompt,
+      };
+    }
+
+    return null;
+  }
+
+  _getInteractPrompt() {
+    const hovered = this._getHoveredInteractable();
+    return hovered ? hovered.prompt : '';
   }
 }

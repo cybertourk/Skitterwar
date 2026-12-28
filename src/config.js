@@ -20,7 +20,7 @@ export const CONFIG = {
 
   // Player defaults (overridden per-hero in HERO_MANIFEST)
   PLAYER_SPEED: 4.9,
-  PLAYER_RADIUS: 0.32,
+  PLAYER_RADIUS: 0.23,
   PLAYER_ATTACK_RANGE: 4.4,
   PLAYER_ATTACK_COOLDOWN: 0.44,
   PLAYER_NOVA_COST: 20,

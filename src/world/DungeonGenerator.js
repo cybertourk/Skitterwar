@@ -3,7 +3,7 @@ import { AVOWED_RIDDLES, THIRD_EYE_TOMES } from '../data/LoreData.js';
 import { populateDungeonFurniture } from './FurniturePlacer.js';
 import { getLevelTheme } from './LevelThemes.js';
 import { getFloorBlueprintSet } from './RoomBlueprints.js';
-import { TILE } from './TileTypes.js';
+import { TILE, isSolidTile } from './TileTypes.js';
 
 function randInt(min, max) {
   return Math.floor(Math.random() * (max - min + 1)) + min;
@@ -145,6 +145,33 @@ export class DungeonMap {
       return 'closed';
     }
     return null;
+  }
+
+  /**
+   * Checks whether an entity bounding box [cx-r, cx+r] x [cy-r, cy+r] hits
+   * structural walls/pillars/closed doors OR a furniture prop's tight visual hitbox.
+   */
+  collidesWithSolid(cx, cy, r) {
+    const corners = [
+      [cx - r, cy - r],
+      [cx + r, cy - r],
+      [cx - r, cy + r],
+      [cx + r, cy + r],
+    ];
+    for (const [px, py] of corners) {
+      const tile = this.getTile(Math.floor(px), Math.floor(py));
+      if (tile !== TILE.FURNITURE && isSolidTile(tile)) {
+        return true;
+      }
+    }
+    for (const f of this.furniture) {
+      if (!f.solid || !f.hitbox) continue;
+      const hb = f.hitbox;
+      if (cx + r > hb.minX && cx - r < hb.maxX && cy + r > hb.minY && cy - r < hb.maxY) {
+        return true;
+      }
+    }
+    return false;
   }
 }
 
@@ -1118,8 +1145,11 @@ export function generateDungeon(depth = 1, options = {}) {
       y: p.y,
       w: p.w,
       h: p.h,
-      cx: p.x + p.w / 2,
-      cy: p.y + p.h / 2,
+      offsetX: p.offsetX || 0,
+      offsetY: p.offsetY || 0,
+      hitbox: p.hitbox || null,
+      cx: p.x + p.w / 2 + (p.offsetX || 0),
+      cy: p.y + p.h / 2 + (p.offsetY || 0),
       key: p.key,
       label: entry.label,
       roomName: entry.zone.name,
