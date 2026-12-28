@@ -73,6 +73,10 @@ export class Player {
     this.fieldRepairCooldown = 0;
     this.barrageCooldown = 0;
 
+    // Extensible cooldown & buff maps for any additional heroes (Solana & future Periodicals)
+    this.cooldowns = {};
+    this.buffs = {};
+
     this.shieldTimer = 0;
     this.shieldCharges = 0;
     this.metamagicTimer = 0;
@@ -133,6 +137,28 @@ export class Player {
     return getRenownRank(this.renown, this.heroId);
   }
 
+  getCooldown(key) {
+    if (!key) return 0;
+    if (typeof this[key] === 'number') return this[key];
+    return this.cooldowns[key] || 0;
+  }
+
+  setCooldown(key, value) {
+    if (!key) return;
+    if (typeof this[key] === 'number') {
+      this[key] = value;
+    } else {
+      this.cooldowns[key] = value;
+    }
+  }
+
+  isStateActive(activeKey, companion = null) {
+    if (!activeKey) return false;
+    if (activeKey === 'k9Active') return Boolean(companion && !companion.dead);
+    if (typeof this[activeKey] === 'boolean') return this[activeKey];
+    return (this.buffs[activeKey] || 0) > 0;
+  }
+
   addRenown(amount) {
     if (amount <= 0) return { gained: 0, rankedUp: false, rankTitle: this.renownRank };
     const beforeRank = this.renownRank;
@@ -183,6 +209,17 @@ export class Player {
     if (this.barrageCooldown > 0) this.barrageCooldown = Math.max(0, this.barrageCooldown - dt);
     if (this.disengageCooldown > 0) this.disengageCooldown = Math.max(0, this.disengageCooldown - dt);
 
+    for (const k of Object.keys(this.cooldowns)) {
+      if (this.cooldowns[k] > 0) {
+        this.cooldowns[k] = Math.max(0, this.cooldowns[k] - dt);
+      }
+    }
+    for (const k of Object.keys(this.buffs)) {
+      if (this.buffs[k] > 0) {
+        this.buffs[k] = Math.max(0, this.buffs[k] - dt);
+      }
+    }
+
     if (this.shieldTimer > 0) {
       this.shieldTimer = Math.max(0, this.shieldTimer - dt);
       if (this.shieldTimer === 0) this.shieldCharges = 0;
@@ -197,7 +234,7 @@ export class Player {
 
     // Slow ambient mana trickle so Mana Vials & Resting with Rations genuinely matter
     if (!this.isIncapacitated && this.mp < this.maxMp) {
-      const regen = this.heroId === 'corval' ? 0.35 : 0.32;
+      const regen = this.hero.stats.mpRegen ?? 0.34;
       this.mp = Math.min(this.maxMp, this.mp + regen * dt);
     }
 
@@ -298,7 +335,8 @@ export class Player {
   rollDamage() {
     const base =
       this.minDamage + Math.floor(Math.random() * (this.maxDamage - this.minDamage + 1));
-    const critChance = Math.min(0.45, (this.heroId === 'corval' ? 0.2 : 0.18) + (this.level - 1) * 0.02);
+    const baseCrit = this.hero.stats.baseCrit ?? 0.18;
+    const critChance = Math.min(0.45, baseCrit + (this.level - 1) * 0.02);
     const crit = Math.random() < critChance;
     return {
       amount: crit ? Math.round(base * 1.6) : base,
@@ -420,6 +458,9 @@ export class Player {
     this.brandingShotCooldown = 0;
     this.fieldRepairCooldown = 0;
     this.barrageCooldown = 0;
+    for (const k of Object.keys(this.cooldowns)) {
+      this.cooldowns[k] = 0;
+    }
 
     return { alreadyFull: false, hpGain, mpGain };
   }
@@ -433,8 +474,8 @@ export class Player {
       this.xp -= this.xpToNext;
       this.level += 1;
       this.xpToNext = xpRequiredForNextLevel(this.level);
-      this.maxHp += this.heroId === 'wizbang' ? 20 : 12;
-      this.maxMp += this.heroId === 'corval' ? 14 : 8;
+      this.maxHp += this.hero.stats.hpPerLevel ?? 14;
+      this.maxMp += this.hero.stats.mpPerLevel ?? 10;
       if (this.maxSp > 0) {
         this.maxSp = Math.min(12, this.maxSp + 1);
       }

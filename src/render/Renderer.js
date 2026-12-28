@@ -360,9 +360,9 @@ export class Renderer {
       const cx = hoverTile.worldX - cam.x;
       const cy = hoverTile.worldY - cam.y;
       const aimDistPx = Math.hypot(cx - px, cy - py);
-      const isCorval = player.heroId === 'corval';
-      const lineStroke = isCorval ? 'rgba(182, 130, 255, 0.24)' : 'rgba(244, 188, 86, 0.24)';
-      const ringStroke = isCorval ? 'rgba(204, 160, 255, 0.62)' : 'rgba(255, 210, 114, 0.65)';
+      const reticle = (player.hero && player.hero.reticle) || {};
+      const lineStroke = reticle.line || 'rgba(244, 188, 86, 0.24)';
+      const ringStroke = reticle.ring || 'rgba(255, 210, 114, 0.65)';
 
       ctx.save();
       if (aimDistPx > tileSize * 0.45) {
@@ -2409,6 +2409,29 @@ export class Renderer {
         ctx.lineWidth = 3.2 * (1 - t) + 1;
         ctx.beginPath();
         ctx.arc(px, py, radius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      } else if (fx.kind === 'melee_slash') {
+        const px = fx.x * tileSize - cam.x;
+        const py = fx.y * tileSize - cam.y;
+        const r = (fx.radius || 1.45) * tileSize;
+        const arc = fx.arc || 1.5;
+        const startA = fx.angle - arc * 0.5;
+        const endA = fx.angle + arc * 0.5;
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.strokeStyle = fx.color || '#f4dc9c';
+        ctx.lineWidth = Math.max(2, (1 - progress) * 10);
+        ctx.lineCap = 'round';
+        ctx.globalAlpha = alpha * 0.92;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * (0.76 + progress * 0.24), startA, endA);
+        ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = Math.max(1, (1 - progress) * 3.5);
+        ctx.globalAlpha = alpha * 0.78;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * (0.8 + progress * 0.2), startA + arc * 0.1, endA - arc * 0.1);
         ctx.stroke();
         ctx.restore();
       } else if (fx.kind === 'impact') {

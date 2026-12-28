@@ -1,4 +1,4 @@
-import { getPortraitSpec, ITEM_MANIFEST } from '../assets/tileManifest.js';
+import { getPortraitSpec, HERO_MANIFEST, ITEM_MANIFEST } from '../assets/tileManifest.js';
 import {
   getResurrectionCost,
   getShopItemPrice,
@@ -329,166 +329,175 @@ export class HUD {
   }
 
   renderHeroOptions(heroes, assets, activeHeroId) {
-    this.el.heroGrid.innerHTML = '';
-    for (const hero of heroes) {
-      const card = document.createElement('button');
-      card.type = 'button';
-      card.className = `hero-card ${hero.id === activeHeroId ? 'hero-card--active' : ''}`;
-      card.dataset.heroId = hero.id;
+    this._heroOptions = heroes;
+    this._heroAssets = assets;
+    this._activeHeroId = activeHeroId;
+    if (!this._previewHeroId || !heroes.some((h) => h.id === this._previewHeroId)) {
+      this._previewHeroId = activeHeroId || (heroes[0] && heroes[0].id);
+    }
 
+    this.el.heroGrid.innerHTML = '';
+    this.el.heroGrid.classList.add('hero-selector-layout');
+
+    const rosterPane = document.createElement('div');
+    rosterPane.className = 'hero-roster-pane';
+
+    const rosterTitle = document.createElement('div');
+    rosterTitle.className = 'hero-roster-title';
+    rosterTitle.textContent = `Roster (${heroes.length})`;
+    rosterPane.appendChild(rosterTitle);
+
+    const rosterList = document.createElement('div');
+    rosterList.className = 'hero-roster-list';
+    rosterPane.appendChild(rosterList);
+
+    const previewPane = document.createElement('div');
+    previewPane.className = 'hero-preview-pane';
+
+    this.el.heroGrid.appendChild(rosterPane);
+    this.el.heroGrid.appendChild(previewPane);
+
+    this._heroRosterList = rosterList;
+    this._heroPreviewPane = previewPane;
+
+    for (const hero of heroes) {
       const portraitSpec = getPortraitSpec(hero.id);
       const previewUrl = (portraitSpec && portraitSpec.path) || assets.getHeroPreviewDataUrl(hero.id);
 
-      card.innerHTML = `
-        <div class="hero-token-frame">
-          <img src="${previewUrl}" alt="${hero.fullName} portrait" class="hero-token-img" />
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.className = `hero-roster-item ${hero.id === this._previewHeroId ? 'hero-roster-item--selected' : ''} ${hero.id === activeHeroId ? 'hero-roster-item--active' : ''}`;
+      item.dataset.heroId = hero.id;
+      item.innerHTML = `
+        <div class="hero-roster-avatar">
+          <img src="${previewUrl}" alt="${hero.fullName} portrait" class="hero-roster-avatar-img" />
         </div>
-        <div class="hero-info">
-          <div class="hero-name">${hero.fullName}</div>
-          <div class="hero-class">${hero.classTitle}</div>
-          <p class="hero-bio">${hero.bio}</p>
-          <div class="hero-stats-row">
-            <span class="hero-stat hero-stat--hp">HP ${hero.stats.maxHp}</span>
-            <span class="hero-stat hero-stat--mp">MP ${hero.stats.maxMp}</span>
-            <span class="hero-stat">${hero.attack.name}</span>
-          </div>
-          <span class="hero-choose-cta">Play as ${hero.name}</span>
+        <div class="hero-roster-meta">
+          <div class="hero-roster-name">${hero.name}</div>
+          <div class="hero-roster-role">${hero.roleTag || hero.classTitle}</div>
         </div>
       `;
 
-      card.addEventListener('click', () => {
+      item.addEventListener('click', () => {
+        this._previewHeroId = hero.id;
+        this._renderHeroPreview();
+      });
+      item.addEventListener('dblclick', () => {
         this.callbacks.onSelectHero(hero.id);
       });
 
-      this.el.heroGrid.appendChild(card);
+      rosterList.appendChild(item);
+    }
+
+    this._renderHeroPreview();
+  }
+
+  _renderHeroPreview() {
+    if (!this._heroPreviewPane || !this._heroOptions) return;
+    const hero =
+      this._heroOptions.find((h) => h.id === this._previewHeroId) || this._heroOptions[0];
+    if (!hero) return;
+
+    const portraitSpec = getPortraitSpec(hero.id);
+    const previewUrl =
+      (portraitSpec && portraitSpec.path) ||
+      (this._heroAssets ? this._heroAssets.getHeroPreviewDataUrl(hero.id) : '');
+
+    if (this._heroRosterList) {
+      this._heroRosterList.querySelectorAll('.hero-roster-item').forEach((btn) => {
+        btn.classList.toggle('hero-roster-item--selected', btn.dataset.heroId === hero.id);
+        btn.classList.toggle('hero-roster-item--active', btn.dataset.heroId === this._activeHeroId);
+      });
+    }
+
+    const kitChips = (hero.hotbarSlots || [])
+      .map(
+        (slot) => `
+        <span class="hero-kit-chip" title="${slot.title}">
+          <span class="${slot.iconClass} hero-kit-icon" aria-hidden="true"></span>
+          <span class="hero-kit-label">${slot.label}</span>
+        </span>`
+      )
+      .join('');
+
+    const familiarChip = hero.familiar
+      ? `<span class="hero-stat hero-stat--familiar">Familiar: ${hero.familiar.name}</span>`
+      : '';
+
+    this._heroPreviewPane.innerHTML = `
+      <div class="hero-preview-top">
+        <div class="hero-preview-portrait-stage">
+          <img src="${previewUrl}" alt="${hero.fullName} portrait" class="hero-preview-portrait" />
+          <img src="./assets/ui/rpg_kit/hp-bar-1.png" alt="" aria-hidden="true" class="hero-preview-pedestal" />
+        </div>
+        <div class="hero-preview-heading">
+          <div class="hero-preview-name">${hero.fullName}</div>
+          <div class="hero-preview-class">${hero.classTitle}</div>
+          <div class="hero-stats-row hero-stats-row--left">
+            <span class="hero-stat hero-stat--hp">HP ${hero.stats.maxHp}</span>
+            <span class="hero-stat hero-stat--mp">MP ${hero.stats.maxMp}</span>
+            <span class="hero-stat">${hero.attack.name}</span>
+            ${familiarChip}
+          </div>
+          <p class="hero-preview-bio">${hero.bio}</p>
+        </div>
+      </div>
+      <div class="hero-preview-kit">
+        <div class="hero-preview-kit-title">Abilities &amp; Kit</div>
+        <div class="hero-kit-grid">${kitChips}</div>
+      </div>
+      <div class="hero-preview-actions">
+        <button type="button" class="hero-choose-cta hero-preview-play-btn" data-hero-id="${hero.id}">
+          Play as ${hero.name}
+        </button>
+      </div>
+    `;
+
+    const playBtn = this._heroPreviewPane.querySelector('.hero-preview-play-btn');
+    if (playBtn) {
+      playBtn.addEventListener('click', () => {
+        this.callbacks.onSelectHero(hero.id);
+      });
     }
   }
 
   setActiveHero(hero) {
-    const isCorval = hero.id === 'corval';
     this._prev = {};
-    this.el.heroBadge.textContent = isCorval
-      ? 'Corval — Aberrant Mind'
-      : 'Wizbang — Battle Smith';
-    this.el.spPill.classList.toggle('hidden', !isCorval);
-
-    this.el.mpSlot.title = isCorval
-      ? 'Drink Mana Potion — Restores MP & +2 Sorcery Points via Bloodwell Vial +2 (2)'
-      : 'Drink Sapphire Power Vial — Restores 55% MP (2)';
-
-    const slotConfigs = isCorval
-      ? [
-          {
-            slot: this.el.slot3,
-            icon: this.el.slot3Icon,
-            tag: this.el.slot3Tag,
-            iconClass: 'skill-icon skill-icon--shove',
-            label: 'Shove',
-            title: 'Telekinetic Shove — 10 MP · 4.5s CD: Push constructs back & break Grapple (3)',
-          },
-          {
-            slot: this.el.slot4,
-            icon: this.el.slot4Icon,
-            tag: this.el.slot4Tag,
-            iconClass: 'skill-icon skill-icon--shield',
-            label: 'Shield',
-            title: 'Shield — 20 MP · 12s CD: Dark purple arcane barrier absorbs 2 strikes & blocks stun/grapple (4)',
-          },
-          {
-            slot: this.el.slot5,
-            icon: this.el.slot5Icon,
-            tag: this.el.slot5Tag,
-            iconClass: 'skill-icon skill-icon--wither',
-            label: 'Wither',
-            title: 'Wither and Bloom — Unlocks at Level 2 · 28 MP · 9s CD: Smoky necrotic AoE that siphons HP from withered foes (5)',
-          },
-          {
-            slot: this.el.slot6,
-            icon: this.el.slot6Icon,
-            tag: this.el.slot6Tag,
-            iconClass: 'skill-icon skill-icon--misty',
-            label: 'Blink',
-            title: 'Misty Step — Unlocks at Level 3 · 18 MP · 6s CD: Dissolve into dark purple smoke & blink toward cursor (6)',
-          },
-          {
-            slot: this.el.slot7,
-            icon: this.el.slot7Icon,
-            tag: this.el.slot7Tag,
-            iconClass: 'skill-icon skill-icon--meta',
-            label: 'Meta',
-            title: 'Metamagic Surge — Unlocks at Level 4 · 2 SP · 14s CD: 6s of Twinned Mind Sliver/Enervation & Quickened cooldowns (7)',
-          },
-          {
-            slot: this.el.slot8,
-            icon: this.el.slot8Icon,
-            tag: this.el.slot8Tag,
-            iconClass: 'skill-icon skill-icon--drain',
-            label: 'Drain',
-            title: 'Enervation — Unlocks at Level 5 · 34 MP · 11s CD: Smoky purple necrotic tether that drains 35% damage as HP (8)',
-          },
-        ]
-      : [
-          {
-            slot: this.el.slot3,
-            icon: this.el.slot3Icon,
-            tag: this.el.slot3Tag,
-            iconClass: 'skill-icon skill-icon--k9-deploy',
-            label: 'K-9',
-            title: 'Deploy K-9 (Attack Whistle) — 16 MP · 14s CD: Summons Steel Defender K-9 to fight for 28s (3)',
-          },
-          {
-            slot: this.el.slot4,
-            icon: this.el.slot4Icon,
-            tag: this.el.slot4Tag,
-            iconClass: 'skill-icon skill-icon--k9-ride',
-            label: 'Ride',
-            title: 'Mount K-9 (Ride & Fire) — 14 MP · 16s CD: +48% Speed, +20% Fire Rate & Deflect Attack for 13s (4)',
-          },
-          {
-            slot: this.el.slot5,
-            icon: this.el.slot5Icon,
-            tag: this.el.slot5Tag,
-            iconClass: 'skill-icon skill-icon--double-tap',
-            label: 'Burst',
-            title: 'Double Tap — Unlocks at Level 2 · 16 MP · 5s CD: Fan the Revolver for a 3-round high-crit burst (5)',
-          },
-          {
-            slot: this.el.slot6,
-            icon: this.el.slot6Icon,
-            tag: this.el.slot6Tag,
-            iconClass: 'skill-icon skill-icon--branding-shot',
-            label: 'Brand',
-            title: 'Branding Shot — Unlocks at Level 3 · 20 MP · 7.5s CD: Incendiary splash round; Branded foes take +25% damage (6)',
-          },
-          {
-            slot: this.el.slot7,
-            icon: this.el.slot7Icon,
-            tag: this.el.slot7Tag,
-            iconClass: 'skill-icon skill-icon--field-repair',
-            label: 'Repair',
-            title: 'K-9 Repair & Arcane Jolt — Unlocks at Level 4 · 22 MP · 13s CD: Restores 28% HP & blasts nearby foes back (7)',
-          },
-          {
-            slot: this.el.slot8,
-            icon: this.el.slot8Icon,
-            tag: this.el.slot8Tag,
-            iconClass: 'skill-icon skill-icon--barrage',
-            label: 'Volley',
-            title: 'Conjure Barrage — Unlocks at Level 5 · 30 MP · 10.5s CD: Thunderous 7-slug scattergun cone (8)',
-          },
-        ];
-
     this._activeHero = hero;
-    for (const cfg of slotConfigs) {
-      cfg.slot.classList.remove('hidden');
-      cfg.slot.dataset.baseTitle = cfg.title.replace(/\s*\(\d+\)\s*$/, '');
-      cfg.icon.className = cfg.iconClass;
-      cfg.tag.textContent = cfg.label;
+    this._activeHeroId = hero.id;
+    this._previewHeroId = hero.id;
+
+    this.el.heroBadge.textContent = hero.badgeTitle || `${hero.name} — ${hero.classTitle}`;
+    this.el.spPill.classList.toggle('hidden', !(hero.stats && hero.stats.maxSp > 0));
+
+    const slotDomMap = {
+      '3': { slot: this.el.slot3, icon: this.el.slot3Icon, tag: this.el.slot3Tag },
+      '4': { slot: this.el.slot4, icon: this.el.slot4Icon, tag: this.el.slot4Tag },
+      '5': { slot: this.el.slot5, icon: this.el.slot5Icon, tag: this.el.slot5Tag },
+      '6': { slot: this.el.slot6, icon: this.el.slot6Icon, tag: this.el.slot6Tag },
+      '7': { slot: this.el.slot7, icon: this.el.slot7Icon, tag: this.el.slot7Tag },
+      '8': { slot: this.el.slot8, icon: this.el.slot8Icon, tag: this.el.slot8Tag },
+    };
+
+    const configuredNums = new Set();
+    for (const cfg of hero.hotbarSlots || []) {
+      const dom = slotDomMap[cfg.slotNum];
+      if (!dom) continue;
+      configuredNums.add(cfg.slotNum);
+      dom.slot.classList.remove('hidden');
+      dom.slot.dataset.baseTitle = cfg.title.replace(/\s*\(\d+\)\s*$/, '');
+      dom.icon.className = cfg.iconClass;
+      dom.tag.textContent = cfg.label;
     }
+    for (const [num, dom] of Object.entries(slotDomMap)) {
+      if (!configuredNums.has(num)) {
+        dom.slot.classList.add('hidden');
+      }
+    }
+
     this.el.hpSlot.dataset.baseTitle = 'Drink Health Potion';
-    this.el.mpSlot.dataset.baseTitle = isCorval
-      ? 'Drink Mana Potion — Restores MP & +2 Sorcery Points via Bloodwell Vial +2'
-      : 'Drink Sapphire Power Vial — Restores 55% MP';
+    this.el.mpSlot.dataset.baseTitle =
+      hero.mpPotionTooltip || 'Drink Mana Potion — Restores 55% MP';
     this.updateHotbarBindings(this._hotbarBinds);
 
     this.el.controlsStrip.innerHTML =
@@ -508,10 +517,8 @@ export class HUD {
       }
     }
 
-    // Highlight active card in hero modal
-    this.el.heroGrid.querySelectorAll('.hero-card').forEach((card) => {
-      card.classList.toggle('hero-card--active', card.dataset.heroId === hero.id);
-    });
+    // Sync active highlight & preview in Hero Selector modal
+    this._renderHeroPreview();
   }
 
   renderAssetStatus(statusList) {
@@ -761,36 +768,19 @@ export class HUD {
       this.el.mpCount.textContent = mpCount;
     }
 
-    // Live ability cooldowns, active buff glows, and level-lock overlays
-    if (player.heroId === 'corval') {
-      this._syncCooldown('3', this.el.slot3, this.el.cd3, player.shoveCooldown, false);
-      this._syncCooldown('4', this.el.slot4, this.el.cd4, player.shieldCooldown, player.hasShieldWard);
-      this._syncCooldown('5', this.el.slot5, this.el.cd5, player.novaCooldown, false);
-      this._syncCooldown('6', this.el.slot6, this.el.cd6, player.mistyStepCooldown, false);
-      this._syncCooldown('7', this.el.slot7, this.el.cd7, player.metamagicCooldown, player.hasMetamagic);
-      this._syncCooldown('8', this.el.slot8, this.el.cd8, player.enervationCooldown, false);
-
-      this._syncLock('3', this.el.slot3, this.el.lock3, true, 1);
-      this._syncLock('4', this.el.slot4, this.el.lock4, player.isAbilityUnlocked('protectiveWings'), player.getAbilityUnlockLevel('protectiveWings'));
-      this._syncLock('5', this.el.slot5, this.el.lock5, player.isAbilityUnlocked('witherBloom'), player.getAbilityUnlockLevel('witherBloom'));
-      this._syncLock('6', this.el.slot6, this.el.lock6, player.isAbilityUnlocked('mistyStep'), player.getAbilityUnlockLevel('mistyStep'));
-      this._syncLock('7', this.el.slot7, this.el.lock7, player.isAbilityUnlocked('metamagic'), player.getAbilityUnlockLevel('metamagic'));
-      this._syncLock('8', this.el.slot8, this.el.lock8, player.isAbilityUnlocked('enervation'), player.getAbilityUnlockLevel('enervation'));
-    } else {
-      const k9Active = Boolean(companion && !companion.dead);
-      this._syncCooldown('3', this.el.slot3, this.el.cd3, player.k9DeployCooldown, k9Active);
-      this._syncCooldown('4', this.el.slot4, this.el.cd4, player.k9MountCooldown, player.isMounted);
-      this._syncCooldown('5', this.el.slot5, this.el.cd5, player.doubleTapCooldown, false);
-      this._syncCooldown('6', this.el.slot6, this.el.cd6, player.brandingShotCooldown, false);
-      this._syncCooldown('7', this.el.slot7, this.el.cd7, player.fieldRepairCooldown, false);
-      this._syncCooldown('8', this.el.slot8, this.el.cd8, player.barrageCooldown, false);
-
-      this._syncLock('3', this.el.slot3, this.el.lock3, player.isAbilityUnlocked('deployK9'), player.getAbilityUnlockLevel('deployK9'));
-      this._syncLock('4', this.el.slot4, this.el.lock4, player.isAbilityUnlocked('mountK9'), player.getAbilityUnlockLevel('mountK9'));
-      this._syncLock('5', this.el.slot5, this.el.lock5, player.isAbilityUnlocked('doubleTap'), player.getAbilityUnlockLevel('doubleTap'));
-      this._syncLock('6', this.el.slot6, this.el.lock6, player.isAbilityUnlocked('brandingShot'), player.getAbilityUnlockLevel('brandingShot'));
-      this._syncLock('7', this.el.slot7, this.el.lock7, player.isAbilityUnlocked('fieldRepair'), player.getAbilityUnlockLevel('fieldRepair'));
-      this._syncLock('8', this.el.slot8, this.el.lock8, player.isAbilityUnlocked('conjureBarrage'), player.getAbilityUnlockLevel('conjureBarrage'));
+    // Live ability cooldowns, active buff glows, and level-lock overlays (data-driven per hero)
+    const hotbarSlots = (player.hero && player.hero.hotbarSlots) || [];
+    for (const cfg of hotbarSlots) {
+      const key = String(cfg.slotNum);
+      const slotEl = this.el[`slot${key}`];
+      const cdEl = this.el[`cd${key}`];
+      const lockEl = this.el[`lock${key}`];
+      const cdVal = cfg.cooldownKey ? player.getCooldown(cfg.cooldownKey) : 0;
+      const active = cfg.activeKey ? player.isStateActive(cfg.activeKey, companion) : false;
+      this._syncCooldown(key, slotEl, cdEl, cdVal, active);
+      const unlocked = cfg.abilityId ? player.isAbilityUnlocked(cfg.abilityId) : true;
+      const reqLvl = cfg.abilityId ? player.getAbilityUnlockLevel(cfg.abilityId) : 1;
+      this._syncLock(key, slotEl, lockEl, unlocked, reqLvl);
     }
 
     const minimapTitle =
@@ -1285,8 +1275,8 @@ export class HUD {
   }
 
   _getKeybindSlotMeta(hero) {
-    const isCorval = !hero || hero.id === 'corval';
-    return [
+    const activeHero = hero || HERO_MANIFEST.corval;
+    const baseSlots = [
       {
         id: 'slot1',
         name: 'Health Potion',
@@ -1295,47 +1285,18 @@ export class HUD {
       },
       {
         id: 'slot2',
-        name: isCorval ? 'Mana Potion' : 'Sapphire Power Vial',
-        sub: isCorval ? 'Restores MP & +2 SP' : 'Restores 55% MP',
+        name: activeHero.mpPotionName || 'Mana Potion',
+        sub: activeHero.mpPotionSub || 'Restores 55% MP',
         iconClass: 'potion-icon potion-icon--mp',
       },
-      {
-        id: 'slot3',
-        name: isCorval ? 'Telekinetic Shove' : 'Deploy K-9',
-        sub: isCorval ? 'Lvl 1 · Knockback & Break Grapple' : 'Lvl 1 · Steel Defender (28s)',
-        iconClass: isCorval ? 'skill-icon skill-icon--shove' : 'skill-icon skill-icon--k9-deploy',
-      },
-      {
-        id: 'slot4',
-        name: isCorval ? 'Shield' : 'Ride & Fire',
-        sub: isCorval ? 'Lvl 1 · 2-Hit Arcane Barrier' : 'Lvl 1 · Mount K-9 (13s)',
-        iconClass: isCorval ? 'skill-icon skill-icon--shield' : 'skill-icon skill-icon--k9-ride',
-      },
-      {
-        id: 'slot5',
-        name: isCorval ? 'Wither and Bloom' : 'Double Tap',
-        sub: isCorval ? 'Lvl 2 · Necrotic AoE + Heal' : 'Lvl 2 · 3-Round Burst',
-        iconClass: isCorval ? 'skill-icon skill-icon--wither' : 'skill-icon skill-icon--double-tap',
-      },
-      {
-        id: 'slot6',
-        name: isCorval ? 'Misty Step' : 'Branding Shot',
-        sub: isCorval ? 'Lvl 3 · Smoky Blink to Cursor' : 'Lvl 3 · Incendiary Brand Blast',
-        iconClass: isCorval ? 'skill-icon skill-icon--misty' : 'skill-icon skill-icon--branding-shot',
-      },
-      {
-        id: 'slot7',
-        name: isCorval ? 'Metamagic Surge' : 'K-9 Repair & Jolt',
-        sub: isCorval ? 'Lvl 4 · Twinned & Quickened' : 'Lvl 4 · Heal + Force Jolt',
-        iconClass: isCorval ? 'skill-icon skill-icon--meta' : 'skill-icon skill-icon--field-repair',
-      },
-      {
-        id: 'slot8',
-        name: isCorval ? 'Enervation' : 'Conjure Barrage',
-        sub: isCorval ? 'Lvl 5 · Necrotic Life-Drain' : 'Lvl 5 · 7-Slug Scattergun Cone',
-        iconClass: isCorval ? 'skill-icon skill-icon--drain' : 'skill-icon skill-icon--barrage',
-      },
     ];
+    const abilitySlots = (activeHero.hotbarSlots || []).map((cfg) => ({
+      id: `slot${cfg.slotNum}`,
+      name: cfg.keybindName || cfg.label || `Ability ${cfg.slotNum}`,
+      sub: cfg.keybindSub || cfg.title || '',
+      iconClass: cfg.iconClass || 'skill-icon',
+    }));
+    return [...baseSlots, ...abilitySlots];
   }
 
   _stopKeybindCapture() {

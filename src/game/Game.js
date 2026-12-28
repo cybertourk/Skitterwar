@@ -148,7 +148,26 @@ export class Game {
       if (onComplete) onComplete();
       return;
     }
-    const script = CUTSCENES[heroKey] || CUTSCENES[`${baseKey}_corval`];
+    let script = CUTSCENES[heroKey] || CUTSCENES[baseKey];
+    if (!script && baseKey === 'intro') {
+      const hero = this.player.hero;
+      script = [
+        {
+          speaker: 'npc',
+          portraitKey: 'aivenmore',
+          name: 'Great Reader A’lai Aivenmore',
+          role: 'Great Reader of Candlekeep',
+          text: `Step forward, ${hero.name}. The council has tasked the Peculiar Periodicals with clearing the Skitterwidget brood nests infesting the vaults beneath the Inner Ward.`,
+        },
+        {
+          speaker: 'player',
+          portraitKey: hero.id,
+          name: hero.fullName,
+          role: hero.classTitle,
+          text: `Understood, Great Reader. I’ll clear the nests and keep an eye out for anything the Avowed want recovered.`,
+        },
+      ];
+    }
     if (!script) {
       if (onComplete) onComplete();
       return;
@@ -720,40 +739,55 @@ export class Game {
     );
   }
 
+  _castHotbarSlot(slotNum) {
+    if (!this.player || this.player.isIncapacitated) return;
+    const slots = (this.player.hero && this.player.hero.hotbarSlots) || [];
+    const slotCfg = slots.find((s) => s.slotNum === String(slotNum));
+    if (!slotCfg) return;
+    this._castAbilityById(slotCfg.abilityId);
+  }
+
+  _castAbilityById(abilityId) {
+    const handlers = {
+      telekineticShove: () => this.castTelekineticShove(),
+      protectiveWings: () => this.castProtectiveWings(),
+      witherBloom: () => this.castHeroNova(),
+      mistyStep: () => this.castMistyStep(),
+      metamagic: () => this.castMetamagic(),
+      enervation: () => this.castEnervation(),
+      deployK9: () => this.castDeployK9(),
+      mountK9: () => this.castMountK9(),
+      doubleTap: () => this.castDoubleTap(),
+      brandingShot: () => this.castBrandingShot(),
+      fieldRepair: () => this.castFieldRepair(),
+      conjureBarrage: () => this.castConjureBarrage(),
+    };
+    const fn = handlers[abilityId];
+    if (fn) fn();
+  }
+
   castSlot3() {
-    if (this.player.isIncapacitated) return;
-    if (this.player.heroId === 'corval') this.castTelekineticShove();
-    else this.castDeployK9();
+    this._castHotbarSlot('3');
   }
 
   castSlot4() {
-    if (this.player.isIncapacitated) return;
-    if (this.player.heroId === 'corval') this.castProtectiveWings();
-    else this.castMountK9();
+    this._castHotbarSlot('4');
   }
 
   castSlot5() {
-    if (this.player.isIncapacitated) return;
-    if (this.player.heroId === 'corval') this.castHeroNova();
-    else this.castDoubleTap();
+    this._castHotbarSlot('5');
   }
 
   castSlot6() {
-    if (this.player.isIncapacitated) return;
-    if (this.player.heroId === 'corval') this.castMistyStep();
-    else this.castBrandingShot();
+    this._castHotbarSlot('6');
   }
 
   castSlot7() {
-    if (this.player.isIncapacitated) return;
-    if (this.player.heroId === 'corval') this.castMetamagic();
-    else this.castFieldRepair();
+    this._castHotbarSlot('7');
   }
 
   castSlot8() {
-    if (this.player.isIncapacitated) return;
-    if (this.player.heroId === 'corval') this.castEnervation();
-    else this.castConjureBarrage();
+    this._castHotbarSlot('8');
   }
 
   _getWizbangAimAngle() {
@@ -2343,6 +2377,60 @@ export class Game {
     }
   }
 
+  _performMeleeAttackAtAngle(angle) {
+    const spec = this.player.hero.attack || {};
+    const reach = this.player.attackRange || 1.75;
+    const arc = spec.arc || 1.55;
+    const halfArc = arc * 0.5;
+    const knockDist = spec.knockback ?? 0.35;
+
+    this.effects.push({
+      kind: 'melee_slash',
+      x: this.player.x,
+      y: this.player.y,
+      angle,
+      radius: reach,
+      arc,
+      color: spec.glowColor || spec.coreColor || '#f4dc9c',
+      life: 0.18,
+      maxLife: 0.18,
+    });
+
+    let struckAny = false;
+    for (const foe of this._getCombatTargets()) {
+      if (foe.dead) continue;
+      const dx = foe.x - this.player.x;
+      const dy = foe.y - this.player.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > reach + (foe.radius || 0.25)) continue;
+
+      let diff = Math.atan2(dy, dx) - angle;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      if (Math.abs(diff) > halfArc && dist > 0.65) continue;
+
+      const { amount, crit } = this.player.rollDamage();
+      this._damageEnemy(foe, amount, crit, spec.damageType || 'default');
+      if (!foe.dead && knockDist > 0 && foe.knockback) {
+        foe.knockback(dx, dy, knockDist, this.map);
+      }
+      this.effects.push({
+        kind: 'impact',
+        x: foe.x,
+        y: foe.y,
+        color: spec.glowColor || '#ffe29c',
+        smoky: false,
+        life: 0.18,
+        maxLife: 0.18,
+      });
+      struckAny = true;
+    }
+
+    if (struckAny) {
+      this.camera.triggerShake(3.2, 0.08);
+    }
+  }
+
   _fireHeroAttackAtAngle(angle) {
     if (this.player.attackCooldown > 0 || this.player.stunTimer > 0 || this.player.isIncapacitated) {
       return;
@@ -2356,6 +2444,12 @@ export class Game {
     this.player.attackCooldown = this.player.attackCooldownMax * cdScale;
     this.player.facingAngle = angle;
     this.player.castFlash = 0.16;
+
+    const spec = this.player.hero.attack || {};
+    if (spec.kind === 'melee') {
+      this._performMeleeAttackAtAngle(angle);
+      return;
+    }
 
     if (this.player.heroId === 'corval') {
       if (this.player.hasMetamagic) {
