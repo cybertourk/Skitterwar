@@ -347,10 +347,22 @@ export class Game {
 
     const modalOpen = this.hud.isAnyModalOpen();
 
-    // During live gameplay, hard-mapped E and custom hotbar bindings take priority
+    // During live gameplay, hard-mapped E, A/S/D Disengage, and custom hotbar bindings take priority
     if (!modalOpen && !this.player.isIncapacitated) {
       if (code === 'KeyE') {
         this.interactNearby(false);
+        return;
+      }
+      if (code === 'KeyA' || code === 'ArrowLeft') {
+        this.triggerDisengage('left');
+        return;
+      }
+      if (code === 'KeyS' || code === 'ArrowDown') {
+        this.triggerDisengage('back');
+        return;
+      }
+      if (code === 'KeyD' || code === 'ArrowRight') {
+        this.triggerDisengage('right');
         return;
       }
 
@@ -1741,11 +1753,17 @@ export class Game {
     }
 
     if (this.map.getTile(tx, ty) === TILE.DOOR_OPEN) {
-      const playerInside = this.player.tileX === tx && this.player.tileY === ty;
-      const enemyInside = this.enemies.some(
-        (e) => !e.dead && Math.floor(e.x) === tx && Math.floor(e.y) === ty
-      );
-      if (playerInside || enemyInside) {
+      const playerCenterInside = this.player.tileX === tx && this.player.tileY === ty;
+      const enemyBlocks = this.enemies.some((e) => {
+        if (e.dead) return false;
+        const r = e.radius || 0.25;
+        return e.x + r > tx && e.x - r < tx + 1 && e.y + r > ty && e.y - r < ty + 1;
+      });
+      if (playerCenterInside) {
+        this.hud.log('Step out of the doorway to close the door.', 'default');
+        return;
+      }
+      if (enemyBlocks) {
         this.hud.log('Something blocks the doorway.', 'default');
         return;
       }
@@ -1753,12 +1771,56 @@ export class Game {
 
     const result = this.map.toggleDoor(tx, ty);
     if (result) {
+      if (result === 'closed') {
+        // Gently slide the player's collision edge just clear of the closed door frame
+        if (this.player._collides(this.player.x, this.player.y, this.map)) {
+          const cleared = this._nudgeEntityClearOfDoor(this.player, tx, ty);
+          if (!cleared) {
+            // Defensive fallback: never allow closing a door to trap the player
+            this.map.setTile(tx, ty, TILE.DOOR_OPEN);
+            this.hud.log('Step back slightly to close the door.', 'default');
+            return;
+          }
+        }
+        if (this.companion && !this.companion.dead && this.companion._collides(this.companion.x, this.companion.y, this.map)) {
+          this._nudgeEntityClearOfDoor(this.companion, tx, ty);
+        }
+      }
       this._refreshVisibility(true);
       this.hud.log(
         result === 'opened' ? 'The heavy slate door swings open.' : 'You pull the slate door shut.',
         'default'
       );
     }
+  }
+
+  _nudgeEntityClearOfDoor(entity, tx, ty) {
+    const pad = (entity.radius || 0.23) + 0.04;
+    const candidates = [];
+    // Push out along whichever side of the door tile the entity is already standing on
+    if (entity.x < tx) {
+      candidates.push([tx - pad, entity.y]);
+    } else if (entity.x >= tx + 1) {
+      candidates.push([tx + 1 + pad, entity.y]);
+    }
+    if (entity.y < ty) {
+      candidates.push([entity.x, ty - pad]);
+    } else if (entity.y >= ty + 1) {
+      candidates.push([entity.x, ty + 1 + pad]);
+    }
+    // Diagonal corner clearance fallback
+    const pushX = entity.x < tx + 0.5 ? tx - pad : tx + 1 + pad;
+    const pushY = entity.y < ty + 0.5 ? ty - pad : ty + 1 + pad;
+    candidates.push([pushX, entity.y], [entity.x, pushY], [pushX, pushY]);
+
+    for (const [nx, ny] of candidates) {
+      if (!entity._collides(nx, ny, this.map)) {
+        entity.x = nx;
+        entity.y = ny;
+        return true;
+      }
+    }
+    return false;
   }
 
   _openLockedDoor(lock) {
@@ -2862,6 +2924,60 @@ export class Game {
     }
   }
 
+  triggerDisengage(direction) {
+    if (this.player.isIncapacitated || this.hud.isAnyModalOpen()) return;
+    const aim = this._getCursorAim();
+    const angle = aim.angle;
+    const fx = Math.cos(angle);
+    const fy = Math.sin(angle);
+    const rx = -fy;
+    const ry = fx;
+
+    let dx = 0;
+    let dy = 0;
+    if (direction === 'back') {
+      dx = -fx;
+      dy = -fy;
+    } else if (direction === 'left') {
+      dx = -rx;
+      dy = -ry;
+    } else if (direction === 'right') {
+      dx = rx;
+      dy = ry;
+    } else {
+      return;
+    }
+
+    const originX = this.player.x;
+    const originY = this.player.y;
+    if (!this.player.startDisengage(dx, dy)) return;
+
+    if (this.player.heroId === 'corval') {
+      this._spawnTenebrisSmoke(originX, originY, 6, {
+        angle: Math.atan2(-dy, -dx),
+        spread: 1.1,
+        speedMin: 0.6,
+        speedMax: 1.8,
+        sizeMin: 0.14,
+        sizeMax: 0.28,
+        lifeMin: 0.22,
+        lifeMax: 0.42,
+        embers: 2,
+      });
+    } else {
+      this.effects.push({
+        kind: 'impact',
+        x: originX,
+        y: originY,
+        color: this.player.isMounted ? '#7ee8ff' : '#ffd278',
+        smoky: false,
+        life: 0.22,
+        maxLife: 0.22,
+      });
+    }
+    this._spawnFloatingText(originX, originY - 0.62, 'DISENGAGE', '#e8d9bd', false);
+  }
+
   _updatePlayerMovement(dt) {
     this.player.path = [];
     this.player.targetEnemy = null;
@@ -2871,30 +2987,35 @@ export class Game {
       this.player.facingAngle = aim.angle;
     }
 
-    const { forward, strafe } = this.input.getCursorMovementInput();
-    if (forward === 0 && strafe === 0) return;
-
-    // Avoid jittering/spinning directly under the cursor when walking straight forward into it
-    let effForward = forward;
-    if (effForward > 0 && strafe === 0 && aim.hasCursor && aim.dist <= 0.18) {
+    // Active Disengage dash (A / S / D) glides swiftly in the dash direction while preserving cursor aim
+    if (this.player.isDashing) {
+      const prevX = this.player.x;
+      const prevY = this.player.y;
+      this.player.updateDash(dt, this.map);
+      if (this.player.heroId === 'corval' && Math.random() < dt * 28) {
+        this._spawnTenebrisSmoke(prevX, prevY, 1, {
+          speedMin: 0.2,
+          speedMax: 0.7,
+          sizeMin: 0.12,
+          sizeMax: 0.22,
+          lifeMin: 0.18,
+          lifeMax: 0.3,
+          embers: 0,
+        });
+      }
       return;
     }
 
-    const angle = aim.angle;
-    const fx = Math.cos(angle);
-    const fy = Math.sin(angle);
-    // Right perpendicular to facing direction (in screen/world coordinates where +y is down)
-    const rx = -fy;
-    const ry = fx;
+    // W (or ArrowUp) moves forward toward the mouse cursor
+    const { forward } = this.input.getCursorMovementInput();
+    if (forward <= 0) return;
 
-    let vx = fx * effForward + rx * strafe;
-    let vy = fy * effForward + ry * strafe;
-    const len = Math.hypot(vx, vy);
-    if (len < 0.001) return;
-    vx /= len;
-    vy /= len;
+    // Avoid jittering/spinning directly under the cursor when walking straight forward into it
+    if (aim.hasCursor && aim.dist <= 0.18) return;
 
-    this.player.moveBy(vx, vy, dt, this.map, true);
+    const fx = Math.cos(aim.angle);
+    const fy = Math.sin(aim.angle);
+    this.player.moveBy(fx, fy, dt, this.map, true);
   }
 
   _collectNearbyLoot() {

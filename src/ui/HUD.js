@@ -479,7 +479,7 @@ export class HUD {
     this.updateHotbarBindings(this._hotbarBinds);
 
     this.el.controlsStrip.innerHTML =
-      '<span><kbd>Mouse</kbd> Aim &amp; <kbd>LMB</kbd> Fire</span><span><kbd>WASD</kbd> Move</span><span><kbd>E</kbd> Use</span><span><kbd>R</kbd> Rest</span><span><kbd>B</kbd> Books</span>';
+      '<span><kbd>LMB</kbd> Fire</span><span><kbd>W</kbd> Move</span><span><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Disengage</span><span><kbd>E</kbd> Use</span><span><kbd>R</kbd> Rest</span>';
 
     // Highlight active card in hero modal
     this.el.heroGrid.querySelectorAll('.hero-card').forEach((card) => {

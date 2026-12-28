@@ -77,6 +77,11 @@ export class Player {
     this.shieldCharges = 0;
     this.metamagicTimer = 0;
     this.mountedTimer = 0;
+    this.disengageCooldown = 0;
+    this.dashTimer = 0;
+    this.dashVx = 0;
+    this.dashVy = 0;
+    this.dashSpeed = 14.5;
 
     this.castFlash = 0;
     this.hitFlash = 0;
@@ -120,6 +125,10 @@ export class Player {
     return this.mountedTimer > 0 && !this.isIncapacitated;
   }
 
+  get isDashing() {
+    return this.dashTimer > 0 && !this.isIncapacitated;
+  }
+
   get renownRank() {
     return getRenownRank(this.renown, this.heroId);
   }
@@ -153,6 +162,8 @@ export class Player {
     this.grappleTimer = 0;
     this.stunTimer = 0;
     this.mountedTimer = 0;
+    this.dashTimer = 0;
+    this.disengageCooldown = 0;
   }
 
   updateTimers(dt) {
@@ -170,6 +181,7 @@ export class Player {
     if (this.brandingShotCooldown > 0) this.brandingShotCooldown = Math.max(0, this.brandingShotCooldown - dt);
     if (this.fieldRepairCooldown > 0) this.fieldRepairCooldown = Math.max(0, this.fieldRepairCooldown - dt);
     if (this.barrageCooldown > 0) this.barrageCooldown = Math.max(0, this.barrageCooldown - dt);
+    if (this.disengageCooldown > 0) this.disengageCooldown = Math.max(0, this.disengageCooldown - dt);
 
     if (this.shieldTimer > 0) {
       this.shieldTimer = Math.max(0, this.shieldTimer - dt);
@@ -193,6 +205,44 @@ export class Player {
     if (!this.isIncapacitated && this.maxSp > 0 && this.sp < this.maxSp) {
       this.sp = Math.min(this.maxSp, this.sp + 0.02 * dt);
     }
+  }
+
+  startDisengage(dirX, dirY) {
+    if (this.isIncapacitated || this.stunTimer > 0 || this.disengageCooldown > 0 || this.dashTimer > 0) {
+      return false;
+    }
+    const len = Math.hypot(dirX, dirY);
+    if (len < 0.001) return false;
+    this.dashVx = dirX / len;
+    this.dashVy = dirY / len;
+    this.dashTimer = 0.16;
+    this.disengageCooldown = 1.2;
+    this.invulnTimer = Math.max(this.invulnTimer, 0.24);
+    this.grappleTimer = 0;
+    return true;
+  }
+
+  updateDash(dt, map) {
+    if (this.dashTimer <= 0 || this.isIncapacitated) return false;
+    const stepDt = Math.min(dt, this.dashTimer);
+    this.dashTimer = Math.max(0, this.dashTimer - dt);
+
+    const mountBonus = this.isMounted ? 1.18 : 1.0;
+    const totalStep = this.dashSpeed * mountBonus * stepDt;
+    const subSteps = 2;
+    const subX = (this.dashVx * totalStep) / subSteps;
+    const subY = (this.dashVy * totalStep) / subSteps;
+
+    for (let i = 0; i < subSteps; i++) {
+      if (!this._collides(this.x + subX, this.y, map)) {
+        this.x += subX;
+      }
+      if (!this._collides(this.x, this.y + subY, map)) {
+        this.y += subY;
+      }
+    }
+    this.walkCycle += stepDt * 18;
+    return true;
   }
 
   moveBy(dx, dy, dt, map, preserveFacing = false) {
