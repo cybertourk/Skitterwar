@@ -2,28 +2,28 @@ import { findPath } from '../world/Pathfinding.js';
 import { isSolidTile } from '../world/TileTypes.js';
 
 /**
- * Solana's Conjure Animals summon — Feathered Velociraptor.
- * Hunts in coordinated packs using Pack Tactics (+25% damage & bonus crit
- * when an ally or fellow raptor threatens the same target) and smart A*
- * navigation that respects walls, closed doors, and solid furniture.
+ * Solana's Conjure Animals summon — Medium Feathered Deinonychus (CR 1).
+ * Hunts in coordinated packs using Pounce (brief stagger on lunge) and Pack
+ * Fury (+25% damage & bonus crit when an ally threatens the same prey) with
+ * smart A* navigation that respects walls, closed doors, and solid furniture.
  */
 export class SummonedBeast {
-  constructor(x, y, playerLevel = 1, duration = 32.0, packIndex = 0) {
-    this.kind = 'velociraptor';
-    this.name = 'Velociraptor';
+  constructor(x, y, playerLevel = 1, duration = 34.0, packIndex = 0) {
+    this.kind = 'deinonychus';
+    this.name = 'Deinonychus';
     this.packIndex = packIndex;
     this.x = x;
     this.y = y;
-    this.radius = 0.19;
-    this.facingAngle = (packIndex * Math.PI) / 2;
+    this.radius = 0.22;
+    this.facingAngle = (packIndex * Math.PI * 2) / 3;
 
-    this.maxHp = 26 + (playerLevel - 1) * 7;
+    this.maxHp = 36 + (playerLevel - 1) * 9;
     this.hp = this.maxHp;
-    this.speed = 6.1 + (packIndex % 2) * 0.25;
-    this.minDamage = 7 + (playerLevel - 1) * 2;
-    this.maxDamage = 12 + (playerLevel - 1) * 3;
-    this.attackRange = 0.88;
-    this.attackCooldownMax = 0.68;
+    this.speed = 6.2 + (packIndex % 2) * 0.25;
+    this.minDamage = 9 + (playerLevel - 1) * 2;
+    this.maxDamage = 15 + (playerLevel - 1) * 3;
+    this.attackRange = 0.96;
+    this.attackCooldownMax = 0.72;
     this.attackCooldown = 0.1 + packIndex * 0.06;
 
     this.life = duration;

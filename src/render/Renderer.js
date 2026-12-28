@@ -1700,110 +1700,59 @@ export class Renderer {
   _drawSummon(ctx, summon, cam, tileSize, timeSec = 0) {
     const px = summon.x * tileSize - cam.x;
     const py = summon.y * tileSize - cam.y;
-    const bob = Math.sin(summon.animPhase || timeSec * 12) * 1.3;
-    const tailWag = Math.sin((summon.animPhase || timeSec * 12) * 0.9) * 0.22;
+    const bob = Math.sin(summon.animPhase || timeSec * 12) * 1.4;
+    const sway = Math.sin((summon.animPhase || timeSec * 12) * 0.5) * 0.06;
     const fade = Math.min(1, summon.life / 0.8);
+    const kind = summon.kind || 'deinonychus';
+    const spec = getNpcSpriteSpec(kind);
+    const sprite = this.assets.getNpc(kind);
 
     ctx.save();
     ctx.globalAlpha = fade;
 
-    // Ground shadow
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.44)';
+    // Soft emerald-gold Pack ring beneath Deinonychus
+    ctx.strokeStyle = 'rgba(136, 228, 122, 0.52)';
+    ctx.lineWidth = 1.4;
     ctx.beginPath();
-    ctx.ellipse(px, py + tileSize * 0.16, tileSize * 0.24, tileSize * 0.14, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Soft emerald-gold Pack Tactics ring
-    ctx.strokeStyle = 'rgba(136, 228, 122, 0.55)';
-    ctx.lineWidth = 1.3;
-    ctx.beginPath();
-    ctx.arc(px, py, tileSize * 0.26, 0, Math.PI * 2);
+    ctx.arc(px, py, tileSize * 0.34, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Animated top-down feathered Velociraptor facing +X in local space
-    ctx.save();
-    ctx.translate(px, py + bob);
-    ctx.rotate(summon.facingAngle);
-    const s = tileSize * 0.021;
+    if (sprite) {
+      const lungePx = summon.biteFlash > 0 ? tileSize * 0.14 : 0;
+      const drawSize = tileSize * (spec.drawScale || 1.46);
+      ctx.save();
+      ctx.translate(
+        px + Math.cos(summon.facingAngle) * lungePx,
+        py + Math.sin(summon.facingAngle) * lungePx + bob
+      );
+      ctx.rotate(summon.facingAngle - (spec.facingOffset ?? HALF_PI) + sway);
+      ctx.drawImage(sprite, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
+      ctx.restore();
 
-    // Sweeping feathered tail
-    ctx.save();
-    ctx.rotate(tailWag);
-    ctx.strokeStyle = '#3d6e42';
-    ctx.lineWidth = 4.2 * s;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(-4 * s, 0);
-    ctx.quadraticCurveTo(-12 * s, 2.5 * s, -19 * s, -1 * s);
-    ctx.stroke();
-    ctx.strokeStyle = '#d4a648';
-    ctx.lineWidth = 2.0 * s;
-    ctx.beginPath();
-    ctx.moveTo(-13 * s, 1 * s);
-    ctx.lineTo(-20 * s, -1.5 * s);
-    ctx.stroke();
-    ctx.restore();
-
-    // Running clawed hind legs
-    const stride = Math.sin(summon.animPhase || timeSec * 12) * 3.4 * s;
-    ctx.fillStyle = '#4e7c44';
-    ctx.beginPath();
-    ctx.ellipse(-2 * s + stride, -5.8 * s, 3.6 * s, 2.1 * s, 0.3, 0, Math.PI * 2);
-    ctx.ellipse(-2 * s - stride, 5.8 * s, 3.6 * s, 2.1 * s, -0.3, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Sleek feathered body
-    ctx.fillStyle = summon.hitFlash > 0 ? '#ffffff' : '#58944c';
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 8.8 * s, 4.9 * s, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Golden-ochre back stripes
-    ctx.strokeStyle = '#e0b858';
-    ctx.lineWidth = 1.6 * s;
-    for (let k = -4; k <= 2; k += 3) {
+      if (summon.hitFlash > 0) {
+        ctx.fillStyle = 'rgba(255, 240, 210, 0.5)';
+        ctx.beginPath();
+        ctx.arc(px, py + bob, tileSize * 0.28, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else {
+      // Fallback circle if sprite hasn't loaded
+      ctx.fillStyle = summon.hitFlash > 0 ? '#ffffff' : '#6c8e4e';
       ctx.beginPath();
-      ctx.moveTo(k * s, -3.2 * s);
-      ctx.lineTo(k * s, 3.2 * s);
-      ctx.stroke();
+      ctx.arc(px, py + bob, tileSize * 0.24, 0, Math.PI * 2);
+      ctx.fill();
     }
 
-    // Feathered crest & snapping head
-    const lunge = summon.biteFlash > 0 ? 3.2 * s : 0;
-    ctx.fillStyle = summon.hitFlash > 0 ? '#ffffff' : '#6cb056';
-    ctx.beginPath();
-    ctx.ellipse(10.5 * s + lunge, 0, 5.2 * s, 3.1 * s, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Bright amber predator eyes
-    ctx.fillStyle = '#ffe46a';
-    ctx.beginPath();
-    ctx.arc(11.4 * s + lunge, -1.7 * s, 1.05 * s, 0, Math.PI * 2);
-    ctx.arc(11.4 * s + lunge, 1.7 * s, 1.05 * s, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Red-gold feather tuft on head
-    ctx.fillStyle = '#d96b38';
-    ctx.beginPath();
-    ctx.moveTo(7 * s + lunge, 0);
-    ctx.lineTo(3.5 * s + lunge, -2.2 * s);
-    ctx.lineTo(4.2 * s + lunge, 0);
-    ctx.lineTo(3.5 * s + lunge, 2.2 * s);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.restore();
-
-    // Compact HP + duration bars above raptor
-    const bw = 24;
+    // Compact HP + remaining duration bars above Deinonychus
+    const bw = 28;
     const bx = px - bw / 2;
-    const by = py - tileSize * 0.34;
+    const by = py - tileSize * 0.44;
     ctx.fillStyle = 'rgba(0, 0, 0, 0.78)';
-    ctx.fillRect(bx - 1, by - 1, bw + 2, 4);
+    ctx.fillRect(bx - 1, by - 1, bw + 2, 5);
     ctx.fillStyle = '#7be67a';
-    ctx.fillRect(bx, by, Math.max(0, (summon.hp / summon.maxHp) * bw), 2);
+    ctx.fillRect(bx, by, Math.max(0, (summon.hp / summon.maxHp) * bw), 2.5);
     ctx.fillStyle = '#e8c468';
-    ctx.fillRect(bx, by + 2.5, Math.max(0, (summon.life / summon.maxLife) * bw), 1.5);
+    ctx.fillRect(bx, by + 3, Math.max(0, (summon.life / summon.maxLife) * bw), 1.5);
 
     ctx.restore();
   }
@@ -2208,50 +2157,21 @@ export class Renderer {
       const cx = (crawl.startX + (crawl.crackX - crawl.startX) * moveFrac) * tileSize - cam.x;
       const cy = (crawl.startY + (crawl.crackY - crawl.startY) * moveFrac) * tileSize - cam.y;
       const dir = Math.atan2(crawl.crackY - crawl.startY, crawl.crackX - crawl.startX) + (t > 0.5 ? Math.PI : 0);
+      const kind = crawl.beastKind === 'rat' ? 'bramble' : 'spider';
+      const spec = getNpcSpriteSpec(kind);
+      const sprite = this.assets.getNpc(kind);
+      const scurrySway = Math.sin(timeSec * 28) * 0.14;
 
       ctx.save();
       ctx.translate(cx, cy);
-      ctx.rotate(dir);
-      const s = tileSize * 0.017;
-
-      if (crawl.beastKind === 'rat') {
-        ctx.strokeStyle = '#d9a9aa';
-        ctx.lineWidth = 1.6 * s;
-        ctx.beginPath();
-        ctx.moveTo(-5 * s, 0);
-        ctx.quadraticCurveTo(-11 * s, Math.sin(timeSec * 22) * 3 * s, -15 * s, 0);
-        ctx.stroke();
-        ctx.fillStyle = '#7c6d62';
-        ctx.beginPath();
-        ctx.ellipse(0, 0, 6.2 * s, 3.8 * s, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#f2a4b0';
-        ctx.beginPath();
-        ctx.arc(6.5 * s, 0, 1.3 * s, 0, Math.PI * 2);
-        ctx.fill();
+      if (sprite) {
+        const drawSize = tileSize * (spec.drawScale || 0.58);
+        ctx.rotate(dir - (spec.facingOffset ?? HALF_PI) + scurrySway);
+        ctx.drawImage(sprite, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
       } else {
-        // Scurrying 8-legged tiny druid spider
-        const legWave = Math.sin(timeSec * 26) * 2.2 * s;
-        ctx.strokeStyle = '#2d352e';
-        ctx.lineWidth = 1.5 * s;
-        for (let side of [-1, 1]) {
-          for (let k = -1.5; k <= 1.5; k += 1) {
-            const w = (k % 2 === 0 ? legWave : -legWave) * side;
-            ctx.beginPath();
-            ctx.moveTo(k * 2.2 * s, side * 2 * s);
-            ctx.lineTo(k * 3.8 * s + w, side * 7.8 * s);
-            ctx.stroke();
-          }
-        }
-        ctx.fillStyle = '#242b26';
+        ctx.fillStyle = crawl.beastKind === 'rat' ? '#7c6d62' : '#242b26';
         ctx.beginPath();
-        ctx.ellipse(-2.5 * s, 0, 4.2 * s, 3.5 * s, 0, 0, Math.PI * 2);
-        ctx.ellipse(3.4 * s, 0, 2.8 * s, 2.4 * s, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#9ef58e';
-        ctx.beginPath();
-        ctx.arc(5.1 * s, -1 * s, 0.8 * s, 0, Math.PI * 2);
-        ctx.arc(5.1 * s, 1 * s, 0.8 * s, 0, Math.PI * 2);
+        ctx.arc(0, 0, tileSize * 0.16, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();
@@ -2260,9 +2180,12 @@ export class Renderer {
 
     const stealthAlpha = player.isHiddenStep ? 0.42 : 1.0;
 
-    // Elemental Wild Shape: Fire Elemental or Earth Elemental live form!
+    // Elemental Wild Shape: Fire Elemental or Earth Elemental using uploaded Forgotten Adventures tokens!
     if (player.isElementalWildShaped && deathProgress === 0) {
       const isFire = player.isFireElemental;
+      const elemKind = isFire ? 'fire_elemental' : 'earth_elemental';
+      const spec = getNpcSpriteSpec(elemKind);
+      const sprite = this.assets.getNpc(elemKind);
       const frac =
         player.wildShapeMaxDuration > 0
           ? Math.max(0, Math.min(1, player.wildShapeTimer / player.wildShapeMaxDuration))
@@ -2271,16 +2194,16 @@ export class Renderer {
       ctx.save();
       ctx.globalAlpha = stealthAlpha;
 
-      // Ground glow & duration arc
-      const auraR = tileSize * (isFire ? 1.08 : 0.92);
-      const auraGrad = ctx.createRadialGradient(px, py, 4, px, py, auraR);
+      // Ground elemental aura glow
+      const auraR = tileSize * (isFire ? 1.18 : 1.05);
+      const auraGrad = ctx.createRadialGradient(px, py, 6, px, py, auraR);
       if (isFire) {
-        auraGrad.addColorStop(0, 'rgba(255, 168, 48, 0.42)');
+        auraGrad.addColorStop(0, 'rgba(255, 168, 48, 0.44)');
         auraGrad.addColorStop(0.55, 'rgba(232, 74, 18, 0.22)');
         auraGrad.addColorStop(1, 'rgba(180, 32, 0, 0)');
       } else {
-        auraGrad.addColorStop(0, 'rgba(186, 146, 82, 0.34)');
-        auraGrad.addColorStop(0.6, 'rgba(98, 126, 76, 0.16)');
+        auraGrad.addColorStop(0, 'rgba(186, 146, 82, 0.32)');
+        auraGrad.addColorStop(0.6, 'rgba(98, 126, 76, 0.14)');
         auraGrad.addColorStop(1, 'rgba(40, 50, 30, 0)');
       }
       ctx.fillStyle = auraGrad;
@@ -2289,114 +2212,34 @@ export class Renderer {
       ctx.fill();
 
       // Remaining Wild Shape duration ring
-      ctx.strokeStyle = isFire ? 'rgba(255, 178, 74, 0.72)' : 'rgba(222, 184, 108, 0.72)';
-      ctx.lineWidth = 2.2;
+      ctx.strokeStyle = isFire ? 'rgba(255, 178, 74, 0.78)' : 'rgba(222, 184, 108, 0.78)';
+      ctx.lineWidth = 2.4;
       ctx.beginPath();
-      ctx.arc(px, py, tileSize * 0.56, -HALF_PI, -HALF_PI + Math.PI * 2 * frac);
+      ctx.arc(px, py, tileSize * 0.64, -HALF_PI, -HALF_PI + Math.PI * 2 * frac);
       ctx.stroke();
 
-      ctx.save();
-      ctx.translate(px, py + bob);
-      ctx.rotate(player.facingAngle);
-      const s = tileSize * 0.025;
+      if (sprite) {
+        const pulseScale = isFire ? 1 + Math.sin(timeSec * 10) * 0.035 : 1;
+        const drawSize = tileSize * (spec.drawScale || 1.56) * pulseScale;
+        ctx.save();
+        ctx.translate(px, py + bob);
+        ctx.rotate(player.facingAngle - (spec.facingOffset ?? HALF_PI));
+        ctx.drawImage(sprite, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
+        ctx.restore();
 
-      if (isFire) {
-        // Layered flickering tongues of flame
-        const flickerA = Math.sin(timeSec * 14) * 2.2 * s;
-        const flickerB = Math.cos(timeSec * 18) * 1.8 * s;
-
-        // Sweeping trailing flame tail
-        ctx.fillStyle = 'rgba(224, 58, 14, 0.85)';
-        ctx.beginPath();
-        ctx.moveTo(10 * s, 0);
-        ctx.quadraticCurveTo(2 * s, -13 * s + flickerA, -16 * s, -4 * s + flickerB);
-        ctx.lineTo(-19 * s - Math.abs(flickerA), 0);
-        ctx.lineTo(-16 * s, 4 * s - flickerB);
-        ctx.quadraticCurveTo(2 * s, 13 * s - flickerA, 10 * s, 0);
-        ctx.closePath();
-        ctx.fill();
-
-        // Blazing orange shoulders & arms
-        ctx.fillStyle = '#ff841f';
-        ctx.beginPath();
-        ctx.ellipse(1 * s, 0, 10.5 * s, 9.6 * s, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.beginPath();
-        ctx.ellipse(8.5 * s, -7.8 * s + flickerB * 0.4, 5.2 * s, 3.2 * s, 0.4, 0, Math.PI * 2);
-        ctx.ellipse(8.5 * s, 7.8 * s - flickerB * 0.4, 5.2 * s, 3.2 * s, -0.4, 0, Math.PI * 2);
-        ctx.fill();
-
-        // White-gold solar core
-        ctx.fillStyle = player.hitFlash > 0 ? '#ffffff' : '#ffe478';
-        ctx.beginPath();
-        ctx.ellipse(2.5 * s, 0, 6.2 * s, 5.6 * s, 0, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Bright ember eyes
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.arc(6.6 * s, -2.5 * s, 1.5 * s, 0, Math.PI * 2);
-        ctx.arc(6.6 * s, 2.5 * s, 1.5 * s, 0, Math.PI * 2);
-        ctx.fill();
-      } else {
-        // Towering mossy granite Earth Elemental juggernaut
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.52)';
-        ctx.beginPath();
-        ctx.ellipse(0, 3 * s, 15 * s, 12 * s, 0, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Heavy granite fists projecting forward
-        const swing = Math.sin(player.walkCycle) * 2.4 * s;
-        ctx.fillStyle = '#6c665c';
-        ctx.strokeStyle = '#3b3730';
-        ctx.lineWidth = 1.6 * s;
-        for (const [fx, fy] of [[9.5 * s + swing, -9.2 * s], [9.5 * s - swing, 9.2 * s]]) {
+        if (player.hitFlash > 0) {
+          ctx.fillStyle = 'rgba(255, 240, 210, 0.42)';
           ctx.beginPath();
-          ctx.arc(fx, fy, 5.2 * s, 0, Math.PI * 2);
+          ctx.arc(px, py + bob, tileSize * 0.42, 0, Math.PI * 2);
           ctx.fill();
-          ctx.stroke();
         }
-
-        // Craggy broad boulder torso
-        ctx.fillStyle = player.hitFlash > 0 ? '#ffffff' : '#7e7668';
+      } else {
+        ctx.fillStyle = isFire ? '#ff841f' : '#7e7668';
         ctx.beginPath();
-        ctx.moveTo(10 * s, -6 * s);
-        ctx.lineTo(12 * s, 0);
-        ctx.lineTo(10 * s, 6 * s);
-        ctx.lineTo(2 * s, 12 * s);
-        ctx.lineTo(-9 * s, 9 * s);
-        ctx.lineTo(-12 * s, 0);
-        ctx.lineTo(-9 * s, -9 * s);
-        ctx.lineTo(2 * s, -12 * s);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-
-        // Moss patches & glowing amber druid rune veins
-        ctx.fillStyle = '#4e7c44';
-        ctx.beginPath();
-        ctx.arc(-4 * s, -5 * s, 3.6 * s, 0, Math.PI * 2);
-        ctx.arc(-2 * s, 6 * s, 3.2 * s, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.strokeStyle = '#f2c866';
-        ctx.lineWidth = 1.5 * s;
-        ctx.beginPath();
-        ctx.moveTo(-4 * s, 0);
-        ctx.lineTo(3 * s, -4 * s);
-        ctx.moveTo(-4 * s, 0);
-        ctx.lineTo(3 * s, 4 * s);
-        ctx.stroke();
-
-        // Glowing golden elemental eyes
-        ctx.fillStyle = '#ffe27a';
-        ctx.beginPath();
-        ctx.arc(8.2 * s, -2.6 * s, 1.5 * s, 0, Math.PI * 2);
-        ctx.arc(8.2 * s, 2.6 * s, 1.5 * s, 0, Math.PI * 2);
+        ctx.arc(px, py + bob, tileSize * 0.36, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      ctx.restore();
       ctx.restore();
       return;
     }
@@ -2889,26 +2732,25 @@ export class Renderer {
         ctx.stroke();
         ctx.restore();
       } else if (fx.kind === 'melee_slash') {
-        const px = fx.x * tileSize - cam.x;
-        const py = fx.y * tileSize - cam.y;
         const r = (fx.radius || 1.45) * tileSize;
         const arc = fx.arc || 1.5;
         const startA = fx.angle - arc * 0.5;
         const endA = fx.angle + arc * 0.5;
+        const alpha = Math.max(0, 1 - t);
         ctx.save();
         ctx.translate(px, py);
         ctx.strokeStyle = fx.color || '#f4dc9c';
-        ctx.lineWidth = Math.max(2, (1 - progress) * 10);
+        ctx.lineWidth = Math.max(2, (1 - t) * 10);
         ctx.lineCap = 'round';
         ctx.globalAlpha = alpha * 0.92;
         ctx.beginPath();
-        ctx.arc(0, 0, r * (0.76 + progress * 0.24), startA, endA);
+        ctx.arc(0, 0, r * (0.76 + t * 0.24), startA, endA);
         ctx.stroke();
         ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = Math.max(1, (1 - progress) * 3.5);
+        ctx.lineWidth = Math.max(1, (1 - t) * 3.5);
         ctx.globalAlpha = alpha * 0.78;
         ctx.beginPath();
-        ctx.arc(0, 0, r * (0.8 + progress * 0.2), startA + arc * 0.1, endA - arc * 0.1);
+        ctx.arc(0, 0, r * (0.8 + t * 0.2), startA + arc * 0.1, endA - arc * 0.1);
         ctx.stroke();
         ctx.restore();
       } else if (fx.kind === 'impact') {

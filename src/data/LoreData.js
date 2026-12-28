@@ -648,11 +648,11 @@ export const CUTSCENES = {
     lines: [
       {
         speaker: 'npc',
-        text: 'Ah. Solana. Barefoot in the Inner Ward once again, I see. Kindly refrain from setting fire to any oak shelving while you are below—and no, you may not feed the Brood Nests to velociraptors on the upper carpets.',
+        text: 'Ah. Solana. Barefoot in the Inner Ward once again, I see. Kindly refrain from setting fire to any oak shelving while you are below—and no, you may not feed the Brood Nests to deinonychus on the upper carpets.',
       },
       {
         speaker: 'player',
-        text: '*Low grunt.* Metal bugs chew stone. Fire melts metal bugs. Raptors eat the small ones. Simple.',
+        text: '*Low grunt.* Metal bugs chew stone. Fire melts metal bugs. Deinonychus shred the small ones. Simple.',
       },
       {
         speaker: 'npc',

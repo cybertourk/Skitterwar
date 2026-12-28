@@ -1167,7 +1167,7 @@ export class Game {
 
     const spec = this.player.hero.abilities.conjureRaptors;
     if (this.player.mp < spec.cost) {
-      this.hud.log('Not enough mana for Conjure Animals (Velociraptors).', 'danger');
+      this.hud.log('Not enough mana for Conjure Animals (Deinonychus).', 'danger');
       return;
     }
 
@@ -1175,9 +1175,9 @@ export class Game {
     this.player.setCooldown('conjureRaptorsCooldown', spec.cooldown);
     this.player.castFlash = 0.22;
 
-    // Replace any lingering pack with a fresh coordinated pack of 4 Velociraptors
+    // Replace any lingering pack with a fresh coordinated pack of 3 Deinonychus
     this.summons = [];
-    const count = spec.count || 4;
+    const count = spec.count || 3;
     const offsets = [
       [1, 0], [-1, 0], [0, 1], [0, -1],
       [1, 1], [-1, 1], [1, -1], [-1, -1],
@@ -1188,17 +1188,17 @@ export class Game {
       let sy = this.player.y;
       for (let attempt = 0; attempt < offsets.length; attempt++) {
         const [ox, oy] = offsets[(i * 2 + attempt) % offsets.length];
-        const cx = this.player.x + ox * 0.72;
-        const cy = this.player.y + oy * 0.72;
-        if (!this.map.collidesWithSolid(cx, cy, 0.2)) {
+        const cx = this.player.x + ox * 0.78;
+        const cy = this.player.y + oy * 0.78;
+        if (!this.map.collidesWithSolid(cx, cy, 0.22)) {
           sx = cx;
           sy = cy;
           break;
         }
       }
-      const raptor = new SummonedBeast(sx, sy, this.player.level, spec.duration, i);
-      raptor.facingAngle = this.player.facingAngle;
-      this.summons.push(raptor);
+      const dino = new SummonedBeast(sx, sy, this.player.level, spec.duration, i);
+      dino.facingAngle = this.player.facingAngle;
+      this.summons.push(dino);
       spawned += 1;
 
       this.effects.push({
@@ -1213,9 +1213,9 @@ export class Game {
     }
 
     this.camera.triggerShake(3.8, 0.12);
-    this._spawnFloatingText(this.player.x, this.player.y - 0.75, `${spawned} VELOCIRAPTORS!`, '#9ef084', true);
+    this._spawnFloatingText(this.player.x, this.player.y - 0.75, `${spawned} DEINONYCHUS!`, '#9ef084', true);
     this.hud.log(
-      `Conjure Animals! Solana summons a pack of ${spawned} feathered Velociraptors with Pack Tactics (${spec.duration}s)!`,
+      `Conjure Animals! Solana summons a pack of ${spawned} fierce Deinonychus (${spec.duration}s)!`,
       'combat'
     );
   }
@@ -1282,11 +1282,11 @@ export class Game {
       extendedMsg = ` & extended Elemental Form (+${bonus}s)`;
     }
 
-    let healedRaptors = 0;
+    let healedDinos = 0;
     for (const s of this.summons) {
       if (!s.dead) {
         s.heal(Math.round(s.maxHp * 0.45));
-        healedRaptors += 1;
+        healedDinos += 1;
       }
     }
 
@@ -1305,9 +1305,9 @@ export class Game {
       '#8ef0a8',
       true
     );
-    const raptorNote = healedRaptors > 0 ? ` + healed ${healedRaptors} Raptors` : '';
+    const dinoNote = healedDinos > 0 ? ` + healed ${healedDinos} Deinonychus` : '';
     this.hud.log(
-      `Combat Wild Mend! Restored ${healed} HP, raised a 1-hit Barrier Tattoo ward${extendedMsg}${raptorNote}.`,
+      `Combat Wild Mend! Restored ${healed} HP, raised a 1-hit Barrier Tattoo ward${extendedMsg}${dinoNote}.`,
       'loot'
     );
   }
