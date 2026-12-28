@@ -77,6 +77,15 @@ export class Player {
     this.cooldowns = {};
     this.buffs = {};
 
+    // Druid Wild Shape & Firbolg Hidden Step state (used by Solana & future druids/shifters)
+    this.wildShapeForm = null; // 'fire_elemental' | 'earth_elemental' | 'spider' | 'rat' | null
+    this.wildShapeTimer = 0;
+    this.wildShapeMaxDuration = 0;
+    this.wildShapeAuraTimer = 0;
+    this.hiddenStepTimer = 0;
+    this.hiddenStepCritReady = false;
+    this.crackCrawlAnim = null;
+
     this.shieldTimer = 0;
     this.shieldCharges = 0;
     this.metamagicTimer = 0;
@@ -129,6 +138,26 @@ export class Player {
     return this.mountedTimer > 0 && !this.isIncapacitated;
   }
 
+  get isFireElemental() {
+    return this.wildShapeForm === 'fire_elemental' && this.wildShapeTimer > 0 && !this.isIncapacitated;
+  }
+
+  get isEarthElemental() {
+    return this.wildShapeForm === 'earth_elemental' && this.wildShapeTimer > 0 && !this.isIncapacitated;
+  }
+
+  get isElementalWildShaped() {
+    return this.isFireElemental || this.isEarthElemental;
+  }
+
+  get isHiddenStep() {
+    return this.hiddenStepTimer > 0 && !this.isIncapacitated;
+  }
+
+  get isStealthed() {
+    return this.isHiddenStep;
+  }
+
   get isDashing() {
     return this.dashTimer > 0 && !this.isIncapacitated;
   }
@@ -152,9 +181,12 @@ export class Player {
     }
   }
 
-  isStateActive(activeKey, companion = null) {
+  isStateActive(activeKey, companion = null, summons = null) {
     if (!activeKey) return false;
     if (activeKey === 'k9Active') return Boolean(companion && !companion.dead);
+    if (activeKey === 'raptorsActive') {
+      return Boolean(Array.isArray(summons) && summons.some((s) => !s.dead));
+    }
     if (typeof this[activeKey] === 'boolean') return this[activeKey];
     return (this.buffs[activeKey] || 0) > 0;
   }
@@ -188,6 +220,9 @@ export class Player {
     this.grappleTimer = 0;
     this.stunTimer = 0;
     this.mountedTimer = 0;
+    this.hiddenStepTimer = 0;
+    this.hiddenStepCritReady = false;
+    this.crackCrawlAnim = null;
     this.dashTimer = 0;
     this.disengageCooldown = 0;
   }
@@ -217,6 +252,21 @@ export class Player {
     for (const k of Object.keys(this.buffs)) {
       if (this.buffs[k] > 0) {
         this.buffs[k] = Math.max(0, this.buffs[k] - dt);
+      }
+    }
+
+    if (this.wildShapeTimer > 0) {
+      this.wildShapeTimer = Math.max(0, this.wildShapeTimer - dt);
+      if (this.wildShapeTimer === 0) {
+        this.wildShapeForm = null;
+        this.wildShapeMaxDuration = 0;
+        this.wildShapeAuraTimer = 0;
+      }
+    }
+    if (this.hiddenStepTimer > 0) {
+      this.hiddenStepTimer = Math.max(0, this.hiddenStepTimer - dt);
+      if (this.hiddenStepTimer === 0) {
+        this.hiddenStepCritReady = false;
       }
     }
 
@@ -286,18 +336,27 @@ export class Player {
     if (dx === 0 && dy === 0) return false;
     if (this.stunTimer > 0 || this.isIncapacitated) return false;
 
-    const slowFactor = this.grappleTimer > 0 ? 0.45 : 1;
-    const mountBoost =
-      this.isMounted && this.hero.abilities && this.hero.abilities.mountK9
-        ? this.hero.abilities.mountK9.speedMult || 1.48
-        : 1;
-    const stepX = dx * this.speed * mountBoost * slowFactor * dt;
-    const stepY = dy * this.speed * mountBoost * slowFactor * dt;
+    const slowFactor = this.grappleTimer > 0 && !this.isElementalWildShaped ? 0.45 : 1;
+    let speedMult = 1;
+    if (this.isMounted && this.hero.abilities && this.hero.abilities.mountK9) {
+      speedMult *= this.hero.abilities.mountK9.speedMult || 1.48;
+    }
+    if (this.isFireElemental && this.hero.abilities && this.hero.abilities.wildShapeFire) {
+      speedMult *= this.hero.abilities.wildShapeFire.speedMult || 1.26;
+    } else if (this.isEarthElemental && this.hero.abilities && this.hero.abilities.wildShapeEarth) {
+      speedMult *= this.hero.abilities.wildShapeEarth.speedMult || 0.94;
+    }
+    if (this.isHiddenStep && this.hero.abilities && this.hero.abilities.hiddenStep) {
+      speedMult *= this.hero.abilities.hiddenStep.speedMult || 1.35;
+    }
+
+    const stepX = dx * this.speed * speedMult * slowFactor * dt;
+    const stepY = dy * this.speed * speedMult * slowFactor * dt;
 
     if (!preserveFacing) {
       this.facingAngle = Math.atan2(dy, dx);
     }
-    this.walkCycle += dt * (this.isMounted ? 14 : 10);
+    this.walkCycle += dt * (this.isMounted || this.isFireElemental ? 14 : 10);
 
     // Independent axis sliding for silky doorway & wall navigation
     const nextX = this.x + stepX;
@@ -357,7 +416,7 @@ export class Player {
       return { taken: 0, blocked: false, deflected: false, fatal: false, invulnerable: true };
     }
 
-    // Shield deflects incoming construct strikes
+    // Shield / Barrier Tattoo deflects incoming construct strikes
     if (this.hasShieldWard) {
       this.shieldCharges -= 1;
       if (this.shieldCharges <= 0) this.shieldTimer = 0;
@@ -366,10 +425,16 @@ export class Player {
       return { taken: chip, blocked: true, deflected: false, fatal: false, invulnerable: false };
     }
 
-    // Mounted K-9 Deflect Attack mitigates 30% of incoming strikes
+    // Mounted K-9 Deflect Attack or Elemental Wild Shape natural resilience mitigates incoming strikes
     let finalAmount = amount;
     let deflected = false;
     if (this.isMounted) {
+      finalAmount = Math.max(1, Math.round(amount * 0.7));
+      deflected = true;
+    } else if (this.isEarthElemental) {
+      finalAmount = Math.max(1, Math.round(amount * 0.5));
+      deflected = true;
+    } else if (this.isFireElemental) {
       finalAmount = Math.max(1, Math.round(amount * 0.7));
       deflected = true;
     }
@@ -382,6 +447,10 @@ export class Player {
       this.dying = true;
       this.deathTimer = this.deathDuration;
       this.mountedTimer = 0;
+      this.wildShapeTimer = 0;
+      this.wildShapeForm = null;
+      this.hiddenStepTimer = 0;
+      this.hiddenStepCritReady = false;
       this.path = [];
       this.targetEnemy = null;
       this.grappleTimer = 0;
@@ -396,6 +465,11 @@ export class Player {
     this.dead = false;
     this.deathTimer = 0;
     this.mountedTimer = 0;
+    this.wildShapeTimer = 0;
+    this.wildShapeForm = null;
+    this.hiddenStepTimer = 0;
+    this.hiddenStepCritReady = false;
+    this.crackCrawlAnim = null;
     this.hp = Math.max(1, Math.round(this.maxHp * 0.5));
     this.mp = Math.round(this.maxMp * 0.5);
     if (this.maxSp > 0) {

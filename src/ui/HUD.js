@@ -202,6 +202,10 @@ export class HUD {
       riddleTitle: document.getElementById('riddle-title'),
       riddleInscription: document.getElementById('riddle-inscription'),
       riddlePrompt: document.getElementById('riddle-prompt'),
+      riddleCrackBypass: document.getElementById('riddle-crack-bypass'),
+      riddleCrackNote: document.getElementById('riddle-crack-note'),
+      crackSpiderBtn: document.getElementById('btn-crack-spider'),
+      crackRatBtn: document.getElementById('btn-crack-rat'),
       riddleChoices: document.getElementById('riddle-choices'),
       riddleFeedback: document.getElementById('riddle-feedback'),
       riddleBooksBtn: document.getElementById('btn-riddle-books'),
@@ -290,6 +294,20 @@ export class HUD {
 
     document.getElementById('btn-close-riddle').addEventListener('click', () => this.closeRiddleModal());
     document.getElementById('btn-riddle-leave').addEventListener('click', () => this.closeRiddleModal());
+    if (this.el.crackSpiderBtn) {
+      this.el.crackSpiderBtn.addEventListener('click', () => {
+        if (this._riddleState && this._riddleState.onCrackBypass) {
+          this._riddleState.onCrackBypass('spider');
+        }
+      });
+    }
+    if (this.el.crackRatBtn) {
+      this.el.crackRatBtn.addEventListener('click', () => {
+        if (this._riddleState && this._riddleState.onCrackBypass) {
+          this._riddleState.onCrackBypass('rat');
+        }
+      });
+    }
     this.el.riddleBooksBtn.addEventListener('click', () => {
       if (this._riddleState && this._riddleState.onConsultBooks) {
         this._riddleState.onConsultBooks();
@@ -507,10 +525,13 @@ export class HUD {
       const famSpec = hero.familiar || null;
       this.el.familiarPanel.classList.toggle('hidden', !famSpec);
       if (famSpec) {
-        this.el.familiarIcon.style.backgroundImage = `url('${famSpec.iconPath}')`;
+        this.el.familiarIcon.style.backgroundImage = famSpec.iconPath
+          ? `url("${famSpec.iconPath}")`
+          : '';
         this.el.familiarLabel.textContent = `Summon ${famSpec.name}`;
-        this.el.familiarSub.textContent = `${famSpec.spellName} · 2m`;
-        this.el.familiarBtn.title = `${famSpec.spellName}: ${famSpec.name} — ${famSpec.description} (Q)`;
+        this.el.familiarSub.textContent = `${famSpec.spellName || 'Familiar'} · 2m`;
+        const desc = famSpec.description || famSpec.desc || 'Non-combat familiar companion.';
+        this.el.familiarBtn.title = `${famSpec.spellName || 'Familiar'}: ${famSpec.name} — ${desc} (Q)`;
       }
       if (this._prev) {
         this._prev.famKey = '';
@@ -593,7 +614,8 @@ export class HUD {
     lastKiller = '',
     companion = null,
     familiar = null,
-    familiarCooldown = 0
+    familiarCooldown = 0,
+    summons = null
   ) {
     if (!this._prev) this._prev = {};
     const prev = this._prev;
@@ -776,7 +798,7 @@ export class HUD {
       const cdEl = this.el[`cd${key}`];
       const lockEl = this.el[`lock${key}`];
       const cdVal = cfg.cooldownKey ? player.getCooldown(cfg.cooldownKey) : 0;
-      const active = cfg.activeKey ? player.isStateActive(cfg.activeKey, companion) : false;
+      const active = cfg.activeKey ? player.isStateActive(cfg.activeKey, companion, summons) : false;
       this._syncCooldown(key, slotEl, cdEl, cdVal, active);
       const unlocked = cfg.abilityId ? player.isAbilityUnlocked(cfg.abilityId) : true;
       const reqLvl = cfg.abilityId ? player.getAbilityUnlockLevel(cfg.abilityId) : 1;
@@ -968,14 +990,33 @@ export class HUD {
   openRiddleModal(lock, player, handlers) {
     this._riddleState = { lock, ...handlers };
     const isSecret = Boolean(lock.secret);
+    const canBypass = Boolean(player && player.hero && player.hero.canCrackBypass);
+    const isIlliterate = Boolean(player && player.hero && player.hero.illiterate);
+
     this.el.riddleKicker.textContent = isSecret
       ? 'Ancient Avowed Secret Passage · Candlekeep'
       : 'Ancient Avowed Ward · Candlekeep Archive';
     this.el.riddleTitle.textContent = isSecret
       ? `Secret Passage — ${lock.roomName}`
       : `Warded Chamber — ${lock.roomName}`;
-    this.el.riddleInscription.textContent = lock.riddle.inscription;
-    this.el.riddlePrompt.textContent = lock.riddle.prompt;
+
+    if (isIlliterate) {
+      this.el.riddleInscription.textContent =
+        'Carved Avowed runes cover the stone archway. Solana narrows her eyes at the meaningless ant-tracks—she cannot read and has no patience for bookish riddles—then spots a narrow mortar crack near the floor.';
+      this.el.riddlePrompt.textContent =
+        '“~~~ ⟁ 𐌀 ⧖ ⟐ ~~~”  (Indecipherable Avowed script — Wild Shape through the crack, or guess blindly below.)';
+    } else {
+      this.el.riddleInscription.textContent = lock.riddle.inscription;
+      this.el.riddlePrompt.textContent = lock.riddle.prompt;
+    }
+
+    if (this.el.riddleCrackBypass) {
+      this.el.riddleCrackBypass.classList.toggle('hidden', !canBypass);
+      if (this.el.riddleCrackNote && canBypass) {
+        this.el.riddleCrackNote.textContent = `${player.hero.name} can Wild Shape into a tiny Spider or Rat, squeeze through the mortar crack beside the door, and flip the interior bolt!`;
+      }
+    }
+
     this.el.riddleFeedback.classList.add('hidden');
     this.el.riddleFeedback.textContent = '';
 
@@ -983,8 +1024,8 @@ export class HUD {
     lock.riddle.choices.forEach((choiceText, idx) => {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'riddle-choice-btn';
-      btn.textContent = choiceText;
+      btn.className = `riddle-choice-btn ${isIlliterate ? 'riddle-choice-btn--dim' : ''}`;
+      btn.textContent = isIlliterate ? `Guess Blindly: ${choiceText}` : choiceText;
       btn.addEventListener('click', () => {
         if (this._riddleState && this._riddleState.onAnswer) {
           this._riddleState.onAnswer(idx);
@@ -994,7 +1035,9 @@ export class HUD {
     });
 
     const tomeCount = (player.recoveredTomes || []).length;
-    this.el.riddleBooksBtn.textContent = `Consult Recovered Books (${tomeCount})`;
+    this.el.riddleBooksBtn.textContent = isIlliterate
+      ? `Bagged Dead Trees (${tomeCount})`
+      : `Consult Recovered Books (${tomeCount})`;
 
     this.toggleHeroModal(false);
     this.toggleSheetModal(false);
@@ -1019,14 +1062,17 @@ export class HUD {
   openBookModal(player, selectedTomeId = null) {
     const tomes = player.recoveredTomes || [];
     const hasTomes = tomes.length > 0;
+    const isIlliterate = Boolean(player && player.hero && player.hero.illiterate);
+    this._bookIlliterate = isIlliterate;
+    this._bookPeekOoc = false;
     this.el.bookEmptyState.classList.toggle('hidden', hasTomes);
     this.el.bookReaderLayout.classList.toggle('hidden', !hasTomes);
 
     if (hasTomes) {
       const initial =
         tomes.find((t) => t.id === selectedTomeId) || tomes[tomes.length - 1];
-      this._renderBookSidebar(tomes, initial.id);
-      this._renderBookPage(initial);
+      this._renderBookSidebar(tomes, initial.id, isIlliterate);
+      this._renderBookPage(initial, isIlliterate, false);
     }
 
     // Do NOT close an active riddle modal so players can read clues right over it!
@@ -1035,28 +1081,67 @@ export class HUD {
     this.el.bookModal.classList.remove('hidden');
   }
 
-  _renderBookSidebar(tomes, activeId) {
+  _getIlliterateBookLabel(tome, index) {
+    const colorNames = {
+      book_black: 'Heavy Black Paper Brick',
+      book_blue: 'Damp Blue Squiggle-Block',
+      book_brown: 'Musty Leather Dead Tree',
+      book_green: 'Moss-Colored Paper Lump',
+      book_purple: 'Odd Purple Ink-Bundle',
+      book_red: 'Crimson Dust-Trap',
+      book_yellow: 'Bitter Yellow-Marked Tome',
+    };
+    return `${colorNames[tome.color] || 'Dusty Paper Brick'} (#${index + 1})`;
+  }
+
+  _renderBookSidebar(tomes, activeId, isIlliterate = false) {
     this.el.bookList.innerHTML = '';
-    for (const tome of tomes) {
+    tomes.forEach((tome, idx) => {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `book-list-item ${tome.id === activeId ? 'book-list-item--active' : ''}`;
       const coverUrl = getBookCoverUrl(tome.color);
+      const displayTitle = isIlliterate ? this._getIlliterateBookLabel(tome, idx) : tome.title;
       btn.innerHTML = `
         <span class="book-cover-icon" style="background-image:url('${coverUrl}')" aria-hidden="true"></span>
-        <span class="book-list-title">${tome.title}</span>
+        <span class="book-list-title">${displayTitle}</span>
       `;
       btn.addEventListener('click', () => {
-        this._renderBookSidebar(tomes, tome.id);
-        this._renderBookPage(tome);
+        this._bookPeekOoc = false;
+        this._renderBookSidebar(tomes, tome.id, isIlliterate);
+        this._renderBookPage(tome, isIlliterate, false);
       });
       this.el.bookList.appendChild(btn);
-    }
+    });
   }
 
-  _renderBookPage(tome) {
+  _renderBookPage(tome, isIlliterate = false, peekOoc = false) {
     const coverUrl = getBookCoverUrl(tome.color);
     this.el.bookPageCover.style.backgroundImage = `url('${coverUrl}')`;
+
+    if (isIlliterate && !peekOoc) {
+      this.el.bookPageTitle.textContent = 'Indecipherable Squiggles (For Aivenmore)';
+      this.el.bookPageNote.textContent =
+        'Solana cannot read and hates books—she only stuffed this into her pack so Aivenmore would stop lecturing her.';
+      this.el.bookPageBody.innerHTML = `
+        <p class="book-illiterate-scribble">⟁ ~~~ 𐌀 ⧖ ⟐ ~~~~ ✧ ⟁ 𐌔 ~~~ ⧖ ⟐ ~~~~~ 𐌀</p>
+        <p class="book-illiterate-scribble">~~~~ ⟐ 𐌂 ~~~ ⟁ ⧖ ~~~~ 𐌕 ⟐ ~~~ ⟁ ~~~~ ⧖</p>
+        <p class="book-illiterate-quip"><em>Solana squints at the parchment, grunts in disgust at the endless rows of tiny black ant-tracks, and snaps the cover shut. Dead trees belong in the earth, not bound in leather.</em></p>
+      `;
+      const peekBtn = document.createElement('button');
+      peekBtn.type = 'button';
+      peekBtn.className = 'stone-btn book-ooc-peek-btn';
+      peekBtn.textContent = 'Peek at Candlekeep Lore (Out of Character)';
+      peekBtn.addEventListener('click', () => {
+        this._bookPeekOoc = true;
+        this._renderBookPage(tome, isIlliterate, true);
+      });
+      this.el.bookPageBody.appendChild(peekBtn);
+      const pane = this.el.bookPageBody.parentElement;
+      if (pane) pane.scrollTop = 0;
+      return;
+    }
+
     this.el.bookPageTitle.textContent = tome.title;
     this.el.bookPageNote.textContent = tome.note || '';
 
@@ -1070,6 +1155,17 @@ export class HUD {
       const p = document.createElement('p');
       p.textContent = para;
       this.el.bookPageBody.appendChild(p);
+    }
+    if (isIlliterate && peekOoc) {
+      const hideBtn = document.createElement('button');
+      hideBtn.type = 'button';
+      hideBtn.className = 'stone-btn book-ooc-peek-btn';
+      hideBtn.textContent = 'Return to Solana’s View';
+      hideBtn.addEventListener('click', () => {
+        this._bookPeekOoc = false;
+        this._renderBookPage(tome, isIlliterate, false);
+      });
+      this.el.bookPageBody.appendChild(hideBtn);
     }
     const pane = this.el.bookPageBody.parentElement;
     if (pane) pane.scrollTop = 0;

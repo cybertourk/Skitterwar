@@ -15,6 +15,7 @@ import { Enemy } from '../entities/Enemy.js';
 import { Familiar } from '../entities/Familiar.js';
 import { Player } from '../entities/Player.js';
 import { SteelDefender } from '../entities/SteelDefender.js';
+import { SummonedBeast } from '../entities/SummonedBeast.js';
 import { Renderer } from '../render/Renderer.js';
 import {
   DEFAULT_HOTBAR_BINDS,
@@ -56,7 +57,9 @@ export class Game {
     this.map = null;
     this.player = null;
     this.companion = null; // Active combat companion (Steel Defender K-9 for Wizbang)
-    this.familiar = null; // Active non-combat familiar (e.g., Corval's cat Ash)
+    this.summons = []; // Multi-unit conjured allies (e.g., Solana's Conjure Animals Velociraptor pack)
+    this.groundZones = []; // Persistent ground spells (e.g., Solana's Entangle vine zones)
+    this.familiar = null; // Active non-combat familiar (e.g., Corval's cat Ash, Solana's rat Bramble)
     this.familiarCooldown = 0;
     this.enemies = [];
     this.nests = [];
@@ -184,6 +187,8 @@ export class Game {
     // instead of saving and immediately reloading the previous run's map.
     this.map = null;
     this.companion = null;
+    this.summons = [];
+    this.groundZones = [];
     this.familiar = null;
     this.familiarCooldown = 0;
     this.enemies = [];
@@ -275,9 +280,11 @@ export class Game {
 
     this.projectiles = [];
     this.effects = [];
+    this.groundZones = [];
     this.floatingTexts = [];
     this.orrinNpc = null;
     this.companion = null;
+    this.summons = [];
     if (this.familiar && !this.familiar.dead) {
       this.familiar.repositionNear(this.player, this.map);
     }
@@ -761,6 +768,12 @@ export class Game {
       brandingShot: () => this.castBrandingShot(),
       fieldRepair: () => this.castFieldRepair(),
       conjureBarrage: () => this.castConjureBarrage(),
+      wildShapeFire: () => this.castWildShapeFire(),
+      entangle: () => this.castEntangle(),
+      conjureRaptors: () => this.castConjureRaptors(),
+      hiddenStep: () => this.castHiddenStep(),
+      wildMend: () => this.castWildMend(),
+      wildShapeEarth: () => this.castWildShapeEarth(),
     };
     const fn = handlers[abilityId];
     if (fn) fn();
@@ -1048,6 +1061,314 @@ export class Game {
     this.camera.triggerShake(6.5, 0.18);
     this._spawnFloatingText(this.player.x, this.player.y - 0.72, 'CONJURE BARRAGE!', '#ffb84d', true);
     this.hud.log('Conjure Barrage! Wizbang unleashes a thunderous 7-slug scattergun cone!', 'combat');
+  }
+
+  castWildShapeFire() {
+    if (this.player.isIncapacitated) return;
+    if (!this._checkSpellUnlocked('wildShapeFire')) return;
+    if (this.player.getCooldown('wildShapeFireCooldown') > 0) return;
+
+    const spec = this.player.hero.abilities.wildShapeFire;
+    if (this.player.mp < spec.cost) {
+      this.hud.log('Not enough mana to channel Fire Elemental Wild Shape.', 'danger');
+      return;
+    }
+
+    this.player.mp -= spec.cost;
+    this.player.setCooldown('wildShapeFireCooldown', spec.cooldown);
+    this.player.wildShapeForm = 'fire_elemental';
+    this.player.wildShapeTimer = spec.duration;
+    this.player.wildShapeMaxDuration = spec.duration;
+    this.player.wildShapeAuraTimer = 0.25;
+    this.player.grappleTimer = 0;
+    this.player.castFlash = 0.24;
+
+    this.effects.push({
+      kind: 'brand_blast',
+      x: this.player.x,
+      y: this.player.y,
+      maxRadius: 2.1,
+      life: 0.48,
+      maxLife: 0.48,
+    });
+    this.camera.triggerShake(5.0, 0.14);
+    this._spawnFloatingText(this.player.x, this.player.y - 0.75, 'FIRE ELEMENTAL!', '#ff9b3d', true);
+    this.hud.log(
+      `Elemental Wild Shape! Solana erupts into a blazing Fire Elemental (${spec.duration}s) — fiery melee cleaves, scorching aura & +26% speed!`,
+      'combat'
+    );
+  }
+
+  castEntangle() {
+    if (this.player.isIncapacitated) return;
+    if (!this._checkSpellUnlocked('entangle')) return;
+    if (this.player.getCooldown('entangleCooldown') > 0) return;
+
+    const spec = this.player.hero.abilities.entangle;
+    if (this.player.mp < spec.cost) {
+      this.hud.log('Not enough mana to cast Entangle.', 'danger');
+      return;
+    }
+
+    const aim = this._getCursorAim();
+    const clampedDist = Math.min(spec.range, Math.max(0.6, aim.dist));
+    let tx = this.player.x + Math.cos(aim.angle) * clampedDist;
+    let ty = this.player.y + Math.sin(aim.angle) * clampedDist;
+    // Pull back slightly if aimed inside a solid wall
+    const steps = Math.max(4, Math.ceil(clampedDist * 4));
+    for (let i = steps; i >= 1; i--) {
+      const f = i / steps;
+      const sx = this.player.x + Math.cos(aim.angle) * clampedDist * f;
+      const sy = this.player.y + Math.sin(aim.angle) * clampedDist * f;
+      const tile = this.map.getTile(Math.floor(sx), Math.floor(sy));
+      if (!isSolidTile(tile)) {
+        tx = sx;
+        ty = sy;
+        break;
+      }
+    }
+
+    this.player.mp -= spec.cost;
+    this.player.setCooldown('entangleCooldown', spec.cooldown);
+    this.player.facingAngle = aim.angle;
+    this.player.castFlash = 0.2;
+
+    this.groundZones.push({
+      kind: 'entangle',
+      x: tx,
+      y: ty,
+      radius: spec.radius,
+      life: spec.duration,
+      maxLife: spec.duration,
+      slowFactor: spec.slowFactor || 0.28,
+      tickTimer: 0.05,
+      tickDamage: 4 + Math.floor(this.player.level * 1.4),
+    });
+
+    this.effects.push({
+      kind: 'nova',
+      x: tx,
+      y: ty,
+      maxRadius: spec.radius,
+      strokeColor: 'rgba(116, 224, 108, 0.9)',
+      fillColor: 'rgba(54, 148, 62, 0.22)',
+      life: 0.42,
+      maxLife: 0.42,
+    });
+
+    this._spawnFloatingText(tx, ty - 0.5, 'ENTANGLE!', '#84e87e', true);
+    this.hud.log('Entangle! Writhing Cloakwood vines erupt from the stone, snaring nearby constructs.', 'combat');
+  }
+
+  castConjureRaptors() {
+    if (this.player.isIncapacitated) return;
+    if (!this._checkSpellUnlocked('conjureRaptors')) return;
+    if (this.player.getCooldown('conjureRaptorsCooldown') > 0) return;
+
+    const spec = this.player.hero.abilities.conjureRaptors;
+    if (this.player.mp < spec.cost) {
+      this.hud.log('Not enough mana for Conjure Animals (Velociraptors).', 'danger');
+      return;
+    }
+
+    this.player.mp -= spec.cost;
+    this.player.setCooldown('conjureRaptorsCooldown', spec.cooldown);
+    this.player.castFlash = 0.22;
+
+    // Replace any lingering pack with a fresh coordinated pack of 4 Velociraptors
+    this.summons = [];
+    const count = spec.count || 4;
+    const offsets = [
+      [1, 0], [-1, 0], [0, 1], [0, -1],
+      [1, 1], [-1, 1], [1, -1], [-1, -1],
+    ];
+    let spawned = 0;
+    for (let i = 0; i < count; i++) {
+      let sx = this.player.x;
+      let sy = this.player.y;
+      for (let attempt = 0; attempt < offsets.length; attempt++) {
+        const [ox, oy] = offsets[(i * 2 + attempt) % offsets.length];
+        const cx = this.player.x + ox * 0.72;
+        const cy = this.player.y + oy * 0.72;
+        if (!this.map.collidesWithSolid(cx, cy, 0.2)) {
+          sx = cx;
+          sy = cy;
+          break;
+        }
+      }
+      const raptor = new SummonedBeast(sx, sy, this.player.level, spec.duration, i);
+      raptor.facingAngle = this.player.facingAngle;
+      this.summons.push(raptor);
+      spawned += 1;
+
+      this.effects.push({
+        kind: 'impact',
+        x: sx,
+        y: sy,
+        color: '#88e878',
+        smoky: false,
+        life: 0.28,
+        maxLife: 0.28,
+      });
+    }
+
+    this.camera.triggerShake(3.8, 0.12);
+    this._spawnFloatingText(this.player.x, this.player.y - 0.75, `${spawned} VELOCIRAPTORS!`, '#9ef084', true);
+    this.hud.log(
+      `Conjure Animals! Solana summons a pack of ${spawned} feathered Velociraptors with Pack Tactics (${spec.duration}s)!`,
+      'combat'
+    );
+  }
+
+  castHiddenStep() {
+    if (this.player.isIncapacitated) return;
+    if (!this._checkSpellUnlocked('hiddenStep')) return;
+    if (this.player.getCooldown('hiddenStepCooldown') > 0) return;
+
+    const spec = this.player.hero.abilities.hiddenStep;
+    if (this.player.mp < spec.cost) {
+      this.hud.log('Not enough mana for Hidden Step.', 'danger');
+      return;
+    }
+
+    this.player.mp -= spec.cost;
+    this.player.setCooldown('hiddenStepCooldown', spec.cooldown);
+    this.player.hiddenStepTimer = spec.duration;
+    this.player.hiddenStepCritReady = true;
+    this.player.grappleTimer = 0;
+    this.player.castFlash = 0.16;
+
+    this.effects.push({
+      kind: 'nova',
+      x: this.player.x,
+      y: this.player.y,
+      maxRadius: 1.5,
+      strokeColor: 'rgba(176, 244, 212, 0.85)',
+      fillColor: 'rgba(110, 210, 175, 0.18)',
+      life: 0.34,
+      maxLife: 0.34,
+    });
+    this._spawnFloatingText(this.player.x, this.player.y - 0.72, 'HIDDEN STEP!', '#b8f7dc', true);
+    this.hud.log(
+      `Hidden Step! Solana vanishes into fey mist (${spec.duration}s) — constructs lose track, and your next attack is a Primal Crit!`,
+      'system'
+    );
+  }
+
+  castWildMend() {
+    if (this.player.isIncapacitated) return;
+    if (!this._checkSpellUnlocked('wildMend')) return;
+    if (this.player.getCooldown('wildMendCooldown') > 0) return;
+
+    const spec = this.player.hero.abilities.wildMend;
+    if (this.player.mp < spec.cost) {
+      this.hud.log('Not enough mana for Combat Wild Mend.', 'danger');
+      return;
+    }
+
+    this.player.mp -= spec.cost;
+    this.player.setCooldown('wildMendCooldown', spec.cooldown);
+    this.player.castFlash = 0.2;
+
+    const healed = this.player.heal(Math.round(this.player.maxHp * (spec.healPct || 0.36)));
+    this.player.shieldTimer = Math.max(this.player.shieldTimer, 8.0);
+    this.player.shieldCharges = Math.max(this.player.shieldCharges, 1);
+
+    let extendedMsg = '';
+    if (this.player.isElementalWildShaped) {
+      const bonus = spec.extendSec || 14.0;
+      this.player.wildShapeTimer = Math.min(60, this.player.wildShapeTimer + bonus);
+      this.player.wildShapeMaxDuration = Math.max(this.player.wildShapeMaxDuration, this.player.wildShapeTimer);
+      extendedMsg = ` & extended Elemental Form (+${bonus}s)`;
+    }
+
+    let healedRaptors = 0;
+    for (const s of this.summons) {
+      if (!s.dead) {
+        s.heal(Math.round(s.maxHp * 0.45));
+        healedRaptors += 1;
+      }
+    }
+
+    this.effects.push({
+      kind: 'rest_glow',
+      x: this.player.x,
+      y: this.player.y,
+      maxRadius: 2.1,
+      life: 0.55,
+      maxLife: 0.55,
+    });
+    this._spawnFloatingText(
+      this.player.x,
+      this.player.y - 0.72,
+      healed > 0 ? `+${healed} HP · WARD!` : 'BARRIER WARD!',
+      '#8ef0a8',
+      true
+    );
+    const raptorNote = healedRaptors > 0 ? ` + healed ${healedRaptors} Raptors` : '';
+    this.hud.log(
+      `Combat Wild Mend! Restored ${healed} HP, raised a 1-hit Barrier Tattoo ward${extendedMsg}${raptorNote}.`,
+      'loot'
+    );
+  }
+
+  castWildShapeEarth() {
+    if (this.player.isIncapacitated) return;
+    if (!this._checkSpellUnlocked('wildShapeEarth')) return;
+    if (this.player.getCooldown('wildShapeEarthCooldown') > 0) return;
+
+    const spec = this.player.hero.abilities.wildShapeEarth;
+    if (this.player.mp < spec.cost) {
+      this.hud.log('Not enough mana for Earth Elemental Wild Shape.', 'danger');
+      return;
+    }
+
+    this.player.mp -= spec.cost;
+    this.player.setCooldown('wildShapeEarthCooldown', spec.cooldown);
+    this.player.wildShapeForm = 'earth_elemental';
+    this.player.wildShapeTimer = spec.duration;
+    this.player.wildShapeMaxDuration = spec.duration;
+    this.player.grappleTimer = 0;
+    this.player.castFlash = 0.25;
+
+    // Immediate Seismic Stomp shockwave around Solana
+    const stompRadius = spec.stompRadius || 2.75;
+    this.effects.push({
+      kind: 'nova',
+      x: this.player.x,
+      y: this.player.y,
+      maxRadius: stompRadius,
+      strokeColor: 'rgba(228, 178, 98, 0.94)',
+      fillColor: 'rgba(154, 108, 54, 0.26)',
+      life: 0.48,
+      maxLife: 0.48,
+    });
+
+    let hits = 0;
+    for (const foe of this._getCombatTargets()) {
+      if (foe.dead) continue;
+      const dx = foe.x - this.player.x;
+      const dy = foe.y - this.player.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist <= stompRadius + (foe.radius || 0.25)) {
+        const roll = this.player.rollDamage();
+        const isNest = foe.kind && foe.kind.startsWith('nest');
+        const dmg = Math.round(roll.amount * (isNest ? 1.85 : 1.3));
+        this._damageEnemy(foe, dmg, roll.crit, 'earth');
+        if (!foe.dead && foe.knockback) {
+          foe.knockback(dx, dy, 1.0, this.map);
+          foe.applyStagger(1.1);
+        }
+        hits += 1;
+      }
+    }
+
+    this.camera.triggerShake(7.0, 0.2);
+    this._spawnFloatingText(this.player.x, this.player.y - 0.78, 'EARTH ELEMENTAL!', '#e6b86a', true);
+    this.hud.log(
+      `Elemental Wild Shape! Solana becomes a towering Earth Elemental (${spec.duration}s, 50% DR) — Seismic Stomp rocks ${hits} target(s)!`,
+      'combat'
+    );
   }
 
   _checkSpellUnlocked(abilityId) {
@@ -1938,6 +2259,9 @@ export class Game {
       onConsultBooks: () => {
         this.openBookReader();
       },
+      onCrackBypass: (beastKind = 'spider') => {
+        this._startCrackBypass(lock, beastKind);
+      },
       onAnswer: (choiceIdx) => {
         if (choiceIdx === lock.riddle.answerIndex) {
           this.map.unlockDoor(lock.x, lock.y);
@@ -1981,14 +2305,70 @@ export class Game {
           }
           this.camera.triggerShake(3.5, 0.12);
           this.hud.showRiddleFeedback(
-            shock > 0
-              ? `Incorrect! The ancient Avowed ward jolts you (-${shock} HP). Press B or click "Consult Recovered Books" to review Candlekeep lore you have found.`
-              : 'Incorrect! Press B or click "Consult Recovered Books" to check recovered Candlekeep volumes for clues.'
+            this.player.hero.illiterate
+              ? `Wrong guess! The ward zaps Solana (-${shock} HP). Why bother reading runes when you can Wild Shape into a Spider or Rat and crawl through the wall crack above?!`
+              : shock > 0
+                ? `Incorrect! The ancient Avowed ward jolts you (-${shock} HP). Press B or click "Consult Recovered Books" to review Candlekeep lore you have found.`
+                : 'Incorrect! Press B or click "Consult Recovered Books" to check recovered Candlekeep volumes for clues.'
           );
           this.hud.log('The ancient Avowed ward rejects the false answer with a sharp arcane spark.', 'danger');
         }
       },
     });
+  }
+
+  _startCrackBypass(lock, beastKind = 'spider') {
+    if (!lock || !this.player || this.player.isIncapacitated) return;
+    this.hud.closeBookModal();
+    this.hud.closeRiddleModal();
+
+    const doorCx = lock.x + 0.5;
+    const doorCy = lock.y + 0.5;
+    const dx = doorCx - this.player.x;
+    const dy = doorCy - this.player.y;
+    const dist = Math.hypot(dx, dy) || 1;
+    const nx = dx / dist;
+    const ny = dy / dist;
+
+    // Tiny scurrying spider/rat effect slipping through the wall crack beside the door
+    const formName = beastKind === 'rat' ? 'Rat' : 'Spider';
+    this.player.crackCrawlAnim = {
+      beastKind,
+      startX: this.player.x,
+      startY: this.player.y,
+      crackX: doorCx + nx * 0.45,
+      crackY: doorCy + ny * 0.45,
+      doorX: lock.x,
+      doorY: lock.y,
+      lock,
+      elapsed: 0,
+      duration: 0.95,
+      unlocked: false,
+    };
+    this.player.invulnTimer = Math.max(this.player.invulnTimer, 1.15);
+    this.player.facingAngle = Math.atan2(ny, nx);
+
+    this.effects.push({
+      kind: 'nova',
+      x: this.player.x,
+      y: this.player.y,
+      maxRadius: 1.15,
+      strokeColor: 'rgba(136, 232, 132, 0.85)',
+      fillColor: 'rgba(64, 152, 74, 0.18)',
+      life: 0.32,
+      maxLife: 0.32,
+    });
+    this._spawnFloatingText(
+      this.player.x,
+      this.player.y - 0.65,
+      `WILD SHAPE: ${formName.toUpperCase()}!`,
+      '#94f08e',
+      true
+    );
+    this.hud.log(
+      `${this.player.hero.name} shifts into a tiny ${formName.toLowerCase()} and scurries into a narrow mortar crack beside the warded door…`,
+      'system'
+    );
   }
 
   _hasClearLine(x0, y0, x1, y1) {
@@ -2178,11 +2558,18 @@ export class Game {
     const renownGain = tome.renown || 15;
     const renownRes = this.player.addRenown(renownGain);
     this._spawnFloatingText(x, y - 0.45, `+${renownGain} RENOWN`, '#ffe27a', true);
-    this.hud.log(
-      `Recovered Lost Volume (${this.map.tomesFound}/${this.map.tomesTotal}): “${tome.title}” (+${renownGain} Avowed Renown — press B to read).`,
-      'loot'
-    );
-    this.hud.log(tome.note, 'system');
+    if (this.player.hero.illiterate) {
+      this.hud.log(
+        `Recovered Lost Volume (${this.map.tomesFound}/${this.map.tomesTotal}): ${this.player.hero.name} grunts at the dusty brick of paper and shoves it in her pack for Aivenmore (+${renownGain} Renown).`,
+        'loot'
+      );
+    } else {
+      this.hud.log(
+        `Recovered Lost Volume (${this.map.tomesFound}/${this.map.tomesTotal}): “${tome.title}” (+${renownGain} Avowed Renown — press B to read).`,
+        'loot'
+      );
+      this.hud.log(tome.note, 'system');
+    }
     this._awardXp(15);
 
     if (renownRes.rankedUp) {
@@ -2321,9 +2708,11 @@ export class Game {
     return { x: endX, y: endY, target: hitTarget };
   }
 
-  _spawnHeroProjectileAtAngle(baseAngle, angleOffset = 0) {
+  _spawnHeroProjectileAtAngle(baseAngle, angleOffset = 0, ambushCrit = false) {
     const angle = baseAngle + angleOffset;
-    const { amount, crit } = this.player.rollDamage();
+    const roll = this.player.rollDamage();
+    const crit = ambushCrit || roll.crit;
+    const amount = ambushCrit ? Math.round(roll.amount * (roll.crit ? 1.15 : 1.6)) : roll.amount;
     const spec = this.player.hero.attack;
     const isCorval = this.player.heroId === 'corval';
     const metaMult = isCorval && this.player.hasMetamagic ? 1.18 : 1.0;
@@ -2346,6 +2735,7 @@ export class Game {
       smoky: Boolean(spec.smoky),
       usesArcVfx: isCorval,
       bullet: Boolean(spec.bullet),
+      thornWhip: Boolean(spec.thornWhip),
       appliesMindSliver: isCorval,
       smokeTimer: 0,
       life,
@@ -2374,15 +2764,29 @@ export class Game {
         life: 0.11,
         maxLife: 0.11,
       });
+    } else if (spec.thornWhip) {
+      // Brief emerald briar lash flash
+      this.effects.push({
+        kind: 'melee_slash',
+        x: this.player.x,
+        y: this.player.y,
+        angle,
+        radius: 1.45,
+        arc: 0.72,
+        color: '#78e682',
+        life: 0.14,
+        maxLife: 0.14,
+      });
     }
   }
 
-  _performMeleeAttackAtAngle(angle) {
-    const spec = this.player.hero.attack || {};
-    const reach = this.player.attackRange || 1.75;
+  _performMeleeAttackAtAngle(angle, overrideSpec = null, ambushCrit = false) {
+    const spec = overrideSpec || this.player.hero.attack || {};
+    const reach = spec.reach || this.player.attackRange || 1.75;
     const arc = spec.arc || 1.55;
     const halfArc = arc * 0.5;
     const knockDist = spec.knockback ?? 0.35;
+    const dmgMult = spec.damageMult || 1.0;
 
     this.effects.push({
       kind: 'melee_slash',
@@ -2392,8 +2796,8 @@ export class Game {
       radius: reach,
       arc,
       color: spec.glowColor || spec.coreColor || '#f4dc9c',
-      life: 0.18,
-      maxLife: 0.18,
+      life: 0.2,
+      maxLife: 0.2,
     });
 
     let struckAny = false;
@@ -2409,8 +2813,21 @@ export class Game {
       while (diff < -Math.PI) diff += Math.PI * 2;
       if (Math.abs(diff) > halfArc && dist > 0.65) continue;
 
-      const { amount, crit } = this.player.rollDamage();
-      this._damageEnemy(foe, amount, crit, spec.damageType || 'default');
+      const roll = this.player.rollDamage();
+      const crit = ambushCrit || roll.crit;
+      const isNest = Boolean(foe.kind && foe.kind.startsWith('nest'));
+      const siegeMult = spec.siegeBonus && isNest ? spec.siegeBonus : 1.0;
+      const ambushMult = ambushCrit && !roll.crit ? 1.6 : 1.0;
+      const finalDmg = Math.round(roll.amount * dmgMult * siegeMult * ambushMult);
+      this._damageEnemy(foe, finalDmg, crit, spec.damageType || 'default');
+
+      if (!foe.dead && spec.ignite && foe.applyBurn) {
+        const burnTick = 4 + Math.floor(this.player.level * 1.3);
+        foe.applyBurn(3.2, burnTick);
+      }
+      if (!foe.dead && spec.stagger && foe.applyStagger) {
+        foe.applyStagger(spec.stagger);
+      }
       if (!foe.dead && knockDist > 0 && foe.knockback) {
         foe.knockback(dx, dy, knockDist, this.map);
       }
@@ -2420,14 +2837,14 @@ export class Game {
         y: foe.y,
         color: spec.glowColor || '#ffe29c',
         smoky: false,
-        life: 0.18,
-        maxLife: 0.18,
+        life: 0.2,
+        maxLife: 0.2,
       });
       struckAny = true;
     }
 
     if (struckAny) {
-      this.camera.triggerShake(3.2, 0.08);
+      this.camera.triggerShake(spec.shake || 3.4, 0.09);
     }
   }
 
@@ -2436,28 +2853,78 @@ export class Game {
       return;
     }
 
+    // Consume Firbolg Hidden Step stealth on attack for a guaranteed Primal Crit!
+    let ambushCrit = false;
+    if (this.player.isHiddenStep) {
+      ambushCrit = Boolean(this.player.hiddenStepCritReady);
+      this.player.hiddenStepTimer = 0;
+      this.player.hiddenStepCritReady = false;
+      if (ambushCrit) {
+        this._spawnFloatingText(this.player.x, this.player.y - 0.78, 'PRIMAL CRIT!', '#9ef8c8', true);
+      }
+    }
+
     const cdScale = this.player.hasMetamagic
       ? 0.75
-      : this.player.isMounted
+      : this.player.isMounted || this.player.isFireElemental
         ? 0.8
-        : 1.0;
+        : this.player.isEarthElemental
+          ? 1.08
+          : 1.0;
     this.player.attackCooldown = this.player.attackCooldownMax * cdScale;
     this.player.facingAngle = angle;
     this.player.castFlash = 0.16;
 
+    // Elemental Wild Shape transforms primary LMB into sweeping Elemental melee strikes!
+    if (this.player.isFireElemental) {
+      this._performMeleeAttackAtAngle(
+        angle,
+        {
+          reach: 1.85,
+          arc: 2.05,
+          knockback: 0.4,
+          damageMult: 1.38,
+          damageType: 'fire',
+          glowColor: '#ff9638',
+          ignite: true,
+          shake: 4.0,
+        },
+        ambushCrit
+      );
+      return;
+    }
+    if (this.player.isEarthElemental) {
+      this._performMeleeAttackAtAngle(
+        angle,
+        {
+          reach: 1.95,
+          arc: 2.25,
+          knockback: 0.85,
+          stagger: 0.42,
+          damageMult: 1.55,
+          siegeBonus: 1.5,
+          damageType: 'earth',
+          glowColor: '#e6b868',
+          shake: 5.5,
+        },
+        ambushCrit
+      );
+      return;
+    }
+
     const spec = this.player.hero.attack || {};
     if (spec.kind === 'melee') {
-      this._performMeleeAttackAtAngle(angle);
+      this._performMeleeAttackAtAngle(angle, null, ambushCrit);
       return;
     }
 
     if (this.player.heroId === 'corval') {
       if (this.player.hasMetamagic) {
         // Twinned Spell: twin dark-purple Mind Sliver bolts along the aim direction
-        this._spawnHeroProjectileAtAngle(angle, -0.055);
-        this._spawnHeroProjectileAtAngle(angle, 0.055);
+        this._spawnHeroProjectileAtAngle(angle, -0.055, ambushCrit);
+        this._spawnHeroProjectileAtAngle(angle, 0.055, ambushCrit);
       } else {
-        this._spawnHeroProjectileAtAngle(angle, 0);
+        this._spawnHeroProjectileAtAngle(angle, 0, ambushCrit);
       }
 
       this._spawnTenebrisSmoke(
@@ -2467,7 +2934,7 @@ export class Game {
         { angle, spread: 0.9, speedMin: 0.5, speedMax: 1.4, sizeMin: 0.12, sizeMax: 0.22, lifeMin: 0.2, lifeMax: 0.38, embers: 1 }
       );
     } else {
-      this._spawnHeroProjectileAtAngle(angle, 0);
+      this._spawnHeroProjectileAtAngle(angle, 0, ambushCrit);
     }
   }
 
@@ -2475,13 +2942,19 @@ export class Game {
     const killed = enemy.takeDamage(amount);
     const dmgColor = crit
       ? '#ffcf5c'
-      : damageType === 'necrotic'
-        ? '#d98eff'
-        : damageType === 'psychic'
-          ? '#e8c4ff'
-          : damageType === 'force'
-            ? '#cbb5ff'
-            : '#f4e6d2';
+      : damageType === 'fire'
+        ? '#ff9b42'
+        : damageType === 'nature'
+          ? '#86e87e'
+          : damageType === 'earth'
+            ? '#e8c076'
+            : damageType === 'necrotic'
+              ? '#d98eff'
+              : damageType === 'psychic'
+                ? '#e8c4ff'
+                : damageType === 'force'
+                  ? '#cbb5ff'
+                  : '#f4e6d2';
     this._spawnFloatingText(
       enemy.x,
       enemy.y - 0.45,
@@ -2683,6 +3156,8 @@ export class Game {
         visibilityVersion: this._visibilityVersion,
         orrinNpc: this.orrinNpc,
         companion: this.companion,
+        summons: this.summons,
+        groundZones: this.groundZones,
         familiar: this.familiar,
       },
       now / 1000
@@ -2855,6 +3330,139 @@ export class Game {
         }
       }
 
+      // Spider/Rat Wild Shape wall-crack bypass animation
+      if (this.player.crackCrawlAnim && !this.player.isIncapacitated) {
+        const crawl = this.player.crackCrawlAnim;
+        crawl.elapsed += simDt;
+        const t = Math.min(1, crawl.elapsed / crawl.duration);
+        if (!crawl.unlocked && t >= 0.58) {
+          crawl.unlocked = true;
+          this.map.unlockDoor(crawl.doorX, crawl.doorY);
+          this._refreshVisibility(true);
+          this.effects.push({
+            kind: 'rest_glow',
+            x: crawl.doorX + 0.5,
+            y: crawl.doorY + 0.5,
+            maxRadius: 1.7,
+            life: 0.6,
+            maxLife: 0.6,
+          });
+          const beastWord = crawl.beastKind === 'rat' ? 'RAT' : 'SPIDER';
+          this._spawnFloatingText(
+            crawl.doorX + 0.5,
+            crawl.doorY + 0.15,
+            `${beastWord} BYPASS!`,
+            '#96f08c',
+            true
+          );
+          this.hud.log(
+            `${this.player.hero.name} squeezes through the mortar crack as a tiny ${crawl.beastKind}, pops the inner latch, and unseals the warded door without reading a single rune!`,
+            'loot'
+          );
+          const renownRes = this.player.addRenown(10);
+          this._awardXp(15);
+          if (renownRes.rankedUp) {
+            this._spawnFloatingText(
+              this.player.x,
+              this.player.y - 0.9,
+              `RANK: ${renownRes.rankTitle.toUpperCase()}`,
+              '#ffe28a',
+              true
+            );
+            this.hud.log(`Avowed Standing Raised: ${renownRes.rankTitle}!`, 'loot');
+          }
+        }
+        if (crawl.elapsed >= crawl.duration) {
+          this.player.crackCrawlAnim = null;
+        }
+      }
+
+      // Fire Elemental passive Fire Form Aura — scorches nearby constructs & Brood Nests
+      if (this.player.isFireElemental && !this.player.isIncapacitated) {
+        const fireSpec = this.player.hero.abilities.wildShapeFire;
+        this.player.wildShapeAuraTimer -= simDt;
+        if (Math.random() < simDt * 18 && this.effects.length < 180) {
+          const ang = Math.random() * Math.PI * 2;
+          this.effects.push({
+            kind: 'fire_ember',
+            x: this.player.x + (Math.random() - 0.5) * 0.45,
+            y: this.player.y + (Math.random() - 0.5) * 0.45,
+            vx: Math.cos(ang) * (0.4 + Math.random() * 0.9),
+            vy: -0.6 - Math.random() * 0.9,
+            life: 0.35 + Math.random() * 0.25,
+            maxLife: 0.6,
+          });
+        }
+        if (this.player.wildShapeAuraTimer <= 0) {
+          this.player.wildShapeAuraTimer = fireSpec.auraTick || 0.65;
+          const auraR = fireSpec.auraRadius || 1.25;
+          const auraDmg = 5 + Math.floor(this.player.level * 1.6);
+          for (const foe of this._getCombatTargets()) {
+            if (foe.dead) continue;
+            if (Math.hypot(foe.x - this.player.x, foe.y - this.player.y) <= auraR + (foe.radius || 0.25)) {
+              this._damageEnemy(foe, auraDmg, false, 'fire');
+              if (!foe.dead && foe.applyBurn) {
+                foe.applyBurn(2.6, Math.max(4, Math.floor(auraDmg * 0.75)));
+              }
+            }
+          }
+        }
+      }
+
+      // Persistent ground spell zones (e.g., Solana's Entangle grasping vines)
+      for (let i = this.groundZones.length - 1; i >= 0; i--) {
+        const z = this.groundZones[i];
+        z.life -= simDt;
+        z.tickTimer -= simDt;
+        if (z.tickTimer <= 0) {
+          z.tickTimer = 0.55;
+          for (const foe of this._getCombatTargets()) {
+            if (foe.dead) continue;
+            if (Math.hypot(foe.x - z.x, foe.y - z.y) <= z.radius + (foe.radius || 0.2)) {
+              if (foe.applyEntangle) {
+                foe.applyEntangle(0.95, z.slowFactor || 0.28);
+              }
+              if (z.tickDamage > 0) {
+                this._damageEnemy(foe, z.tickDamage, false, 'nature');
+              }
+            }
+          }
+        }
+        if (z.life <= 0) {
+          this.groundZones.splice(i, 1);
+        }
+      }
+
+      // Multi-unit conjured summons (e.g., Solana's Velociraptor Pack)
+      if (this.summons.length > 0 && !this.player.isIncapacitated) {
+        const targets = this._getCombatTargets();
+        for (let i = this.summons.length - 1; i >= 0; i--) {
+          const raptor = this.summons[i];
+          raptor.update(
+            simDt,
+            this.player,
+            targets,
+            this.map,
+            this.summons,
+            (attacker, target, dmg, crit, packTactics) => {
+              this._damageEnemy(target, dmg, crit, 'default');
+              this.effects.push({
+                kind: 'impact',
+                x: target.x,
+                y: target.y,
+                color: packTactics ? '#a6f480' : '#f2d479',
+                smoky: false,
+                life: 0.18,
+                maxLife: 0.18,
+              });
+            }
+          );
+          if (raptor.dead) {
+            this.summons.splice(i, 1);
+          }
+        }
+      }
+
       for (const nest of this.nests) {
         if (nest.dead) continue;
         if (this.player.isIncapacitated) continue;
@@ -2870,6 +3478,16 @@ export class Game {
       }
 
       for (const enemy of this.enemies) {
+        // Tick active burning DoT from Fire Elemental attacks
+        if (!enemy.dead && enemy.isBurning) {
+          enemy.burnTickTimer -= simDt;
+          if (enemy.burnTickTimer <= 0) {
+            enemy.burnTickTimer = 0.65;
+            this._damageEnemy(enemy, enemy.burnDamage || 4, false, 'fire');
+            if (enemy.dead) continue;
+          }
+        }
+
         enemy.update(
           simDt,
           this.player,
@@ -2895,29 +3513,53 @@ export class Game {
 
             if (result.blocked) {
               this.camera.triggerShake(2.5, 0.08);
-              this._spawnTenebrisSmoke(this.player.x, this.player.y, 8, { speedMax: 2.0, embers: 4 });
+              if (this.player.heroId === 'corval') {
+                this._spawnTenebrisSmoke(this.player.x, this.player.y, 8, { speedMax: 2.0, embers: 4 });
+              }
               attacker.knockback(attacker.x - this.player.x, attacker.y - this.player.y, 0.9, this.map);
               attacker.applyStagger(0.35);
-              this._spawnFloatingText(this.player.x, this.player.y - 0.65, 'SHIELDED!', '#d7a8ff', true);
+              this._spawnFloatingText(
+                this.player.x,
+                this.player.y - 0.65,
+                this.player.heroId === 'solana' ? 'BARRIER WARD!' : 'SHIELDED!',
+                this.player.heroId === 'solana' ? '#92f0a8' : '#d7a8ff',
+                true
+              );
               this.hud.log(
-                `Arcane Shield deflects ${attacker.name}’s strike in a burst of purple smoke (-${result.taken} HP)!`,
+                this.player.heroId === 'solana'
+                  ? `Barrier Tattoo deflects ${attacker.name}’s strike (-${result.taken} HP)!`
+                  : `Arcane Shield deflects ${attacker.name}’s strike in a burst of purple smoke (-${result.taken} HP)!`,
                 'system'
               );
               return;
             }
 
             if (result.deflected) {
-              attacker.knockback(attacker.x - this.player.x, attacker.y - this.player.y, 0.65, this.map);
-              this.effects.push({
-                kind: 'impact',
-                x: attacker.x,
-                y: attacker.y,
-                color: '#72e6ff',
-                smoky: false,
-                life: 0.22,
-                maxLife: 0.22,
-              });
-              this._spawnFloatingText(this.player.x, this.player.y - 0.85, 'K-9 DEFLECT!', '#82eaff', false);
+              if (this.player.isElementalWildShaped) {
+                const isFire = this.player.isFireElemental;
+                if (isFire && attacker.applyBurn) {
+                  attacker.applyBurn(2.5, 5);
+                }
+                this._spawnFloatingText(
+                  this.player.x,
+                  this.player.y - 0.85,
+                  isFire ? 'FLAME RESIST!' : 'STONE SKIN!',
+                  isFire ? '#ffaa52' : '#e6c27a',
+                  false
+                );
+              } else {
+                attacker.knockback(attacker.x - this.player.x, attacker.y - this.player.y, 0.65, this.map);
+                this.effects.push({
+                  kind: 'impact',
+                  x: attacker.x,
+                  y: attacker.y,
+                  color: '#72e6ff',
+                  smoky: false,
+                  life: 0.22,
+                  maxLife: 0.22,
+                });
+                this._spawnFloatingText(this.player.x, this.player.y - 0.85, 'K-9 DEFLECT!', '#82eaff', false);
+              }
             }
 
             this.camera.triggerShake(result.fatal ? 9.5 : 4.5, result.fatal ? 0.34 : 0.12);
@@ -2931,6 +3573,7 @@ export class Game {
 
             if (result.fatal) {
               this.companion = null;
+              this.summons = [];
               this._lastKillerName = attacker.name;
               this._spawnFloatingText(this.player.x, this.player.y - 0.9, 'FALLEN!', '#f04a44', true);
               this.hud.log(
@@ -2940,14 +3583,14 @@ export class Game {
               return;
             }
 
-            if (hit.stunDuration > 0) {
+            if (hit.stunDuration > 0 && !this.player.isEarthElemental) {
               this.player.stunTimer = Math.max(this.player.stunTimer, hit.stunDuration);
               this._spawnFloatingText(this.player.x, this.player.y - 0.85, 'STUNNED!', '#8be0ff', true);
               this.hud.log(
                 `${attacker.name}'s lightning tail shocks you for ${result.taken} damage (stunned)!`,
                 'danger'
               );
-            } else if (hit.grappleDuration > 0) {
+            } else if (hit.grappleDuration > 0 && !this.player.isElementalWildShaped) {
               this.player.grappleTimer = Math.max(this.player.grappleTimer, hit.grappleDuration);
               this.hud.log(
                 `${attacker.name} clamps down with a bite for ${result.taken} damage!`,
@@ -2955,24 +3598,30 @@ export class Game {
               );
             } else {
               this.hud.log(
-                `${attacker.name} jolts you with its tail for ${result.taken} damage.`,
+                `${attacker.name} strikes you for ${result.taken} damage.`,
                 'danger'
               );
             }
           },
           this.companion,
-          (attacker, k9, hit) => {
-            const defeated = k9.takeDamage(hit.damage);
-            this._spawnFloatingText(k9.x, k9.y - 0.5, `-${hit.damage}`, '#7ed6ff', false);
+          (attacker, ally, hit) => {
+            const defeated = ally.takeDamage(hit.damage);
+            const txtColor = ally.kind === 'k9' ? '#7ed6ff' : '#a8ee82';
+            this._spawnFloatingText(ally.x, ally.y - 0.5, `-${hit.damage}`, txtColor, false);
             if (defeated) {
-              this._spawnFloatingText(k9.x, k9.y - 0.82, 'RECALLING!', '#f4c86a', true);
-              this.hud.log(
-                'K-9 withdraws to Wizbang’s satchel for repairs: “Dreadfully sorry, sir—minor chassis dent!”',
-                'system'
-              );
-              this.companion = null;
+              if (ally === this.companion) {
+                this._spawnFloatingText(ally.x, ally.y - 0.82, 'RECALLING!', '#f4c86a', true);
+                this.hud.log(
+                  'K-9 withdraws to Wizbang’s satchel for repairs: “Dreadfully sorry, sir—minor chassis dent!”',
+                  'system'
+                );
+                this.companion = null;
+              } else {
+                this._spawnFloatingText(ally.x, ally.y - 0.72, 'DISPERSED', '#a4e898', false);
+              }
             }
-          }
+          },
+          this.summons
         );
       }
     }
@@ -2999,7 +3648,7 @@ export class Game {
     for (let i = this.effects.length - 1; i >= 0; i--) {
       const fx = this.effects[i];
       fx.life -= simDt;
-      if (fx.kind === 'smoke' || fx.kind === 'ember') {
+      if (fx.kind === 'smoke' || fx.kind === 'ember' || fx.kind === 'fire_ember') {
         fx.x += fx.vx * simDt;
         fx.y += fx.vy * simDt;
         fx.vx *= 0.94;
@@ -3042,7 +3691,8 @@ export class Game {
       this._lastKillerName,
       this.companion,
       this.familiar,
-      this.familiarCooldown
+      this.familiarCooldown,
+      this.summons
     );
   }
 
@@ -3122,7 +3772,11 @@ export class Game {
           } else {
             const finalDmg =
               p.bullet && enemy.isBranded ? Math.round(p.damage * 1.25) : p.damage;
-            this._damageEnemy(enemy, finalDmg, p.crit, p.appliesMindSliver ? 'psychic' : 'default');
+            const dmgType = p.appliesMindSliver ? 'psychic' : p.thornWhip ? 'nature' : 'default';
+            this._damageEnemy(enemy, finalDmg, p.crit, dmgType);
+            if (p.thornWhip && !enemy.dead && enemy.applyEntangle) {
+              enemy.applyEntangle(1.05, 0.55);
+            }
             if (p.staggerDuration && !enemy.dead) {
               enemy.applyStagger(p.staggerDuration);
             }

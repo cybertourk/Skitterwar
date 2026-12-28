@@ -640,6 +640,142 @@ export const CUTSCENES = {
       },
     ],
   },
+
+  intro_solana: {
+    npcId: 'aivenmore',
+    npcName: 'Great Reader A’lai Aivenmore',
+    npcTitle: 'Great Reader of Candlekeep · Inner Ward',
+    lines: [
+      {
+        speaker: 'npc',
+        text: 'Ah. Solana. Barefoot in the Inner Ward once again, I see. Kindly refrain from setting fire to any oak shelving while you are below—and no, you may not feed the Brood Nests to velociraptors on the upper carpets.',
+      },
+      {
+        speaker: 'player',
+        text: '*Low grunt.* Metal bugs chew stone. Fire melts metal bugs. Raptors eat the small ones. Simple.',
+      },
+      {
+        speaker: 'npc',
+        text: 'Crude, yet infuriatingly effective. Stonky’s Skitterwidgets have nested deep beneath the stacks. Burn out their Brood Nests, and if you stumble across any displaced Candlekeep volumes—*do not* throw them in a corner. Bring them back intact.',
+      },
+      {
+        speaker: 'player',
+        text: 'Hmph. Dead trees with ant-tracks. Fine. Solana bags them for you. Locked rune-doors? Won’t read them. Spider fits through stone cracks.',
+      },
+      {
+        speaker: 'npc',
+        text: 'I… very well. Do whatever unscholarly beast-crawling keeps you in one piece. Just mind your rations and do not make me explain a missing Firbolg to the Keeper of Tomes.',
+      },
+    ],
+  },
+
+  first_tome_solana: {
+    npcId: 'aivenmore',
+    npcName: 'Great Reader A’lai Aivenmore',
+    npcTitle: 'Great Reader of Candlekeep · Inner Ward',
+    lines: [
+      {
+        speaker: 'npc',
+        text: 'Hold on—Solana, tilt that toward the speaking-stone! By Deneir’s ink, where on Toril did you unearth a volume with an old Inner Ward catalogue stamp?!',
+      },
+      {
+        speaker: 'player',
+        text: 'Under dusty rubble. Smells like old mushroom. Heavy. Useless.',
+      },
+      {
+        speaker: 'npc',
+        text: 'Useless?! That treatise has been missing from the catalogues for centuries! Wait… we did uncover one secret cache of the heretical Benign Order of the Third Eye beneath the Court of Air recently, yet we believed it was the only one…',
+      },
+      {
+        speaker: 'player',
+        text: '*Shrugs broad shoulders.* Too many squiggles. Solana puts them in pack. You read them later.',
+      },
+      {
+        speaker: 'npc',
+        text: 'Yes—*please* keep them dry and un-singed while you are in your fiery form! Bring up every stray volume you find; the Avowed will note your service.',
+      },
+    ],
+  },
+
+  floor_2_solana: {
+    npcId: 'aivenmore',
+    npcName: 'Great Reader A’lai Aivenmore',
+    npcTitle: 'Great Reader of Candlekeep · Inner Ward',
+    lines: [
+      {
+        speaker: 'npc',
+        text: 'Solana. The ward-stones register you on the second underlevel. The masonry is damper and older down there—and the Skitterwidget nests are far larger.',
+      },
+      {
+        speaker: 'player',
+        text: '*Sniffs the air.* Good. Cracked stone means more gaps for spider-form. More bugs to burn.',
+      },
+      {
+        speaker: 'npc',
+        text: 'Do try not to collapse an archive ceiling onto yourself. Keep gathering any hidden volumes you pass—there is a pattern forming down there, and I intend to uncover it.',
+      },
+    ],
+  },
+
+  floor_tomes_complete_solana: {
+    npcId: 'aivenmore',
+    npcName: 'Great Reader A’lai Aivenmore',
+    npcTitle: 'Great Reader of Candlekeep · Inner Ward',
+    lines: [
+      {
+        speaker: 'npc',
+        text: 'Remarkable. Every displaced volume on that entire tier accounted for—and miraculously none of them reduced to ash! Wait… I recognize the yellow chalk-marks on those spines.',
+      },
+      {
+        speaker: 'player',
+        text: '*Grunts.* Yellow ink smells bitter. Someone hid dead trees behind old walls.',
+      },
+      {
+        speaker: 'npc',
+        text: 'Indeed they did. The Benign Order of the Third Eye did not stop at the Court of Air—they secreted caches throughout the lower levels. Your Avowed Renown has been raised, Solana. Rest and eat before descending further.',
+      },
+    ],
+  },
+
+  meet_modron_solana: {
+    npcId: 'modron',
+    npcName: 'Monodrone-417',
+    npcTitle: 'Candlekeep Logistics Modron · Mechanus Detachment',
+    lines: [
+      {
+        speaker: 'npc',
+        text: 'GREETINGS, DESIGNATION: LARGE SYLVAN HUMANOID. UNIT 417 OPERATES AN EVEN-TIER SUPPLY DEPOT. EXCHANGE GOLD COINAGE FOR RATIONS, POTIONS, KEYS, OR FIELD CALIBRATIONS.',
+      },
+      {
+        speaker: 'player',
+        text: '*Squints at the tiny winged box.* Strange metal beetle. Doesn’t bite. Has food?',
+      },
+      {
+        speaker: 'npc',
+        text: 'AFFIRMATIVE. TRAVEL RATIONS AND HERBAL VIALS ARE STOCKED IN ORDERLY QUANTITIES. PLEASE DO NOT IGNITE UNIT 417.',
+      },
+    ],
+  },
+
+  orrin_resurrect_solana: {
+    npcId: 'orrin',
+    npcName: 'Avowed Adjutant Orrin Glass',
+    npcTitle: 'Priest of Deneir · Peculiar Periodicals Adjutant',
+    lines: [
+      {
+        speaker: 'npc',
+        text: 'Oof… my aching back… hauling an eight-foot Firbolg out of the dust is no job for a fifty-year-old clerk! Let me find my diamond powder… *by Deneir’s candle, breathe again, Solana!*',
+      },
+      {
+        speaker: 'player',
+        text: '*Inhales deeply, shakes white hair.* …Grunt. Good magic, little old man. Fire went out too fast.',
+      },
+      {
+        speaker: 'npc',
+        text: 'Eh? *Briar went out to grass*? Speak up, lass, these cellars echo terribly! Took me a fair spell to shuffle down the steps—you’re only at half strength, so eat a ration before you go stomping off!',
+      },
+    ],
+  },
 };
 
 export const K9_BRITISH_BARKS = [

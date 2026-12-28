@@ -79,7 +79,12 @@ export class Enemy {
     this.enragedTimer = 0; // Triggered by Good Parent when a nearby Kiddywidget is hurt
     this.mindSliverTimer = 0; // Mind Sliver psychic debuff (-1d4 saves -> +25% spell damage taken)
     this.brandedTimer = 0; // Branding Shot fiery mark (+25% damage from Wizbang & K-9)
-    this.staggerTimer = 0; // Brief stagger from Telekinetic Shove / Protective Wings / Double Tap
+    this.entangleTimer = 0; // Entangle / Thorn Whip vine snare
+    this.entangleSlow = 1;
+    this.burnTimer = 0; // Fire Elemental scorching ignite DoT
+    this.burnTickTimer = 0;
+    this.burnDamage = 0;
+    this.staggerTimer = 0; // Brief stagger from Telekinetic Shove / Protective Wings / Double Tap / Seismic Stomp
     this.alerted = false;
     this.dead = false;
     this.animPhase = Math.random() * Math.PI * 2;
@@ -106,6 +111,14 @@ export class Enemy {
     return this.brandedTimer > 0;
   }
 
+  get isEntangled() {
+    return this.entangleTimer > 0;
+  }
+
+  get isBurning() {
+    return this.burnTimer > 0;
+  }
+
   applyMindSliver(duration = 4.5) {
     if (this.dead) return;
     this.mindSliverTimer = Math.max(this.mindSliverTimer, duration);
@@ -114,6 +127,19 @@ export class Enemy {
   applyBrand(duration = 5.0) {
     if (this.dead) return;
     this.brandedTimer = Math.max(this.brandedTimer, duration);
+  }
+
+  applyEntangle(duration = 1.6, slowFactor = 0.28) {
+    if (this.dead) return;
+    this.entangleTimer = Math.max(this.entangleTimer, duration);
+    this.entangleSlow = Math.min(this.entangleSlow, slowFactor);
+  }
+
+  applyBurn(duration = 3.0, tickDamage = 5) {
+    if (this.dead) return;
+    this.burnTimer = Math.max(this.burnTimer, duration);
+    this.burnDamage = Math.max(this.burnDamage, tickDamage);
+    if (this.burnTickTimer <= 0) this.burnTickTimer = 0.65;
   }
 
   applyStagger(duration = 0.55) {
@@ -306,20 +332,29 @@ export class Enemy {
     }
   }
 
-  update(dt, player, map, onAttackPlayer, companion = null, onAttackCompanion = null) {
+  update(dt, player, map, onAttackPlayer, companion = null, onAttackCompanion = null, summons = null) {
     if (this.dead) return;
     if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt);
     if (this.attackCooldown > 0) this.attackCooldown = Math.max(0, this.attackCooldown - dt);
     if (this.enragedTimer > 0) this.enragedTimer = Math.max(0, this.enragedTimer - dt);
     if (this.mindSliverTimer > 0) this.mindSliverTimer = Math.max(0, this.mindSliverTimer - dt);
     if (this.brandedTimer > 0) this.brandedTimer = Math.max(0, this.brandedTimer - dt);
+    if (this.entangleTimer > 0) {
+      this.entangleTimer = Math.max(0, this.entangleTimer - dt);
+      if (this.entangleTimer === 0) this.entangleSlow = 1;
+    }
+    if (this.burnTimer > 0) {
+      this.burnTimer = Math.max(0, this.burnTimer - dt);
+      if (this.burnTimer === 0) this.burnDamage = 0;
+    }
     if (this.staggerTimer > 0) {
       this.staggerTimer = Math.max(0, this.staggerTimer - dt);
       return;
     }
 
-    this.speed = this.isEnraged ? this.baseSpeed * 1.28 : this.baseSpeed;
-    this.animPhase += dt * (this.isEnraged ? 11 : 7.5);
+    const snareMult = this.isEntangled ? this.entangleSlow : 1;
+    this.speed = (this.isEnraged ? this.baseSpeed * 1.28 : this.baseSpeed) * snareMult;
+    this.animPhase += dt * (this.isEnraged ? 11 : 7.5) * Math.max(0.35, snareMult);
 
     if (player.dead || player.dying) return;
 
@@ -327,25 +362,41 @@ export class Enemy {
       map.inBounds(Math.floor(this.x), Math.floor(this.y)) &&
       map.visible[map.idx(Math.floor(this.x), Math.floor(this.y))] === 1;
 
-    const dPlayer = Math.hypot(player.x - this.x, player.y - this.y);
-    const dComp =
-      companion && !companion.dead
-        ? Math.hypot(companion.x - this.x, companion.y - this.y)
-        : Infinity;
-    const focusCompanion = Boolean(
-      companion && !companion.dead && tileVisible && dComp < 5.2 && dComp <= dPlayer + 0.65
+    const playerStealthed = Boolean(player.isStealthed);
+    const dPlayer = playerStealthed ? Infinity : Math.hypot(player.x - this.x, player.y - this.y);
+
+    // Find closest active friendly combat ally (K-9 or Solana's conjured Velociraptors)
+    let bestAlly = null;
+    let dAlly = Infinity;
+    if (companion && !companion.dead) {
+      dAlly = Math.hypot(companion.x - this.x, companion.y - this.y);
+      bestAlly = companion;
+    }
+    if (Array.isArray(summons)) {
+      for (const s of summons) {
+        if (!s || s.dead) continue;
+        const ds = Math.hypot(s.x - this.x, s.y - this.y);
+        if (ds < dAlly) {
+          dAlly = ds;
+          bestAlly = s;
+        }
+      }
+    }
+
+    const focusAlly = Boolean(
+      bestAlly && tileVisible && dAlly < 5.4 && (playerStealthed || dAlly <= dPlayer + 0.65)
     );
-    const target = focusCompanion ? companion : player;
+    const target = focusAlly ? bestAlly : playerStealthed ? null : player;
+
+    if (tileVisible && (dPlayer <= this.aggroRange || dAlly <= 4.4)) {
+      this.alerted = true;
+    }
+
+    if (!this.alerted || !target) return;
 
     const dx = target.x - this.x;
     const dy = target.y - this.y;
     const dist = Math.hypot(dx, dy);
-
-    if (tileVisible && (dPlayer <= this.aggroRange || dComp <= 4.2)) {
-      this.alerted = true;
-    }
-
-    if (!this.alerted) return;
 
     if (dist > this.attackRange) {
       this._navigateAroundObstacles(target.x, target.y, dt, map);
@@ -361,8 +412,8 @@ export class Enemy {
       const range = attackType === 'bite' ? this.biteDamage : this.tailDamage;
       const dmg = range[0] + Math.floor(Math.random() * (range[1] - range[0] + 1));
 
-      if (focusCompanion && onAttackCompanion) {
-        onAttackCompanion(this, companion, { damage: dmg, attackType });
+      if (focusAlly && onAttackCompanion) {
+        onAttackCompanion(this, bestAlly, { damage: dmg, attackType });
       } else {
         onAttackPlayer(this, {
           damage: dmg,
