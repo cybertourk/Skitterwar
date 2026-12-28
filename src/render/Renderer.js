@@ -68,6 +68,9 @@ export class Renderer {
     this._wallLayout = null;
     this._staticCanvas = document.createElement('canvas');
     this._staticCtx = this._staticCanvas.getContext('2d');
+    // Transparent overlay containing furniture, pillars, walls & door frames so ground spells (Entangle) lay UNDER furniture
+    this._propOverlayCanvas = document.createElement('canvas');
+    this._propOverlayCtx = this._propOverlayCanvas.getContext('2d');
 
     this._minimapStaticCanvas = document.createElement('canvas');
     this._minimapStaticCtx = this._minimapStaticCanvas.getContext('2d');
@@ -124,11 +127,20 @@ export class Renderer {
       this._staticCanvas.width = w;
       this._staticCanvas.height = h;
     }
+    if (this._propOverlayCanvas.width !== w || this._propOverlayCanvas.height !== h) {
+      this._propOverlayCanvas.width = w;
+      this._propOverlayCanvas.height = h;
+    }
 
     const sctx = this._staticCtx;
+    const pctx = this._propOverlayCtx;
     sctx.save();
     sctx.imageSmoothingEnabled = true;
     sctx.imageSmoothingQuality = 'high';
+    pctx.save();
+    pctx.imageSmoothingEnabled = true;
+    pctx.imageSmoothingQuality = 'high';
+    pctx.clearRect(0, 0, w, h);
 
     sctx.fillStyle = '#070606';
     sctx.fillRect(0, 0, w, h);
@@ -169,37 +181,40 @@ export class Renderer {
       this._drawTransitionBaked(sctx, map.downTransition, 'down', tileSize);
     }
 
-    // 2b. Bake rugs directly on top of stone floors
+    // 2b. Bake rugs directly on top of stone floors (Entangle vines creep over rugs, under solid furniture!)
     if (map.furniture && map.furniture.length > 0) {
       for (const item of map.furniture) {
         if (item.layer === 'rug') {
           this._drawFurniturePiece(sctx, item, tileSize, false);
         }
       }
-      // 2c. Bake tucked chairs before desks/tables so chair fronts slide cleanly under tabletops
+      // 2c. Bake tucked chairs onto transparent prop overlay before desks/tables
       for (const item of map.furniture) {
         if (item.layer === 'chair') {
-          this._drawFurniturePiece(sctx, item, tileSize, true);
+          this._drawFurniturePiece(pctx, item, tileSize, true);
         }
       }
       // 2d. Bake solid furniture props (beds, bookcases, desks, tables, pews, barrels, crates, rubble)
       for (const item of map.furniture) {
         if (item.layer !== 'rug' && item.layer !== 'chair') {
-          this._drawFurniturePiece(sctx, item, tileSize, true);
+          this._drawFurniturePiece(pctx, item, tileSize, true);
         }
       }
     }
 
-    // 3. Bake modular walls & pillars WITH drop shadows (zero per-frame shadowBlur cost!)
+    // 3. Bake modular walls, pillars & exterior void mask onto prop overlay WITH drop shadows
     for (let ty = 0; ty < map.height; ty++) {
       for (let tx = 0; tx < map.width; tx++) {
         const tile = map.tiles[map.idx(tx, ty)];
         const sx = tx * tileSize;
         const sy = ty * tileSize;
-        if (tile === TILE.WALL) {
-          this._drawAutoWall(sctx, map, tx, ty, sx, sy, tileSize);
+        if (tile === TILE.VOID) {
+          pctx.fillStyle = '#070606';
+          pctx.fillRect(sx, sy, tileSize, tileSize);
+        } else if (tile === TILE.WALL) {
+          this._drawAutoWall(pctx, map, tx, ty, sx, sy, tileSize);
         } else if (tile === TILE.PILLAR) {
-          this._drawPillar(sctx, map, tx, ty, sx, sy, tileSize);
+          this._drawPillar(pctx, map, tx, ty, sx, sy, tileSize);
         }
       }
     }
@@ -215,15 +230,19 @@ export class Renderer {
           const sx = tx * tileSize;
           const sy = ty * tileSize;
 
-          sctx.save();
-          sctx.translate(sx + tileSize / 2, sy + tileSize / 2);
-          if (orient === 'v') sctx.rotate(HALF_PI);
-          sctx.drawImage(frameImg, -tileSize, -tileSize / 2, tileSize * 2, tileSize);
-          sctx.restore();
+          pctx.save();
+          pctx.translate(sx + tileSize / 2, sy + tileSize / 2);
+          if (orient === 'v') pctx.rotate(HALF_PI);
+          pctx.drawImage(frameImg, -tileSize, -tileSize / 2, tileSize * 2, tileSize);
+          pctx.restore();
         }
       }
     }
 
+    // Composite prop overlay onto static canvas so normal frames stay a single drawImage blit
+    sctx.drawImage(this._propOverlayCanvas, 0, 0);
+
+    pctx.restore();
     sctx.restore();
   }
 
@@ -284,6 +303,22 @@ export class Renderer {
         srcW,
         srcH
       );
+
+      // Pass 1b: Ground spell zones (Entangle) drawn ABOVE floors/rugs, then furniture & walls re-blitted ON TOP!
+      if (state.groundZones && state.groundZones.length > 0) {
+        this._drawGroundZones(ctx, state.groundZones, cam, tileSize, timeSec);
+        ctx.drawImage(
+          this._propOverlayCanvas,
+          srcX,
+          srcY,
+          srcW,
+          srcH,
+          srcX - cam.x,
+          srcY - cam.y,
+          srcW,
+          srcH
+        );
+      }
     }
 
     const startX = Math.max(0, Math.floor(cam.x / tileSize) - 1);
@@ -423,10 +458,7 @@ export class Renderer {
       this._drawLoot(ctx, item, cam, tileSize, timeSec);
     }
 
-    // Pass 6b: Persistent ground spell zones (Entangle vines) & AoE ground VFX beneath tokens
-    if (state.groundZones && state.groundZones.length > 0) {
-      this._drawGroundZones(ctx, state.groundZones, cam, tileSize, timeSec);
-    }
+    // Pass 6b: Ground-level AoE spell VFX beneath tokens
     this._drawEffects(ctx, effects, player, cam, tileSize, timeSec, 'ground');
 
     // Pass 7: Visible enemies
@@ -1645,53 +1677,43 @@ export class Renderer {
   }
 
   _drawGroundZones(ctx, groundZones, cam, tileSize, timeSec = 0) {
+    const entSheet = this.assets.getVfx('entangle_vfx');
     for (const z of groundZones) {
       if (z.kind !== 'entangle') continue;
       const px = z.x * tileSize - cam.x;
       const py = z.y * tileSize - cam.y;
       const rad = z.radius * tileSize;
-      const fade = Math.min(1, z.life / 0.85);
-      const pulse = 0.82 + Math.sin(timeSec * 4.2) * 0.14;
+      const age = Math.max(0, (z.maxLife || 5.5) - z.life);
+      const fadeIn = Math.min(1, age / 0.28);
+      const fadeOut = Math.min(1, z.life / 0.85);
+      const alpha = fadeIn * fadeOut;
 
       ctx.save();
-      ctx.globalAlpha = fade;
+      ctx.globalAlpha = alpha;
 
-      const grad = ctx.createRadialGradient(px, py, rad * 0.12, px, py, rad);
-      grad.addColorStop(0, 'rgba(42, 126, 54, 0.34)');
-      grad.addColorStop(0.7, 'rgba(30, 92, 42, 0.22)');
-      grad.addColorStop(1, 'rgba(20, 62, 28, 0)');
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(px, py, rad, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Writhing Cloakwood briar vines radiating outward
-      const arms = 10;
-      for (let i = 0; i < arms; i++) {
-        const baseA = (i / arms) * Math.PI * 2 + Math.sin(timeSec * 1.4 + i) * 0.12;
-        const midA = baseA + Math.sin(timeSec * 2.6 + i * 1.7) * 0.28;
-        const tipR = rad * (0.76 + (i % 3) * 0.08);
-        ctx.strokeStyle = i % 2 === 0 ? 'rgba(94, 206, 92, 0.68)' : 'rgba(62, 152, 66, 0.64)';
-        ctx.lineWidth = i % 2 === 0 ? 2.4 : 1.8;
+      if (entSheet) {
+        const size = rad * 2.18;
+        const frameIdx = Math.floor(timeSec * 10) % entSheet.frames;
+        this._drawVfxFrame(ctx, entSheet, frameIdx, px - size / 2, py - size / 2, size, size);
+      } else {
+        const pulse = 0.82 + Math.sin(timeSec * 4.2) * 0.14;
+        const grad = ctx.createRadialGradient(px, py, rad * 0.12, px, py, rad);
+        grad.addColorStop(0, 'rgba(42, 126, 54, 0.34)');
+        grad.addColorStop(0.7, 'rgba(30, 92, 42, 0.22)');
+        grad.addColorStop(1, 'rgba(20, 62, 28, 0)');
+        ctx.fillStyle = grad;
         ctx.beginPath();
-        ctx.moveTo(px + Math.cos(baseA) * 6, py + Math.sin(baseA) * 6);
-        ctx.quadraticCurveTo(
-          px + Math.cos(midA) * (tipR * 0.55),
-          py + Math.sin(midA) * (tipR * 0.55),
-          px + Math.cos(baseA + 0.14) * tipR,
-          py + Math.sin(baseA + 0.14) * tipR
-        );
-        ctx.stroke();
-      }
+        ctx.arc(px, py, rad, 0, Math.PI * 2);
+        ctx.fill();
 
-      // Outer thorny boundary ring
-      ctx.strokeStyle = `rgba(116, 224, 108, ${(0.58 * pulse).toFixed(2)})`;
-      ctx.lineWidth = 1.8;
-      ctx.setLineDash([7, 5]);
-      ctx.beginPath();
-      ctx.arc(px, py, rad * 0.94, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.setLineDash([]);
+        ctx.strokeStyle = `rgba(116, 224, 108, ${(0.58 * pulse).toFixed(2)})`;
+        ctx.lineWidth = 1.8;
+        ctx.setLineDash([7, 5]);
+        ctx.beginPath();
+        ctx.arc(px, py, rad * 0.94, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
 
       ctx.restore();
     }
@@ -2306,8 +2328,10 @@ export class Renderer {
 
   _drawProjectiles(ctx, projectiles, cam, tileSize) {
     const hasMindSliverVfx = Boolean(this.assets.getVfx('mind_sliver'));
+    const hasThornWhipVfx = Boolean(this.assets.getVfx('thorn_whip_vfx'));
     for (const p of projectiles) {
       if (p.usesArcVfx && hasMindSliverVfx) continue;
+      if (p.thornWhip && hasThornWhipVfx) continue;
       const px = p.x * tileSize - cam.x;
       const py = p.y * tileSize - cam.y;
       const tailX = (p.x - p.vx * 0.055) * tileSize - cam.x;
@@ -2590,6 +2614,42 @@ export class Renderer {
           ctx.rotate(angle);
           ctx.globalAlpha = 0.94;
           this._drawVfxFrame(ctx, sheet, frameIdx, -drawW * 0.2, -drawH / 2, drawW, drawH);
+          ctx.restore();
+        }
+      } else if (fx.kind === 'thorn_whip_arc') {
+        const sheet = this.assets.getVfx('thorn_whip_vfx');
+        const sx = fx.fromX * tileSize - cam.x;
+        const sy = fx.fromY * tileSize - cam.y;
+        const tx = (fx.target && !fx.target.dead ? fx.target.x : fx.x) * tileSize - cam.x;
+        const ty = (fx.target && !fx.target.dead ? fx.target.y : fx.y) * tileSize - cam.y;
+        const dx = tx - sx;
+        const dy = ty - sy;
+        const distPx = Math.max(tileSize * 0.75, Math.hypot(dx, dy));
+        const angle = Math.atan2(dy, dx);
+        const alpha = t < 0.72 ? 0.95 : Math.max(0, (1 - t) / 0.28) * 0.95;
+
+        if (sheet) {
+          // Combined EnergyWall + EnergyStrand lash spans ~0.12..0.88 of frame width
+          const drawW = distPx / 0.76;
+          const drawH = Math.min(tileSize * 1.85, Math.max(tileSize * 1.05, drawW * 0.52));
+          const frameIdx = Math.floor(t * sheet.frames);
+
+          ctx.save();
+          ctx.translate(sx, sy);
+          ctx.rotate(angle);
+          ctx.globalAlpha = alpha;
+          this._drawVfxFrame(ctx, sheet, frameIdx, -drawW * 0.12, -drawH / 2, drawW, drawH);
+          ctx.restore();
+        } else {
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.strokeStyle = '#6fe878';
+          ctx.lineWidth = 4;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(tx, ty);
+          ctx.stroke();
           ctx.restore();
         }
       } else if (fx.kind === 'enervation_beam') {

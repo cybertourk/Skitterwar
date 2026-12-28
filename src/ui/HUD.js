@@ -1002,9 +1002,9 @@ export class HUD {
 
     if (isIlliterate) {
       this.el.riddleInscription.textContent =
-        'Carved Avowed runes cover the stone archway. Solana narrows her eyes at the meaningless ant-tracks—she cannot read and has no patience for bookish riddles—then spots a narrow mortar crack near the floor.';
+        'Carved Avowed script spans the stone archway. Solana has no use for the written tongue of cities—yet her sharp hermit’s eyes catch a narrow mortar seam beside the frame.';
       this.el.riddlePrompt.textContent =
-        '“~~~ ⟁ 𐌀 ⧖ ⟐ ~~~”  (Indecipherable Avowed script — Wild Shape through the crack, or guess blindly below.)';
+        '“~~~ ⟁ 𐌀 ⧖ ⟐ ~~~”  (Unreadable Avowed script — slip through the mortar crack in beast form, or choose blindly below.)';
     } else {
       this.el.riddleInscription.textContent = lock.riddle.inscription;
       this.el.riddlePrompt.textContent = lock.riddle.prompt;
@@ -1013,7 +1013,7 @@ export class HUD {
     if (this.el.riddleCrackBypass) {
       this.el.riddleCrackBypass.classList.toggle('hidden', !canBypass);
       if (this.el.riddleCrackNote && canBypass) {
-        this.el.riddleCrackNote.textContent = `${player.hero.name} can Wild Shape into a tiny Spider or Rat, squeeze through the mortar crack beside the door, and flip the interior bolt!`;
+        this.el.riddleCrackNote.textContent = `${player.hero.name} can Wild Shape into a tiny Spider or Rat, slip through the mortar crack beside the door, and release the inner latch.`;
       }
     }
 
@@ -1036,7 +1036,7 @@ export class HUD {
 
     const tomeCount = (player.recoveredTomes || []).length;
     this.el.riddleBooksBtn.textContent = isIlliterate
-      ? `Bagged Dead Trees (${tomeCount})`
+      ? `Pack Volumes (${tomeCount})`
       : `Consult Recovered Books (${tomeCount})`;
 
     this.toggleHeroModal(false);
@@ -1083,15 +1083,15 @@ export class HUD {
 
   _getIlliterateBookLabel(tome, index) {
     const colorNames = {
-      book_black: 'Heavy Black Paper Brick',
-      book_blue: 'Damp Blue Squiggle-Block',
-      book_brown: 'Musty Leather Dead Tree',
-      book_green: 'Moss-Colored Paper Lump',
-      book_purple: 'Odd Purple Ink-Bundle',
-      book_red: 'Crimson Dust-Trap',
-      book_yellow: 'Bitter Yellow-Marked Tome',
+      book_black: 'Dark-Bound Volume',
+      book_blue: 'Indigo-Bound Volume',
+      book_brown: 'Weathered Leather Volume',
+      book_green: 'Moss-Bound Volume',
+      book_purple: 'Violet-Bound Volume',
+      book_red: 'Crimson-Bound Volume',
+      book_yellow: 'Ochre-Marked Volume',
     };
-    return `${colorNames[tome.color] || 'Dusty Paper Brick'} (#${index + 1})`;
+    return `${colorNames[tome.color] || 'Unreadable Volume'} (#${index + 1})`;
   }
 
   _renderBookSidebar(tomes, activeId, isIlliterate = false) {
@@ -1120,13 +1120,13 @@ export class HUD {
     this.el.bookPageCover.style.backgroundImage = `url('${coverUrl}')`;
 
     if (isIlliterate && !peekOoc) {
-      this.el.bookPageTitle.textContent = 'Indecipherable Squiggles (For Aivenmore)';
+      this.el.bookPageTitle.textContent = 'Unreadable Script (Gathered for Aivenmore)';
       this.el.bookPageNote.textContent =
-        'Solana cannot read and hates books—she only stuffed this into her pack so Aivenmore would stop lecturing her.';
+        'Three centuries in Cloakwood Forest taught Solana every language of root and beast, yet she never cared for written words.';
       this.el.bookPageBody.innerHTML = `
-        <p class="book-illiterate-scribble">⟁ ~~~ 𐌀 ⧖ ⟐ ~~~~ ✧ ⟁ 𐌔 ~~~ ⧖ ⟐ ~~~~~ 𐌀</p>
-        <p class="book-illiterate-scribble">~~~~ ⟐ 𐌂 ~~~ ⟁ ⧖ ~~~~ 𐌕 ⟐ ~~~ ⟁ ~~~~ ⧖</p>
-        <p class="book-illiterate-quip"><em>Solana squints at the parchment, grunts in disgust at the endless rows of tiny black ant-tracks, and snaps the cover shut. Dead trees belong in the earth, not bound in leather.</em></p>
+        <p class="book-illiterate-scribble">⟁ ~~~ 𐌀 ⧖ ⟐ ~~~~ ✧ ⟁ 𐌔 ~~~ ⧖ ⟐</p>
+        <p class="book-illiterate-scribble">~~~~ ⟐ 𐌂 ~~~ ⟁ ⧖ ~~~~ 𐌕 ⟐ ~~~ ⟁</p>
+        <p class="book-illiterate-quip"><em>Solana turns a fragile page, studying the rows of dark ink as one might trace wind-carved bark, then closes the cover with a quiet sigh. True memory lives in roots and stone—not pressed parchment.</em></p>
       `;
       const peekBtn = document.createElement('button');
       peekBtn.type = 'button';

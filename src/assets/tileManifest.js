@@ -702,7 +702,7 @@ export const HERO_MANIFEST = [
     path: './assets/sprites/Solana-Token.png',
     crop: { x: 180, y: 150, w: 844, h: 844 },
     facingOffset: Math.PI / 2,
-    drawScale: 1.04,
+    drawScale: 1.34,
     stats: {
       maxHp: 96,
       maxMp: 88,
@@ -1064,6 +1064,8 @@ export const VFX_MANIFEST = [
   { key: 'telekinetic_shove', label: 'Spell VFX: Telekinetic Shove (Purple Wave)', path: './assets/vfx/telekinetic_shove_sheet.png', cols: 4, rows: 3, frames: 12 },
   { key: 'enervation_beam', label: 'Spell VFX: Enervation Tether (Dark Purple Bolt)', path: './assets/vfx/enervation_beam_sheet.png', cols: 3, rows: 4, frames: 12 },
   { key: 'skitter_lightning', label: 'Enemy VFX: Skitterwidget Lightning Tail', path: './assets/vfx/skitter_lightning_sheet.png', cols: 2, rows: 4, frames: 8 },
+  { key: 'entangle_vfx', label: 'Spell VFX: Entangle (Animated Cloakwood Vines)', path: './assets/vfx/entangle_sheet.png', cols: 4, rows: 4, frames: 16 },
+  { key: 'thorn_whip_vfx', label: 'Spell VFX: Thorn Whip (Green Briar Lash)', path: './assets/vfx/thorn_whip_sheet.png', cols: 4, rows: 3, frames: 12 },
 ];
 
 export const ITEM_MANIFEST = [

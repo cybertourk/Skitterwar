@@ -4187,6 +4187,9 @@ kbd {
   background: linear-gradient(180deg, rgba(42, 86, 44, 0.92), rgba(24, 52, 27, 0.96)) !important;
   font-size: 0.78rem;
   padding: 7px 10px;
+  white-space: normal;
+  line-height: 1.25;
+  text-align: center;
 }
 
 .stone-btn--druid:hover {
@@ -4205,25 +4208,100 @@ kbd {
 /* Illiterate Book Reader Styling for Solana */
 .book-illiterate-scribble {
   font-family: monospace;
-  font-size: 1.02rem;
-  letter-spacing: 0.14em;
-  color: #9e8a6b;
+  font-size: 0.94rem;
+  letter-spacing: 0.08em;
+  color: #6b563a;
   padding: 8px 10px;
   border-radius: 4px;
-  background: rgba(20, 16, 12, 0.55);
-  border: 1px dashed rgba(154, 128, 86, 0.34);
-  margin-bottom: 10px;
+  background: rgba(58, 42, 24, 0.14);
+  border: 1px dashed rgba(112, 82, 42, 0.42);
+  margin-bottom: 6px;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.book-page-body .book-illiterate-scribble:first-child::first-letter {
+  font-family: monospace;
+  font-size: 0.94rem;
+  font-weight: 400;
+  color: #6b563a;
+  padding-right: 0;
 }
 
 .book-illiterate-quip {
-  color: #d6c8ad;
-  margin-top: 8px;
-  margin-bottom: 14px;
+  color: #3d2c1c;
+  margin-top: 6px;
+  margin-bottom: 10px;
 }
 
 .book-ooc-peek-btn {
-  margin-top: 10px;
+  margin-top: 8px;
   font-size: 0.76rem;
+  align-self: flex-start;
 }
+
+/* Global Modal & Text Overflow Hardening (prevents text running off any modal/page) */
+.hero-modal-card {
+  max-height: calc(100% - 12px);
+  overflow-y: auto;
+}
+
+.hero-preview-pane,
+.hero-preview-bio,
+.sheet-card,
+.sheet-ability-desc,
+.book-page-pane,
+.book-page-body,
+.book-page-title,
+.book-page-note,
+.riddle-card,
+.riddle-inscription,
+.riddle-prompt,
+.riddle-choice-btn,
+.cutscene-dialogue-box,
+.cutscene-text {
+  min-width: 0;
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+}
+
+.book-page-pane {
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.riddle-card {
+  width: min(620px, 94vw);
+  max-height: min(620px, calc(100% - 16px));
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 16px 20px;
+}
+
+.riddle-choice-btn {
+  white-space: normal;
+  line-height: 1.28;
+}
+
+.cutscene-stage {
+  grid-template-columns: minmax(130px, 224px) minmax(240px, 1fr) minmax(130px, 224px);
+  max-width: 100%;
+}
+
+.cutscene-portrait-wrap {
+  width: 100%;
+  max-width: 224px;
+}
+
+.cutscene-dialogue-box {
+  max-height: 44vh;
+  overflow-y: auto;
+}
+
+.cutscene-text {
+  font-size: 0.98rem;
+  line-height: 1.42;
+}
+
 
 

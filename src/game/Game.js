@@ -2560,7 +2560,7 @@ export class Game {
     this._spawnFloatingText(x, y - 0.45, `+${renownGain} RENOWN`, '#ffe27a', true);
     if (this.player.hero.illiterate) {
       this.hud.log(
-        `Recovered Lost Volume (${this.map.tomesFound}/${this.map.tomesTotal}): ${this.player.hero.name} grunts at the dusty brick of paper and shoves it in her pack for Aivenmore (+${renownGain} Renown).`,
+        `Recovered Lost Volume (${this.map.tomesFound}/${this.map.tomesTotal}): ${this.player.hero.name} has no use for written ink, yet sets the weathered volume carefully in her pack for Aivenmore (+${renownGain} Renown).`,
         'loot'
       );
     } else {
@@ -2765,17 +2765,17 @@ export class Game {
         maxLife: 0.11,
       });
     } else if (spec.thornWhip) {
-      // Brief emerald briar lash flash
+      // Combined green Thorn Whip lash stretching toward cursor / target
+      const ray = this._traceRayEndpoint(angle, this.player.attackRange);
       this.effects.push({
-        kind: 'melee_slash',
-        x: this.player.x,
-        y: this.player.y,
-        angle,
-        radius: 1.45,
-        arc: 0.72,
-        color: '#78e682',
-        life: 0.14,
-        maxLife: 0.14,
+        kind: 'thorn_whip_arc',
+        fromX: this.player.x,
+        fromY: this.player.y,
+        x: ray.x,
+        y: ray.y,
+        target: ray.target,
+        life: 0.34,
+        maxLife: 0.34,
       });
     }
   }
