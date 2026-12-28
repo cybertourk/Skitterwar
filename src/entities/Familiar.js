@@ -17,6 +17,7 @@ const COLLECTIBLE_LOOT_KINDS = new Set(['gold', 'hp_potion', 'mp_potion', 'ratio
 export class Familiar {
   constructor(x, y, spec) {
     this.kind = spec.kind || 'ash';
+    this.sitKind = spec.sitKind || this.kind;
     this.name = spec.name || 'Ash';
     this.x = x;
     this.y = y;
@@ -35,6 +36,9 @@ export class Familiar {
 
     this.animPhase = 0;
     this.isMoving = false;
+    this.isSitting = false;
+    this.onFurniture = false;
+    this._stillTimer = 0;
 
     // Player idle tracking
     this._lastPlayerX = x;
@@ -183,6 +187,8 @@ export class Familiar {
         this.path = [];
         this.pathGoalKey = '';
         this._wanderTarget = null;
+        this.isSitting = false;
+        this._stillTimer = 0;
         this._lastPlayerX = player.x;
         this._lastPlayerY = player.y;
         return;
@@ -230,6 +236,34 @@ export class Familiar {
   _pickNearbyWanderSpot(player, map) {
     const sx = Math.floor(this.x);
     const sy = Math.floor(this.y);
+
+    // Cats love claiming a nearby bed, desk, or table (~40% chance when nearby furniture exists)
+    if (map.furniture && map.furniture.length > 0 && Math.random() < 0.42) {
+      const perches = [];
+      for (const f of map.furniture) {
+        if (!f.solid || !f.hitbox) continue;
+        const cx = (f.hitbox.minX + f.hitbox.maxX) * 0.5;
+        const cy = (f.hitbox.minY + f.hitbox.maxY) * 0.5;
+        const d = Math.hypot(cx - player.x, cy - player.y);
+        if (d < 0.7 || d > 3.2) continue;
+        const tx = Math.floor(cx);
+        const ty = Math.floor(cy);
+        if (!this._isStructureWalkableTile(tx, ty, map)) continue;
+        if (!map.explored[map.idx(tx, ty)]) continue;
+        if (this._collides(cx, cy, map)) continue;
+        perches.push({ x: cx, y: cy, tx, ty, isFurniture: true });
+      }
+      if (perches.length > 0) {
+        const pick = perches[Math.floor(Math.random() * perches.length)];
+        const reachable =
+          this._hasClearStructureLine(this.x, this.y, pick.x, pick.y, map) ||
+          findPath(map, sx, sy, pick.tx, pick.ty, false, true).length > 0;
+        if (reachable) {
+          return { x: pick.x, y: pick.y, isFurniture: true };
+        }
+      }
+    }
+
     for (let attempt = 0; attempt < 16; attempt++) {
       const angle = Math.random() * Math.PI * 2;
       const dist = 0.85 + Math.random() * 2.05;
@@ -245,7 +279,7 @@ export class Familiar {
         this._hasClearStructureLine(this.x, this.y, wx, wy, map) ||
         findPath(map, sx, sy, tx, ty, false, true).length > 0;
       if (reachable) {
-        return { x: wx, y: wy };
+        return { x: wx, y: wy, isFurniture: map.getTile(tx, ty) === TILE.FURNITURE };
       }
     }
     return null;
@@ -317,29 +351,48 @@ export class Familiar {
         }
       }
     } else {
-      // Priority 3: Hero is idle — playfully wander around nearby (including across furniture!)
+      // Priority 3: Hero is idle — playfully wander around nearby (and lounge on furniture!)
       if (!this._wanderTarget) {
         this._wanderPauseTimer -= dt;
         if (this._wanderPauseTimer <= 0) {
           this._wanderTarget = this._pickNearbyWanderSpot(player, map);
-          this._wanderPauseTimer = 1.4 + Math.random() * 1.6;
+          this._wanderPauseTimer = 1.6 + Math.random() * 1.8;
         }
       } else {
         const dWander = Math.hypot(this._wanderTarget.x - this.x, this._wanderTarget.y - this.y);
         if (dWander <= 0.25) {
+          const loungedOnFurniture = Boolean(this._wanderTarget.isFurniture);
           this._wanderTarget = null;
-          this._wanderPauseTimer = 1.5 + Math.random() * 2.0;
+          // Lounge a bit longer when perched cozily on a bed, desk, or table
+          this._wanderPauseTimer = loungedOnFurniture
+            ? 2.6 + Math.random() * 2.2
+            : 1.6 + Math.random() * 1.9;
         } else {
           moved = this._navigateTo(this._wanderTarget.x, this._wanderTarget.y, this.wanderSpeed, dt, map);
           if (!moved) {
             this._wanderTarget = null;
-            this._wanderPauseTimer = 0.8;
+            this._wanderPauseTimer = 0.9;
           }
         }
       }
     }
 
+    const curTx = Math.floor(this.x);
+    const curTy = Math.floor(this.y);
+    this.onFurniture = map.inBounds(curTx, curTy) && map.getTile(curTx, curTy) === TILE.FURNITURE;
     this.isMoving = moved;
-    this.animPhase += dt * (moved ? 10.5 : 2.6);
+
+    if (moved) {
+      this._stillTimer = 0;
+      this.isSitting = false;
+    } else {
+      this._stillTimer += dt;
+      const sitDelay = this.onFurniture ? 0.14 : 0.34;
+      if (this._stillTimer >= sitDelay) {
+        this.isSitting = true;
+      }
+    }
+
+    this.animPhase += dt * (moved ? 11.5 : 2.4);
   }
 }

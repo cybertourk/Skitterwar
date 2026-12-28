@@ -280,6 +280,7 @@ export const HERO_MANIFEST = [
     },
     familiar: {
       kind: 'ash',
+      sitKind: 'ash_sit',
       name: 'Ash',
       spellName: 'Find Familiar',
       duration: 120,
@@ -656,11 +657,19 @@ export const NPC_MANIFEST = [
   },
   {
     kind: 'ash',
-    label: 'Familiar: Ash (Corval’s Find Familiar Cat)',
+    label: 'Familiar: Ash — Walking (Find Familiar Cat)',
+    path: './assets/sprites/Ash-Walk-Token.webp',
+    crop: { x: 0, y: 0, w: 320, h: 320 },
+    facingOffset: Math.PI / 2,
+    drawScale: 1.04,
+  },
+  {
+    kind: 'ash_sit',
+    label: 'Familiar: Ash — Sitting (Find Familiar Cat)',
     path: './assets/sprites/Ash-Token.webp',
     crop: { x: 0, y: 0, w: 230, h: 230 },
     facingOffset: Math.PI / 2,
-    drawScale: 0.72,
+    drawScale: 0.68,
   },
 ];
 

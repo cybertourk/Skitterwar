@@ -1673,11 +1673,13 @@ export class Renderer {
   _drawFamiliar(ctx, familiar, cam, tileSize, timeSec = 0) {
     const px = familiar.x * tileSize - cam.x;
     const py = familiar.y * tileSize - cam.y;
-    const spec = getNpcSpriteSpec(familiar.kind);
-    const sprite = this.assets.getNpc(familiar.kind);
+    const spriteKey = familiar.isSitting ? familiar.sitKind || familiar.kind : familiar.kind;
+    const spec = getNpcSpriteSpec(spriteKey);
+    const sprite = this.assets.getNpc(spriteKey) || this.assets.getNpc(familiar.kind);
     const bob = familiar.isMoving
-      ? Math.sin(familiar.animPhase) * 2.0
-      : Math.sin(timeSec * 2.2) * 0.55;
+      ? Math.sin(familiar.animPhase) * 1.8
+      : Math.sin(timeSec * 2.1) * 0.4;
+    const sway = familiar.isMoving ? Math.sin(familiar.animPhase * 0.5) * 0.08 : 0;
 
     // Gentle fade-in on summon and fade-out in final 1.2s
     const fadeIn = Math.min(1, familiar.age / 0.35);
@@ -1708,7 +1710,7 @@ export class Renderer {
     if (sprite) {
       ctx.save();
       ctx.translate(px, py + bob);
-      ctx.rotate(familiar.facingAngle - (spec.facingOffset ?? HALF_PI));
+      ctx.rotate(familiar.facingAngle - (spec.facingOffset ?? HALF_PI) + sway);
       ctx.drawImage(sprite, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
       ctx.restore();
     } else {
