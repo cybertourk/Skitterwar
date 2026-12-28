@@ -26,11 +26,76 @@ const SHOP_GLYPHS = {
   focus: '◈',
 };
 
+export const HARD_MAPPED_CODES = new Set([
+  'KeyW',
+  'KeyA',
+  'KeyS',
+  'KeyD',
+  'KeyE',
+  'MouseLeft',
+  'Escape',
+]);
+
+export const HOTBAR_SLOT_IDS = [
+  'slot1',
+  'slot2',
+  'slot3',
+  'slot4',
+  'slot5',
+  'slot6',
+  'slot7',
+  'slot8',
+];
+
+export const DEFAULT_HOTBAR_BINDS = {
+  slot1: 'Digit1',
+  slot2: 'Digit2',
+  slot3: 'Digit3',
+  slot4: 'Digit4',
+  slot5: 'Digit5',
+  slot6: 'Digit6',
+  slot7: 'Digit7',
+  slot8: 'Digit8',
+};
+
+export function formatBindingShort(code) {
+  if (!code) return '—';
+  if (code === 'MouseRight') return 'RMB';
+  if (code === 'MouseMiddle') return 'MMB';
+  if (code.startsWith('Digit')) return code.slice(5);
+  if (code.startsWith('Numpad')) return `N${code.slice(6)}`;
+  if (code.startsWith('Key')) return code.slice(3);
+  if (code === 'Space') return 'SPC';
+  if (code === 'ShiftLeft' || code === 'ShiftRight') return 'SHF';
+  if (code === 'ControlLeft' || code === 'ControlRight') return 'CTL';
+  if (code === 'AltLeft' || code === 'AltRight') return 'ALT';
+  if (code === 'Tab') return 'TAB';
+  if (code === 'Backquote') return '`';
+  if (code === 'Minus') return '-';
+  if (code === 'Equal') return '=';
+  return code.slice(0, 3).toUpperCase();
+}
+
+export function formatBindingFull(code) {
+  if (!code) return 'Unbound';
+  if (code === 'MouseRight') return 'Right-Click';
+  if (code === 'MouseMiddle') return 'Wheel-Click';
+  if (code.startsWith('Digit')) return code.slice(5);
+  if (code.startsWith('Numpad')) return `Num ${code.slice(6)}`;
+  if (code.startsWith('Key')) return code.slice(3);
+  if (code === 'Space') return 'Space';
+  if (code === 'ShiftLeft' || code === 'ShiftRight') return 'Shift';
+  if (code === 'ControlLeft' || code === 'ControlRight') return 'Ctrl';
+  if (code === 'AltLeft' || code === 'AltRight') return 'Alt';
+  if (code === 'Backquote') return '~ / `';
+  return code;
+}
+
 /**
  * Synchronizes the Diablo-inspired gothic DOM HUD, automap toggle,
  * combat log, Loaded Art Assets drawer, Hero Selection modal,
  * Avowed Riddle modal, Viewable Book Reader, Modron Shop modal,
- * Orrin Glass Resurrection overlay, and Portrait Cutscene overlay.
+ * Hotbar Keybinds modal, Orrin Glass Resurrection overlay, and Portrait Cutscene overlay.
  */
 export class HUD {
   constructor(callbacks) {
@@ -61,7 +126,16 @@ export class HUD {
       xpText: document.getElementById('hud-xp-text'),
       hpCount: document.getElementById('belt-hp-count'),
       mpCount: document.getElementById('belt-mp-count'),
+      hpSlot: document.getElementById('belt-slot-1'),
       mpSlot: document.getElementById('belt-slot-2'),
+      key1: document.getElementById('belt-key-1'),
+      key2: document.getElementById('belt-key-2'),
+      key3: document.getElementById('belt-key-3'),
+      key4: document.getElementById('belt-key-4'),
+      key5: document.getElementById('belt-key-5'),
+      key6: document.getElementById('belt-key-6'),
+      key7: document.getElementById('belt-key-7'),
+      key8: document.getElementById('belt-key-8'),
       slot3: document.getElementById('belt-slot-3'),
       slot3Icon: document.getElementById('belt-slot3-icon'),
       slot3Tag: document.getElementById('belt-slot3-tag'),
@@ -136,6 +210,9 @@ export class HUD {
       shopGoldVal: document.getElementById('shop-gold-val'),
       shopGreeting: document.getElementById('shop-greeting'),
       shopItemsGrid: document.getElementById('shop-items-grid'),
+      keybindsModal: document.getElementById('keybinds-modal'),
+      keybindsList: document.getElementById('keybinds-list'),
+      keybindsStatus: document.getElementById('keybinds-status'),
       cutsceneOverlay: document.getElementById('cutscene-overlay'),
       cutsceneNpcWrap: document.getElementById('cutscene-npc-wrap'),
       cutsceneNpcImg: document.getElementById('cutscene-npc-img'),
@@ -155,10 +232,26 @@ export class HUD {
     this.maxLogEntries = 26;
     this._cutscene = null;
     this._riddleState = null;
+    this._keybindState = null;
+    this._activeHero = null;
+    this._hotbarBinds = { ...DEFAULT_HOTBAR_BINDS };
 
     this.el.restBtn.addEventListener('click', () => callbacks.onRest());
     this.el.openBooksBtn.addEventListener('click', () => {
       if (callbacks.onOpenBooks) callbacks.onOpenBooks();
+    });
+    document.getElementById('btn-keybinds').addEventListener('click', () => {
+      if (callbacks.onOpenKeybinds) callbacks.onOpenKeybinds();
+    });
+    document.getElementById('btn-close-keybinds').addEventListener('click', () => this.closeKeybindsModal());
+    document.getElementById('btn-done-keybinds').addEventListener('click', () => this.closeKeybindsModal());
+    document.getElementById('btn-reset-keybinds').addEventListener('click', () => {
+      if (this._keybindState && this._keybindState.onReset) {
+        this._keybindState.onReset();
+      }
+    });
+    this.el.keybindsModal.addEventListener('click', (e) => {
+      if (e.target === this.el.keybindsModal) this.closeKeybindsModal();
     });
     document.getElementById('btn-sheet').addEventListener('click', () => callbacks.onToggleSheet());
     document.getElementById('btn-close-sheet').addEventListener('click', () => this.toggleSheetModal(false));
@@ -372,16 +465,21 @@ export class HUD {
           },
         ];
 
+    this._activeHero = hero;
     for (const cfg of slotConfigs) {
       cfg.slot.classList.remove('hidden');
-      cfg.slot.title = cfg.title;
+      cfg.slot.dataset.baseTitle = cfg.title.replace(/\s*\(\d+\)\s*$/, '');
       cfg.icon.className = cfg.iconClass;
       cfg.tag.textContent = cfg.label;
     }
+    this.el.hpSlot.dataset.baseTitle = 'Drink Health Potion';
+    this.el.mpSlot.dataset.baseTitle = isCorval
+      ? 'Drink Mana Potion — Restores MP & +2 Sorcery Points via Bloodwell Vial +2'
+      : 'Drink Sapphire Power Vial — Restores 55% MP';
+    this.updateHotbarBindings(this._hotbarBinds);
 
-    this.el.controlsStrip.innerHTML = isCorval
-      ? '<span><kbd>Mouse</kbd> Aim &amp; <kbd>Click</kbd> Fire</span><span><kbd>W</kbd> Forward (<kbd>WASD</kbd>)</span><span><kbd>1</kbd>-<kbd>2</kbd> Potions</span><span><kbd>3</kbd>-<kbd>8</kbd> Spells</span><span><kbd>R</kbd> Rest</span><span><kbd>E</kbd> Interact</span><span><kbd>B</kbd> Books</span><span><kbd>C</kbd> Sheet</span>'
-      : '<span><kbd>Mouse</kbd> Aim &amp; <kbd>Click</kbd> Fire</span><span><kbd>W</kbd> Forward (<kbd>WASD</kbd>)</span><span><kbd>1</kbd>-<kbd>2</kbd> Vials</span><span><kbd>3</kbd>-<kbd>4</kbd> K-9 &amp; Ride</span><span><kbd>5</kbd>-<kbd>8</kbd> Gun Tech</span><span><kbd>R</kbd> Rest</span><span><kbd>E</kbd> Use</span><span><kbd>C</kbd> Sheet</span>';
+    this.el.controlsStrip.innerHTML =
+      '<span><kbd>Mouse</kbd> Aim &amp; <kbd>LMB</kbd> Fire</span><span><kbd>WASD</kbd> Move</span><span><kbd>E</kbd> Use</span><span><kbd>R</kbd> Rest</span><span><kbd>B</kbd> Books</span>';
 
     // Highlight active card in hero modal
     this.el.heroGrid.querySelectorAll('.hero-card').forEach((card) => {
@@ -1086,6 +1184,272 @@ export class HUD {
     return !this.el.cutsceneOverlay.classList.contains('hidden');
   }
 
+  updateHotbarBindings(bindings) {
+    this._hotbarBinds = { ...DEFAULT_HOTBAR_BINDS, ...(bindings || {}) };
+    const slotEls = [
+      { id: 'slot1', slot: this.el.hpSlot, keyEl: this.el.key1 },
+      { id: 'slot2', slot: this.el.mpSlot, keyEl: this.el.key2 },
+      { id: 'slot3', slot: this.el.slot3, keyEl: this.el.key3 },
+      { id: 'slot4', slot: this.el.slot4, keyEl: this.el.key4 },
+      { id: 'slot5', slot: this.el.slot5, keyEl: this.el.key5 },
+      { id: 'slot6', slot: this.el.slot6, keyEl: this.el.key6 },
+      { id: 'slot7', slot: this.el.slot7, keyEl: this.el.key7 },
+      { id: 'slot8', slot: this.el.slot8, keyEl: this.el.key8 },
+    ];
+    for (const item of slotEls) {
+      const code = this._hotbarBinds[item.id];
+      const shortLabel = formatBindingShort(code);
+      const fullLabel = formatBindingFull(code);
+      if (item.keyEl) {
+        item.keyEl.textContent = shortLabel;
+        item.keyEl.classList.toggle('slot-key--wide', shortLabel.length > 1);
+      }
+      if (item.slot && item.slot.dataset.baseTitle) {
+        item.slot.title = `${item.slot.dataset.baseTitle} (${fullLabel})`;
+      }
+    }
+  }
+
+  _getKeybindSlotMeta(hero) {
+    const isCorval = !hero || hero.id === 'corval';
+    return [
+      {
+        id: 'slot1',
+        name: 'Health Potion',
+        sub: 'Restores 55% Max HP',
+        iconClass: 'potion-icon potion-icon--hp',
+      },
+      {
+        id: 'slot2',
+        name: isCorval ? 'Mana Potion' : 'Sapphire Power Vial',
+        sub: isCorval ? 'Restores MP & +2 SP' : 'Restores 55% MP',
+        iconClass: 'potion-icon potion-icon--mp',
+      },
+      {
+        id: 'slot3',
+        name: isCorval ? 'Telekinetic Shove' : 'Deploy K-9',
+        sub: isCorval ? 'Lvl 1 · Knockback & Break Grapple' : 'Lvl 1 · Steel Defender (28s)',
+        iconClass: isCorval ? 'skill-icon skill-icon--shove' : 'skill-icon skill-icon--k9-deploy',
+      },
+      {
+        id: 'slot4',
+        name: isCorval ? 'Shield' : 'Ride & Fire',
+        sub: isCorval ? 'Lvl 1 · 2-Hit Arcane Barrier' : 'Lvl 1 · Mount K-9 (13s)',
+        iconClass: isCorval ? 'skill-icon skill-icon--shield' : 'skill-icon skill-icon--k9-ride',
+      },
+      {
+        id: 'slot5',
+        name: isCorval ? 'Wither and Bloom' : 'Double Tap',
+        sub: isCorval ? 'Lvl 2 · Necrotic AoE + Heal' : 'Lvl 2 · 3-Round Burst',
+        iconClass: isCorval ? 'skill-icon skill-icon--wither' : 'skill-icon skill-icon--double-tap',
+      },
+      {
+        id: 'slot6',
+        name: isCorval ? 'Misty Step' : 'Branding Shot',
+        sub: isCorval ? 'Lvl 3 · Smoky Blink to Cursor' : 'Lvl 3 · Incendiary Brand Blast',
+        iconClass: isCorval ? 'skill-icon skill-icon--misty' : 'skill-icon skill-icon--branding-shot',
+      },
+      {
+        id: 'slot7',
+        name: isCorval ? 'Metamagic Surge' : 'K-9 Repair & Jolt',
+        sub: isCorval ? 'Lvl 4 · Twinned & Quickened' : 'Lvl 4 · Heal + Force Jolt',
+        iconClass: isCorval ? 'skill-icon skill-icon--meta' : 'skill-icon skill-icon--field-repair',
+      },
+      {
+        id: 'slot8',
+        name: isCorval ? 'Enervation' : 'Conjure Barrage',
+        sub: isCorval ? 'Lvl 5 · Necrotic Life-Drain' : 'Lvl 5 · 7-Slug Scattergun Cone',
+        iconClass: isCorval ? 'skill-icon skill-icon--drain' : 'skill-icon skill-icon--barrage',
+      },
+    ];
+  }
+
+  _stopKeybindCapture() {
+    if (!this._keybindState || !this._keybindState.cleanup) return;
+    this._keybindState.cleanup();
+    this._keybindState.cleanup = null;
+    this._keybindState.listeningSlot = null;
+  }
+
+  _showKeybindStatus(message, isError = false) {
+    if (!this.el.keybindsStatus) return;
+    if (!message) {
+      this.el.keybindsStatus.classList.add('hidden');
+      this.el.keybindsStatus.classList.remove('keybinds-status--error');
+      this.el.keybindsStatus.textContent = '';
+      return;
+    }
+    this.el.keybindsStatus.textContent = message;
+    this.el.keybindsStatus.classList.toggle('keybinds-status--error', isError);
+    this.el.keybindsStatus.classList.remove('hidden');
+  }
+
+  _startKeybindCapture(slotId, slotName) {
+    if (!this._keybindState) return;
+    this._stopKeybindCapture();
+    this._keybindState.listeningSlot = slotId;
+    this._showKeybindStatus(
+      `Press a key (1–0, etc.), Right-Click, or Wheel-Click to bind "${slotName}" — press Esc to cancel.`,
+      false
+    );
+    this._renderKeybindsList();
+
+    const applyBind = (code) => {
+      if (code === 'Escape') {
+        this._stopKeybindCapture();
+        this._showKeybindStatus('', false);
+        this._renderKeybindsList();
+        return;
+      }
+      if (HARD_MAPPED_CODES.has(code)) {
+        this._showKeybindStatus(
+          'W, A, S, D, E, and Left-Click are hard-mapped and cannot be reassigned.',
+          true
+        );
+        return;
+      }
+      this._stopKeybindCapture();
+      if (this._keybindState && this._keybindState.onBind) {
+        this._keybindState.bindings = this._keybindState.onBind(slotId, code);
+      }
+      this._showKeybindStatus(`Bound "${slotName}" to ${formatBindingFull(code)}.`, false);
+      this._renderKeybindsList();
+    };
+
+    const onKeyDown = (e) => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      applyBind(e.code);
+    };
+
+    const onMouseDown = (e) => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (e.button === 0) {
+        applyBind('MouseLeft');
+      } else if (e.button === 1) {
+        applyBind('MouseMiddle');
+      } else if (e.button === 2) {
+        applyBind('MouseRight');
+      }
+    };
+
+    const onContextMenu = (e) => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    };
+
+    const onAuxClick = (e) => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    };
+
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('mousedown', onMouseDown, true);
+    window.addEventListener('contextmenu', onContextMenu, true);
+    window.addEventListener('auxclick', onAuxClick, true);
+
+    this._keybindState.cleanup = () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('mousedown', onMouseDown, true);
+      window.removeEventListener('contextmenu', onContextMenu, true);
+      window.removeEventListener('auxclick', onAuxClick, true);
+    };
+  }
+
+  _renderKeybindsList() {
+    if (!this._keybindState || !this.el.keybindsList) return;
+    const { bindings, hero, listeningSlot } = this._keybindState;
+    const slots = this._getKeybindSlotMeta(hero);
+    this.el.keybindsList.innerHTML = '';
+
+    for (const meta of slots) {
+      const isListening = listeningSlot === meta.id;
+      const row = document.createElement('div');
+      row.className = `keybind-row ${isListening ? 'keybind-row--listening' : ''}`;
+
+      const info = document.createElement('div');
+      info.className = 'keybind-info';
+
+      const iconWrap = document.createElement('div');
+      iconWrap.className = 'keybind-icon-wrap';
+      const icon = document.createElement('span');
+      icon.className = meta.iconClass;
+      iconWrap.appendChild(icon);
+
+      const text = document.createElement('div');
+      text.className = 'keybind-text';
+      const nameEl = document.createElement('span');
+      nameEl.className = 'keybind-name';
+      nameEl.textContent = meta.name;
+      const subEl = document.createElement('span');
+      subEl.className = 'keybind-sub';
+      subEl.textContent = meta.sub;
+      text.appendChild(nameEl);
+      text.appendChild(subEl);
+
+      info.appendChild(iconWrap);
+      info.appendChild(text);
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `keybind-btn ${isListening ? 'keybind-btn--listening' : ''}`;
+      btn.dataset.slotId = meta.id;
+      btn.textContent = isListening ? 'Press…' : formatBindingFull(bindings[meta.id]);
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this._startKeybindCapture(meta.id, meta.name);
+      });
+
+      row.appendChild(info);
+      row.appendChild(btn);
+      this.el.keybindsList.appendChild(row);
+    }
+  }
+
+  openKeybindsModal(bindings, hero, callbacks = {}) {
+    this.toggleHeroModal(false);
+    this.toggleSheetModal(false);
+    this.closeBookModal();
+    this.closeShopModal();
+    this._stopKeybindCapture();
+
+    this._keybindState = {
+      bindings: { ...bindings },
+      hero: hero || this._activeHero,
+      listeningSlot: null,
+      cleanup: null,
+      onBind: callbacks.onBind,
+      onReset: () => {
+        this._stopKeybindCapture();
+        if (callbacks.onReset) {
+          this._keybindState.bindings = callbacks.onReset();
+        }
+        this._showKeybindStatus('Restored default hotbar keybinds (1–8).', false);
+        this._renderKeybindsList();
+      },
+    };
+    this._showKeybindStatus('', false);
+    this._renderKeybindsList();
+    this.el.keybindsModal.classList.remove('hidden');
+  }
+
+  closeKeybindsModal() {
+    this._stopKeybindCapture();
+    this._keybindState = null;
+    if (this.el.keybindsModal) {
+      this.el.keybindsModal.classList.add('hidden');
+    }
+  }
+
+  isKeybindsModalOpen() {
+    return Boolean(this.el.keybindsModal && !this.el.keybindsModal.classList.contains('hidden'));
+  }
+
+  isListeningForBind() {
+    return Boolean(this._keybindState && this._keybindState.listeningSlot);
+  }
+
   toggleSheetModal(force) {
     if (typeof force === 'boolean') {
       this.el.sheetModal.classList.toggle('hidden', !force);
@@ -1096,6 +1460,7 @@ export class HUD {
       this.toggleHeroModal(false);
       this.closeBookModal();
       this.closeShopModal();
+      this.closeKeybindsModal();
       const card = this.el.sheetModal.querySelector('.sheet-card');
       if (card) card.scrollTop = 0;
     }
@@ -1115,6 +1480,7 @@ export class HUD {
       this.toggleSheetModal(false);
       this.closeBookModal();
       this.closeShopModal();
+      this.closeKeybindsModal();
     }
   }
 
@@ -1129,6 +1495,7 @@ export class HUD {
       this.isBookModalOpen() ||
       this.isRiddleModalOpen() ||
       this.isShopModalOpen() ||
+      this.isKeybindsModalOpen() ||
       this.isCutsceneOpen()
     );
   }

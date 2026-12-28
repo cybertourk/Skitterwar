@@ -540,19 +540,82 @@ kbd {
 }
 
 /* --------------------------------------------------------------------------
-   Candlekeep Gothic Bottom HUD (Open Health & Mana Tomes)
+   Candlekeep Gothic Bottom HUD (Centered HP/MP Tomes & Periodicals Emblem)
    -------------------------------------------------------------------------- */
 .hud-bar {
   display: grid;
-  grid-template-columns: 162px 1fr 162px;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   gap: 14px;
-  padding: 6px 18px;
+  padding: 6px 14px;
   background:
     linear-gradient(180deg, #241e1a 0%, #151210 38%, #100d0b 100%);
   border-top: 2px solid var(--border-iron);
   box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(197, 155, 87, 0.22);
   z-index: 10;
+}
+
+/* Centerpiece: HP Tome · Peculiar Periodicals Emblem & Level · MP Tome */
+.hud-centerpiece {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 6px;
+}
+
+.emblem-crest {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 96px;
+  height: 106px;
+  flex-shrink: 0;
+  margin: -10px 2px 0;
+}
+
+.emblem-img {
+  width: 96px;
+  height: 96px;
+  object-fit: contain;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.92)) drop-shadow(0 0 8px rgba(212, 166, 78, 0.24));
+  pointer-events: none;
+  user-select: none;
+}
+
+.emblem-level-badge {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 2px 9px 1px;
+  background: linear-gradient(180deg, #2b211a 0%, #130e0b 100%);
+  border: 1px solid var(--border-gold-bright);
+  border-radius: 999px;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.9), inset 0 1px 0 rgba(255, 228, 166, 0.25);
+  white-space: nowrap;
+}
+
+.emblem-level-label {
+  font-family: var(--font-display);
+  font-size: 0.56rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--text-muted);
+}
+
+.emblem-level-val {
+  font-family: var(--font-display);
+  font-size: 0.88rem;
+  font-weight: 800;
+  line-height: 1;
+  color: #ffe399;
+  text-shadow: 0 1px 3px #000;
 }
 
 /* Open Health (Red) & Mana (Blue) Books */
@@ -566,7 +629,7 @@ kbd {
 
 .tome-heading {
   font-family: var(--font-display);
-  font-size: 0.72rem;
+  font-size: 0.68rem;
   font-weight: 800;
   letter-spacing: 0.18em;
   line-height: 1;
@@ -583,11 +646,11 @@ kbd {
 
 .tome-meter {
   position: relative;
-  width: 146px;
-  height: 100px;
+  width: 126px;
+  height: 88px;
   background-repeat: no-repeat;
   background-position: 50% 50%;
-  background-size: 276px 276px;
+  background-size: 242px 242px;
   filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.85));
   pointer-events: none;
 }
@@ -621,7 +684,7 @@ kbd {
   width: 39%;
   text-align: center;
   font-family: var(--font-display);
-  font-size: 1.2rem;
+  font-size: 1.08rem;
   font-weight: 800;
   line-height: 1;
   letter-spacing: -0.02em;
@@ -654,17 +717,26 @@ kbd {
   left: 49.5%;
   transform: translate(-50%, -52%);
   font-family: var(--font-display);
-  font-size: 0.92rem;
+  font-size: 0.85rem;
   font-weight: 700;
   color: rgba(48, 30, 18, 0.72);
   text-shadow: 0 0 4px rgba(244, 228, 192, 0.75);
 }
 
-/* Center Console */
-.hud-center {
+/* Left Console (XP + Hotbar + Controls) */
+.hud-left {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
+  height: 100%;
+  justify-content: center;
+  min-width: 0;
+}
+
+/* Right Console (Adventure Log) */
+.hud-right {
+  display: flex;
+  flex-direction: column;
   height: 100%;
   justify-content: center;
   min-width: 0;
@@ -673,12 +745,12 @@ kbd {
 .xp-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .xp-caption {
   font-family: var(--font-display);
-  font-size: 0.66rem;
+  font-size: 0.64rem;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--text-muted);
@@ -699,23 +771,18 @@ kbd {
   transition: width 0.25s ease;
 }
 
-.hud-middle {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 12px;
-  align-items: stretch;
-}
-
 /* Belt Slots */
 .belt {
   display: flex;
-  gap: 5px;
+  gap: 4px;
+  flex-wrap: nowrap;
 }
 
 .belt-slot {
   position: relative;
-  width: 48px;
-  height: 54px;
+  width: 44px;
+  height: 50px;
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -975,8 +1042,8 @@ kbd {
 
 /* Combat Log */
 .combat-log-wrap {
-  height: 54px;
-  padding: 5px 10px;
+  height: 98px;
+  padding: 6px 10px;
   background: var(--bg-stone-inset);
   border: 1px solid var(--border-iron);
   border-radius: 3px;
@@ -2680,4 +2747,162 @@ kbd {
   font-family: 'JetBrains Mono', monospace;
   font-size: 0.78rem;
   word-break: break-word;
+}
+
+/* ==========================================================================
+   Mappable Hotbar Keybinds Modal & Mouse Binding Badges
+   ========================================================================== */
+.slot-key--wide {
+  font-size: 0.52rem;
+  letter-spacing: -0.03em;
+  color: #f6cf7c;
+  left: 3px;
+}
+
+.belt-slot--hard {
+  border-color: #5b4a3a;
+}
+
+.keybinds-panel {
+  max-width: 640px;
+}
+
+.keybinds-locked-note {
+  display: inline-block;
+  margin-left: 6px;
+  color: var(--text-muted);
+}
+
+.keybinds-status {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-radius: 4px;
+  border: 1px solid var(--border-gold);
+  background: rgba(138, 107, 62, 0.16);
+  color: #f6dfad;
+  font-size: 0.88rem;
+  text-align: center;
+}
+
+.keybinds-status--error {
+  border-color: rgba(224, 51, 60, 0.65);
+  background: rgba(124, 24, 30, 0.28);
+  color: #ffb8bc;
+}
+
+.keybinds-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.keybind-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 11px;
+  background: linear-gradient(180deg, #1b1613 0%, #120f0d 100%);
+  border: 1px solid var(--border-iron);
+  border-radius: 4px;
+}
+
+.keybind-row--listening {
+  border-color: var(--border-gold-bright);
+  box-shadow: 0 0 12px rgba(212, 166, 78, 0.35);
+}
+
+.keybind-info {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.keybind-icon-wrap {
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #0f0c0a;
+  border: 1px solid #3c3128;
+  border-radius: 3px;
+}
+
+.keybind-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.keybind-name {
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-parchment);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.keybind-sub {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.keybind-btn {
+  min-width: 72px;
+  padding: 5px 10px;
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #f4d896;
+  background: linear-gradient(180deg, #2a211a 0%, #17120e 100%);
+  border: 1px solid var(--border-gold);
+  border-radius: 3px;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.keybind-btn:hover {
+  border-color: var(--border-gold-bright);
+  background: linear-gradient(180deg, #352920 0%, #1d1611 100%);
+}
+
+.keybind-btn--listening {
+  color: #fff6dc;
+  background: linear-gradient(180deg, #5e3d18 0%, #3a230b 100%);
+  border-color: #f4c668;
+}
+
+.keybinds-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-iron);
+}
+
+@media (max-width: 1120px) {
+  .hud-bar {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .hud-centerpiece {
+    order: -1;
+  }
+
+  .combat-log-wrap {
+    height: 60px;
+  }
+
+  .keybinds-list {
+    grid-template-columns: 1fr;
+  }
 }

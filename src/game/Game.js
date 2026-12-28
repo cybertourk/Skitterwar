@@ -15,7 +15,12 @@ import { Enemy } from '../entities/Enemy.js';
 import { Player } from '../entities/Player.js';
 import { SteelDefender } from '../entities/SteelDefender.js';
 import { Renderer } from '../render/Renderer.js';
-import { HUD } from '../ui/HUD.js';
+import {
+  DEFAULT_HOTBAR_BINDS,
+  HARD_MAPPED_CODES,
+  HOTBAR_SLOT_IDS,
+  HUD,
+} from '../ui/HUD.js';
 import { generateDungeon, getFloorDisplayName } from '../world/DungeonGenerator.js';
 import { TILE, blocksSightTile, isDoorTile, isSolidTile } from '../world/TileTypes.js';
 import { computeVisibility } from '../world/Visibility.js';
@@ -75,12 +80,15 @@ export class Game {
     this._perfRenderMs = 0;
     this._perfWindowStart = 0;
 
+    this.hotbarBinds = this._loadHotbarBinds();
+
     this.hud = new HUD({
       onNewRun: () => this.startNewRun(this.selectedHeroId, false),
       onResurrect: () => this.resurrectWithOrrin(),
       onSelectHero: (heroId) => this.selectHero(heroId),
       onToggleSheet: () => this.toggleCharacterSheet(),
       onOpenBooks: (tomeId = null) => this.openBookReader(tomeId),
+      onOpenKeybinds: () => this.openKeybindsModal(),
       onRest: () => this.restAtCamp(),
       onUseHpPotion: () => this.useHealthPotion(),
       onUseMpPotion: () => this.useManaPotion(),
@@ -92,6 +100,7 @@ export class Game {
       onCastSlot8: () => this.castSlot8(),
       onInteract: () => this.interactNearby(true),
     });
+    this.hud.updateHotbarBindings(this.hotbarBinds);
 
     this._lastTime = 0;
     this._running = false;
@@ -107,6 +116,7 @@ export class Game {
     window.addEventListener('resize', () => this.renderer.resize());
 
     this.input.onCanvasClick = (sx, sy) => this.handleCanvasClick(sx, sy);
+    this.input.onMouseButton = (buttonCode, sx, sy) => this.handleMouseBind(buttonCode, sx, sy);
     this.input.onKeyAction = (code) => this.handleKeyAction(code);
 
     this.startNewRun(this.selectedHeroId, false);
@@ -307,6 +317,14 @@ export class Game {
       return;
     }
 
+    if (this.hud.isKeybindsModalOpen()) {
+      if (this.hud.isListeningForBind()) return;
+      if (code === 'Escape') {
+        this.hud.closeKeybindsModal();
+      }
+      return;
+    }
+
     if (this.hud.isRiddleModalOpen()) {
       if (code === 'KeyB') {
         this.openBookReader();
@@ -314,6 +332,33 @@ export class Game {
         this.hud.closeRiddleModal();
       }
       return;
+    }
+
+    if (code === 'Escape') {
+      this.hud.toggleHeroModal(false);
+      this.hud.toggleSheetModal(false);
+      this.hud.toggleAssetDrawer(false);
+      this.hud.closeBookModal();
+      this.hud.closeRiddleModal();
+      this.hud.closeShopModal();
+      this.hud.closeKeybindsModal();
+      return;
+    }
+
+    const modalOpen = this.hud.isAnyModalOpen();
+
+    // During live gameplay, hard-mapped E and custom hotbar bindings take priority
+    if (!modalOpen && !this.player.isIncapacitated) {
+      if (code === 'KeyE') {
+        this.interactNearby(false);
+        return;
+      }
+
+      const boundSlot = this._findHotbarSlotByCode(code);
+      if (boundSlot) {
+        this.triggerHotbarSlot(boundSlot);
+        return;
+      }
     }
 
     if (code === 'KeyM') {
@@ -343,31 +388,115 @@ export class Game {
       }
       return;
     }
-    if (code === 'Escape') {
-      this.hud.toggleHeroModal(false);
-      this.hud.toggleSheetModal(false);
-      this.hud.toggleAssetDrawer(false);
-      this.hud.closeBookModal();
-      this.hud.closeRiddleModal();
-      this.hud.closeShopModal();
+
+    if (modalOpen || this.player.isIncapacitated) return;
+
+    if (code === 'KeyR') this.restAtCamp();
+    else if (code === 'Space') this.interactNearby(false);
+  }
+
+  _loadHotbarBinds() {
+    const binds = { ...DEFAULT_HOTBAR_BINDS };
+    try {
+      const raw = window.localStorage.getItem('skitterwar_hotbar_binds_v1');
+      if (!raw) return binds;
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') {
+        for (const slotId of HOTBAR_SLOT_IDS) {
+          const val = parsed[slotId];
+          if (typeof val === 'string' && val.length > 0 && !HARD_MAPPED_CODES.has(val)) {
+            binds[slotId] = val;
+          }
+        }
+      }
+    } catch {
+      // Private browsing / restricted storage fallback
+    }
+    return binds;
+  }
+
+  _saveHotbarBinds() {
+    try {
+      window.localStorage.setItem('skitterwar_hotbar_binds_v1', JSON.stringify(this.hotbarBinds));
+    } catch {
+      // Ignore storage quota / privacy mode errors
+    }
+  }
+
+  setHotbarBind(slotId, code) {
+    if (!HOTBAR_SLOT_IDS.includes(slotId) || HARD_MAPPED_CODES.has(code)) {
+      return { ...this.hotbarBinds };
+    }
+    const prevCode = this.hotbarBinds[slotId];
+    // Swap cleanly if another slot already held this input
+    for (const otherId of HOTBAR_SLOT_IDS) {
+      if (otherId !== slotId && this.hotbarBinds[otherId] === code) {
+        this.hotbarBinds[otherId] = prevCode;
+      }
+    }
+    this.hotbarBinds[slotId] = code;
+    this._saveHotbarBinds();
+    this.hud.updateHotbarBindings(this.hotbarBinds);
+    return { ...this.hotbarBinds };
+  }
+
+  resetHotbarBinds() {
+    this.hotbarBinds = { ...DEFAULT_HOTBAR_BINDS };
+    this._saveHotbarBinds();
+    this.hud.updateHotbarBindings(this.hotbarBinds);
+    return { ...this.hotbarBinds };
+  }
+
+  openKeybindsModal() {
+    if (this.hud.isKeybindsModalOpen()) {
+      this.hud.closeKeybindsModal();
       return;
     }
+    this.hud.openKeybindsModal(this.hotbarBinds, this.player ? this.player.hero : null, {
+      onBind: (slotId, code) => this.setHotbarBind(slotId, code),
+      onReset: () => this.resetHotbarBinds(),
+    });
+  }
 
-    if (this.hud.isAnyModalOpen()) return;
+  _findHotbarSlotByCode(code) {
+    if (!code) return null;
+    for (const slotId of HOTBAR_SLOT_IDS) {
+      if (this.hotbarBinds[slotId] === code) return slotId;
+    }
+    return null;
+  }
 
-    // During slow-death or on the Fallen screen, let the player choose Orrin Glass or New Run via UI buttons
-    if (this.player.isIncapacitated) return;
+  triggerHotbarSlot(slotId) {
+    if (this.player.isIncapacitated || this.hud.isAnyModalOpen()) return;
+    if (slotId === 'slot1') this.useHealthPotion();
+    else if (slotId === 'slot2') this.useManaPotion();
+    else if (slotId === 'slot3') this.castSlot3();
+    else if (slotId === 'slot4') this.castSlot4();
+    else if (slotId === 'slot5') this.castSlot5();
+    else if (slotId === 'slot6') this.castSlot6();
+    else if (slotId === 'slot7') this.castSlot7();
+    else if (slotId === 'slot8') this.castSlot8();
+  }
 
-    if (code === 'Digit1') this.useHealthPotion();
-    else if (code === 'Digit2') this.useManaPotion();
-    else if (code === 'Digit3') this.castSlot3();
-    else if (code === 'Digit4') this.castSlot4();
-    else if (code === 'Digit5') this.castSlot5();
-    else if (code === 'Digit6') this.castSlot6();
-    else if (code === 'Digit7') this.castSlot7();
-    else if (code === 'Digit8') this.castSlot8();
-    else if (code === 'KeyR') this.restAtCamp();
-    else if (code === 'KeyE' || code === 'Space') this.interactNearby();
+  handleMouseBind(buttonCode, screenX, screenY) {
+    if (this.player.isIncapacitated || this.hud.isAnyModalOpen()) return;
+    const slotId = this._findHotbarSlotByCode(buttonCode);
+    if (!slotId) return;
+
+    const world = this.camera.screenToWorldTile(
+      screenX,
+      screenY,
+      this.renderer.width,
+      this.renderer.height
+    );
+    this.hoverTile = world;
+    this.input.mouse.inside = true;
+    const aim = this._getCursorAim();
+    if (aim.dist > 0.08 && this.player.stunTimer <= 0) {
+      this.player.facingAngle = aim.angle;
+    }
+
+    this.triggerHotbarSlot(slotId);
   }
 
   _getCursorAim() {
@@ -1722,11 +1851,15 @@ export class Game {
 
   _canReachSearchable(s, maxDist) {
     if (!s || s.searched) return null;
-    // Closest point on the searchable furniture bounding box
-    const clampedX = Math.max(s.x, Math.min(this.player.x, s.x + s.w));
-    const clampedY = Math.max(s.y, Math.min(this.player.y, s.y + s.h));
+    // Closest point on the searchable furniture's actual tight visual hitbox
+    const minX = s.hitbox ? s.hitbox.minX : s.x + (s.offsetX || 0);
+    const maxX = s.hitbox ? s.hitbox.maxX : s.x + s.w + (s.offsetX || 0);
+    const minY = s.hitbox ? s.hitbox.minY : s.y + (s.offsetY || 0);
+    const maxY = s.hitbox ? s.hitbox.maxY : s.y + s.h + (s.offsetY || 0);
+    const clampedX = Math.max(minX, Math.min(this.player.x, maxX));
+    const clampedY = Math.max(minY, Math.min(this.player.y, maxY));
     const d = Math.hypot(this.player.x - clampedX, this.player.y - clampedY);
-    if (d >= maxDist) return null;
+    if (d > maxDist) return null;
 
     // Furniture footprint must itself be visible in current FOV (never through walls)
     let visible = false;
@@ -2804,7 +2937,7 @@ export class Game {
     const tx = this.hoverTile.tx;
     const ty = this.hoverTile.ty;
 
-    // 1. Modron Quartermaster NPC under cursor
+    // 1. Modron Quartermaster NPC under cursor (must be standing nearby)
     if (this.map.merchant) {
       const m = this.map.merchant;
       const mx = Math.floor(m.x);
@@ -2812,8 +2945,8 @@ export class Game {
       if (
         this.map.inBounds(mx, my) &&
         this.map.visible[this.map.idx(mx, my)] === 1 &&
-        Math.hypot(m.x - wx, m.y - wy) <= 0.85 &&
-        this._isNearMerchant(2.35)
+        Math.hypot(m.x - wx, m.y - wy) <= 0.8 &&
+        this._isNearMerchant(1.55)
       ) {
         return {
           kind: 'merchant',
@@ -2828,17 +2961,17 @@ export class Game {
       }
     }
 
-    // 2. Searchable chest/desk/crate/rubble under cursor
+    // 2. Searchable chest/desk/crate/rubble under cursor (must be right beside it)
     for (const s of this.map.searchables) {
       if (s.searched) continue;
       const ox = s.offsetX || 0;
       const oy = s.offsetY || 0;
-      const minX = s.x + ox - 0.12;
-      const maxX = s.x + s.w + ox + 0.12;
-      const minY = s.y + oy - 0.12;
-      const maxY = s.y + s.h + oy + 0.12;
+      const minX = s.x + ox - 0.1;
+      const maxX = s.x + s.w + ox + 0.1;
+      const minY = s.y + oy - 0.1;
+      const maxY = s.y + s.h + oy + 0.1;
       if (wx >= minX && wx <= maxX && wy >= minY && wy <= maxY) {
-        if (this._canReachSearchable(s, 2.35) !== null) {
+        if (this._canReachSearchable(s, 1.05) !== null) {
           return {
             kind: 'searchable',
             searchable: s,
@@ -2858,7 +2991,7 @@ export class Game {
     const tile = this.map.getTile(tx, ty);
     if (isDoorTile(tile)) {
       const doorDist = Math.hypot(tx + 0.5 - this.player.x, ty + 0.5 - this.player.y);
-      if (doorDist <= 1.85) {
+      if (doorDist <= 1.25) {
         let prompt = tile === TILE.DOOR_CLOSED ? 'Press E — Open Door' : 'Press E — Close Door';
         if (this.map.isCrushedDoor(tx, ty)) {
           prompt = 'Crushed Doorway — Blocked by Rubble (Find a Secret Avowed Bypass)';
@@ -2889,7 +3022,7 @@ export class Game {
       tx < down.x + down.w &&
       ty >= down.y &&
       ty < down.y + down.h &&
-      distToTransition(this.player, down) <= 1.75
+      distToTransition(this.player, down) <= 1.1
     ) {
       const verb = down.kind === 'grate' ? 'Drop Down to' : 'Descend to';
       return {
@@ -2911,7 +3044,7 @@ export class Game {
       tx < up.x + up.w &&
       ty >= up.y &&
       ty < up.y + up.h &&
-      distToTransition(this.player, up) <= 1.75
+      distToTransition(this.player, up) <= 1.1
     ) {
       const prompt =
         this.depth <= 1

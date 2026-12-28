@@ -13,6 +13,7 @@ export class Input {
     };
 
     this.onCanvasClick = null;
+    this.onMouseButton = null;
     this.onKeyAction = null;
 
     this._bindEvents();
@@ -55,6 +56,16 @@ export class Input {
       }
     });
 
+    this.canvas.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+    });
+
+    this.canvas.addEventListener('auxclick', (e) => {
+      if (e.button === 1 || e.button === 2) {
+        e.preventDefault();
+      }
+    });
+
     this.canvas.addEventListener('mousemove', (e) => {
       if (e.target !== this.canvas) {
         this.mouse.inside = false;
@@ -81,22 +92,38 @@ export class Input {
     this.canvas.addEventListener('pointerleave', leaveCanvas);
 
     this.canvas.addEventListener('mousedown', (e) => {
-      if (e.button !== 0 || e.target !== this.canvas) return;
+      if (e.target !== this.canvas) return;
       const rect = this.canvas.getBoundingClientRect();
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
       if (x < 0 || y < 0 || x > rect.width || y > rect.height) return;
+
       this.mouse.x = x;
       this.mouse.y = y;
       this.mouse.inside = true;
-      this.mouse.down = true;
-      if (this.onCanvasClick) {
-        this.onCanvasClick(this.mouse.x, this.mouse.y);
+
+      if (e.button === 0) {
+        this.mouse.down = true;
+        if (this.onCanvasClick) {
+          this.onCanvasClick(this.mouse.x, this.mouse.y);
+        }
+      } else if (e.button === 1) {
+        e.preventDefault();
+        if (this.onMouseButton) {
+          this.onMouseButton('MouseMiddle', this.mouse.x, this.mouse.y);
+        }
+      } else if (e.button === 2) {
+        e.preventDefault();
+        if (this.onMouseButton) {
+          this.onMouseButton('MouseRight', this.mouse.x, this.mouse.y);
+        }
       }
     });
 
-    window.addEventListener('mouseup', () => {
-      this.mouse.down = false;
+    window.addEventListener('mouseup', (e) => {
+      if (e.button === 0) {
+        this.mouse.down = false;
+      }
     });
   }
 
