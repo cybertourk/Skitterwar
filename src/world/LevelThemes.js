@@ -12,6 +12,7 @@ export const LEVEL_THEMES = [
   {
     depth: 1,
     name: 'Inner Ward — Lower Stacks',
+    minimapLabel: 'Level -1 · Lower Stacks',
     condition: 'Pristine',
     floorKey: 'floor_stone_a',
     damagedFloorKey: 'floor_stone_cracked',
@@ -30,6 +31,7 @@ export const LEVEL_THEMES = [
   {
     depth: 2,
     name: 'Restricted Vaults — Sublevel 2',
+    minimapLabel: 'Level -2 · Upper Vaults',
     condition: 'Dusty & Aged',
     floorKey: 'floor_rect_b1',
     damagedFloorKey: 'floor_stone_cracked',
@@ -48,6 +50,7 @@ export const LEVEL_THEMES = [
   {
     depth: 3,
     name: 'Custodial Tunnels — Sublevel 3',
+    minimapLabel: 'Level -3 · Custodial Tunnels',
     condition: 'Cracked & Worn',
     floorKey: 'floor_stone_cracked',
     damagedFloorKey: 'floor_stone_dark',
@@ -66,6 +69,7 @@ export const LEVEL_THEMES = [
   {
     depth: 4,
     name: 'Barn Door Foundations — Sublevel 4',
+    minimapLabel: 'Level -4 · Deep Storage',
     condition: 'Scorched & Broken',
     floorKey: 'floor_stone_dark',
     damagedFloorKey: 'floor_stone_dark',
@@ -84,6 +88,7 @@ export const LEVEL_THEMES = [
   {
     depth: 5,
     name: 'Deep Underlevel — Nesting Halls',
+    minimapLabel: 'Level -5 · Nesting Halls',
     condition: 'Ruined & Overrun',
     floorKey: 'floor_stone_dark',
     damagedFloorKey: 'floor_stone_dark',
@@ -110,5 +115,6 @@ export function getLevelTheme(depth) {
     ...deepest,
     depth,
     name: `Deep Underlevel — Depth ${depth}`,
+    minimapLabel: `Level -${depth} · Deep Underlevel`,
   };
 }

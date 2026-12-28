@@ -3561,11 +3561,10 @@ kbd {
   box-shadow: inset 0 0 22px rgba(212, 166, 78, 0.14);
 }
 
-/* Ornate Carved Portrait Frames (portrait-frame-ornate.png) */
+/* Ornate Carved Portrait Frames for square avatar badges (Sheet, Shop, Orrin) */
 .sheet-portrait-wrap,
 .shop-portrait-wrap,
-.orrin-portrait-wrap,
-.cutscene-portrait-wrap {
+.orrin-portrait-wrap {
   position: relative;
   border: none;
   border-radius: 0;
@@ -3584,8 +3583,7 @@ kbd {
 
 .sheet-portrait-wrap::after,
 .shop-portrait-wrap::after,
-.orrin-portrait-wrap::after,
-.cutscene-portrait-wrap::after {
+.orrin-portrait-wrap::after {
   content: '';
   position: absolute;
   inset: 0;
@@ -3594,8 +3592,92 @@ kbd {
   z-index: 3;
 }
 
+/* Cutscene Chat Portraits: borderless transparent PNGs resting on hp-bar-1.png */
+.cutscene-portrait-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  width: 242px;
+  height: 274px;
+  padding-bottom: 0;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: visible;
+}
+
+.cutscene-portrait {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: calc(100% - 22px);
+  object-fit: contain;
+  object-position: bottom center;
+  filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.86));
+}
+
+.cutscene-pedestal {
+  position: relative;
+  z-index: 3;
+  display: block;
+  width: calc(100% + 14px);
+  height: 26px;
+  margin-top: -4px;
+  object-fit: fill;
+  pointer-events: none;
+  user-select: none;
+  filter: drop-shadow(0 5px 10px rgba(0, 0, 0, 0.92));
+}
+
 .cutscene-portrait-wrap--speaking {
   border-color: transparent;
-  filter: brightness(1.06) drop-shadow(0 0 14px rgba(218, 170, 82, 0.45));
+  box-shadow: none;
+  transform: translateY(-4px) scale(1.03);
+  filter: brightness(1.06) drop-shadow(0 0 18px rgba(218, 170, 82, 0.34));
+}
+
+.cutscene-portrait-wrap--listening {
+  opacity: 0.56;
+  transform: translateY(4px) scale(0.96);
+  filter: brightness(0.66) saturate(0.78);
+}
+
+/* Minimap Level Title (replaces Automap & coordinates) */
+.minimap-header {
+  justify-content: center;
+  text-align: center;
+  margin-bottom: 4px;
+  padding: 0 2px;
+}
+
+.minimap-level-label {
+  font-family: var(--font-display);
+  font-size: 0.67rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #ebd7ae;
+  text-shadow: 0 1px 2px #000;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 168px;
+}
+
+/* Shift+Drag Map Panning Cursor States */
+#game-canvas.canvas--pan-ready {
+  cursor: grab;
+}
+
+#game-canvas.canvas--panning {
+  cursor: grabbing;
+}
+
+.controls-strip {
+  gap: 9px;
+  font-size: 0.74rem;
 }
 

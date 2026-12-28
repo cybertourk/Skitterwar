@@ -12,11 +12,20 @@ export class Input {
       down: false,
     };
 
+    this.panDragging = false;
+    this._panLastClientX = 0;
+    this._panLastClientY = 0;
+
     this.onCanvasClick = null;
     this.onMouseButton = null;
     this.onKeyAction = null;
+    this.onCameraPan = null;
 
     this._bindEvents();
+  }
+
+  isShiftHeld() {
+    return this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
   }
 
   _bindEvents() {
@@ -35,14 +44,32 @@ export class Input {
 
     window.addEventListener('keyup', (e) => {
       this.keys.delete(e.code);
+      if (!this.isShiftHeld()) {
+        this.panDragging = false;
+      }
     });
 
     window.addEventListener('blur', () => {
       this.keys.clear();
       this.mouse.down = false;
+      this.panDragging = false;
     });
 
     window.addEventListener('mousemove', (e) => {
+      if (this.panDragging) {
+        if (!e.shiftKey && !this.isShiftHeld()) {
+          this.panDragging = false;
+        } else {
+          const dx = e.clientX - this._panLastClientX;
+          const dy = e.clientY - this._panLastClientY;
+          this._panLastClientX = e.clientX;
+          this._panLastClientY = e.clientY;
+          if (this.onCameraPan && (dx !== 0 || dy !== 0)) {
+            this.onCameraPan(dx, dy);
+          }
+          return;
+        }
+      }
       if (e.target !== this.canvas) {
         this.mouse.inside = false;
         this.mouse.down = false;
@@ -67,6 +94,7 @@ export class Input {
     });
 
     this.canvas.addEventListener('mousemove', (e) => {
+      if (this.panDragging) return;
       if (e.target !== this.canvas) {
         this.mouse.inside = false;
         return;
@@ -85,6 +113,7 @@ export class Input {
     });
 
     const leaveCanvas = () => {
+      if (this.panDragging) return;
       this.mouse.inside = false;
       this.mouse.down = false;
     };
@@ -103,6 +132,14 @@ export class Input {
       this.mouse.inside = true;
 
       if (e.button === 0) {
+        if (e.shiftKey || this.isShiftHeld()) {
+          e.preventDefault();
+          this.panDragging = true;
+          this.mouse.down = false;
+          this._panLastClientX = e.clientX;
+          this._panLastClientY = e.clientY;
+          return;
+        }
         this.mouse.down = true;
         if (this.onCanvasClick) {
           this.onCanvasClick(this.mouse.x, this.mouse.y);
@@ -123,6 +160,7 @@ export class Input {
     window.addEventListener('mouseup', (e) => {
       if (e.button === 0) {
         this.mouse.down = false;
+        this.panDragging = false;
       }
     });
   }

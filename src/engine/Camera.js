@@ -7,13 +7,35 @@ export class Camera {
   constructor() {
     this.x = 0;
     this.y = 0;
+    this.panOffsetX = 0;
+    this.panOffsetY = 0;
     this.shakeTime = 0;
     this.shakeMagnitude = 0;
   }
 
   snapTo(worldX, worldY) {
+    this.panOffsetX = 0;
+    this.panOffsetY = 0;
     this.x = worldX;
     this.y = worldY;
+  }
+
+  panBy(screenDx, screenDy, anchorX, anchorY, maxWorldX, maxWorldY) {
+    const desiredX = Math.max(0, Math.min(maxWorldX, anchorX + this.panOffsetX - screenDx));
+    const desiredY = Math.max(0, Math.min(maxWorldY, anchorY + this.panOffsetY - screenDy));
+    this.panOffsetX = desiredX - anchorX;
+    this.panOffsetY = desiredY - anchorY;
+    this.x = desiredX;
+    this.y = desiredY;
+  }
+
+  resetPan() {
+    this.panOffsetX = 0;
+    this.panOffsetY = 0;
+  }
+
+  isPanned() {
+    return Math.abs(this.panOffsetX) > 0.5 || Math.abs(this.panOffsetY) > 0.5;
   }
 
   triggerShake(magnitude = 5, duration = 0.14) {

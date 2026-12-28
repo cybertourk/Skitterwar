@@ -134,8 +134,7 @@
       <!-- Optional minimap canvas in top-right corner of viewport -->
       <aside id="minimap-panel" class="minimap-panel" aria-label="Dungeon minimap">
         <div class="minimap-header">
-          <span>Automap</span>
-          <span id="minimap-coords" class="mono-text">0, 0</span>
+          <span id="minimap-level-label" class="minimap-level-label">Level -1 · Lower Stacks</span>
         </div>
         <canvas id="minimap-canvas" width="168" height="168"></canvas>
       </aside>
@@ -306,6 +305,7 @@
         <div class="cutscene-stage">
           <div id="cutscene-npc-wrap" class="cutscene-portrait-wrap cutscene-portrait-wrap--left">
             <img id="cutscene-npc-img" class="cutscene-portrait" alt="NPC portrait" />
+            <img class="cutscene-pedestal" src="./assets/ui/rpg_kit/hp-bar-1.png" alt="" aria-hidden="true" />
           </div>
 
           <div class="cutscene-dialogue-box">
@@ -325,6 +325,7 @@
 
           <div id="cutscene-player-wrap" class="cutscene-portrait-wrap cutscene-portrait-wrap--right">
             <img id="cutscene-player-img" class="cutscene-portrait" alt="Player hero portrait" />
+            <img class="cutscene-pedestal" src="./assets/ui/rpg_kit/hp-bar-1.png" alt="" aria-hidden="true" />
           </div>
         </div>
       </div>
@@ -466,6 +467,7 @@
           <span><kbd>W</kbd> Move</span>
           <span><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Disengage</span>
           <span><kbd>E</kbd> Use</span>
+          <span><kbd>Shift</kbd> Pan</span>
           <span><kbd>R</kbd> Rest</span>
         </div>
       </div>

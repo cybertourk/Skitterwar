@@ -173,7 +173,7 @@ export class HUD {
       roomNote: document.getElementById('hud-room-note'),
       interactHint: document.getElementById('interact-hint'),
       minimapPanel: document.getElementById('minimap-panel'),
-      minimapCoords: document.getElementById('minimap-coords'),
+      minimapLevelLabel: document.getElementById('minimap-level-label'),
       assetDrawer: document.getElementById('asset-drawer'),
       assetSlotList: document.getElementById('asset-slot-list'),
       heroModal: document.getElementById('hero-modal'),
@@ -479,7 +479,7 @@ export class HUD {
     this.updateHotbarBindings(this._hotbarBinds);
 
     this.el.controlsStrip.innerHTML =
-      '<span><kbd>LMB</kbd> Fire</span><span><kbd>W</kbd> Move</span><span><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Disengage</span><span><kbd>E</kbd> Use</span><span><kbd>R</kbd> Rest</span>';
+      '<span><kbd>LMB</kbd> Fire</span><span><kbd>W</kbd> Move</span><span><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Disengage</span><span><kbd>E</kbd> Use</span><span><kbd>Shift</kbd> Pan</span><span><kbd>R</kbd> Rest</span>';
 
     // Highlight active card in hero modal
     this.el.heroGrid.querySelectorAll('.hero-card').forEach((card) => {
@@ -724,10 +724,14 @@ export class HUD {
       this._syncLock('8', this.el.slot8, this.el.lock8, player.isAbilityUnlocked('conjureBarrage'), player.getAbilityUnlockLevel('conjureBarrage'));
     }
 
-    const coords = `${player.tileX}, ${player.tileY}`;
-    if (prev.coords !== coords) {
-      prev.coords = coords;
-      this.el.minimapCoords.textContent = coords;
+    const minimapTitle =
+      (map && map.theme && map.theme.minimapLabel) || `Level -${depth}`;
+    if (prev.minimapTitle !== minimapTitle) {
+      prev.minimapTitle = minimapTitle;
+      if (this.el.minimapLevelLabel) {
+        this.el.minimapLevelLabel.textContent = minimapTitle;
+        this.el.minimapLevelLabel.title = floorLabel;
+      }
     }
 
     const showHint = Boolean(interactPrompt && !player.isIncapacitated && !modalOpen);

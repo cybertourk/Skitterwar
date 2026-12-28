@@ -118,6 +118,7 @@ export class Game {
     this.input.onCanvasClick = (sx, sy) => this.handleCanvasClick(sx, sy);
     this.input.onMouseButton = (buttonCode, sx, sy) => this.handleMouseBind(buttonCode, sx, sy);
     this.input.onKeyAction = (code) => this.handleKeyAction(code);
+    this.input.onCameraPan = (dx, dy) => this.handleCameraPan(dx, dy);
 
     this.startNewRun(this.selectedHeroId, false);
     this.hud.toggleHeroModal(true);
@@ -544,8 +545,17 @@ export class Game {
     };
   }
 
+  handleCameraPan(dx, dy) {
+    if (!this.map || !this.player || this.hud.isAnyModalOpen()) return;
+    const anchorX = this.player.x * CONFIG.TILE_SIZE;
+    const anchorY = this.player.y * CONFIG.TILE_SIZE;
+    const maxWorldX = this.map.width * CONFIG.TILE_SIZE;
+    const maxWorldY = this.map.height * CONFIG.TILE_SIZE;
+    this.camera.panBy(dx, dy, anchorX, anchorY, maxWorldX, maxWorldY);
+  }
+
   handleCanvasClick(screenX, screenY) {
-    if (this.player.isIncapacitated || this.hud.isAnyModalOpen()) return;
+    if (this.player.isIncapacitated || this.hud.isAnyModalOpen() || this.input.isShiftHeld()) return;
 
     const world = this.camera.screenToWorldTile(
       screenX,
@@ -2574,7 +2584,13 @@ export class Game {
     }
 
     const modalOpen = this.hud.isAnyModalOpen();
-    if (this.input.mouse.inside && !modalOpen) {
+    const shiftPanActive = !modalOpen && this.input.isShiftHeld();
+    if (this.canvas) {
+      this.canvas.classList.toggle('canvas--panning', shiftPanActive && this.input.panDragging);
+      this.canvas.classList.toggle('canvas--pan-ready', shiftPanActive && !this.input.panDragging);
+    }
+
+    if (this.input.mouse.inside && !modalOpen && !shiftPanActive) {
       this.hoverTile = this.camera.screenToWorldTile(
         this.input.mouse.x,
         this.input.mouse.y,
@@ -2588,7 +2604,7 @@ export class Game {
 
     if (!this.player.isIncapacitated && !modalOpen) {
       this._updatePlayerMovement(dt);
-      if (this.input.mouse.down && this.input.mouse.inside) {
+      if (this.input.mouse.down && this.input.mouse.inside && !shiftPanActive) {
         const aim = this._getCursorAim();
         this._fireHeroAttackAtAngle(aim.angle);
       }
@@ -2803,11 +2819,12 @@ export class Game {
       if (ft.life <= 0) this.floatingTexts.splice(i, 1);
     }
 
-    this.camera.update(
-      this.player.x * CONFIG.TILE_SIZE,
-      this.player.y * CONFIG.TILE_SIZE,
-      dt
-    );
+    if (!shiftPanActive && this.camera.isPanned()) {
+      this.camera.resetPan();
+    }
+    const camTargetX = this.player.x * CONFIG.TILE_SIZE + (shiftPanActive ? this.camera.panOffsetX : 0);
+    const camTargetY = this.player.y * CONFIG.TILE_SIZE + (shiftPanActive ? this.camera.panOffsetY : 0);
+    this.camera.update(camTargetX, camTargetY, dt);
 
     this.hoveredInteractable =
       !this.player.isIncapacitated && !modalOpen ? this._getHoveredInteractable() : null;
