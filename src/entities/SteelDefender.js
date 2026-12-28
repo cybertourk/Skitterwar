@@ -93,21 +93,12 @@ export class SteelDefender {
     const dist = Math.hypot(dx, dy);
     if (dist < 0.08) return true;
 
-    const nx = dx / dist;
-    const ny = dy / dist;
-    const px = -ny * this.radius;
-    const py = nx * this.radius;
     const steps = Math.max(4, Math.ceil(dist * 6));
-
     for (let i = 1; i <= steps; i++) {
       const t = i / steps;
       const sx = x0 + dx * t;
       const sy = y0 + dy * t;
-      if (
-        isSolidTile(map.getTile(Math.floor(sx), Math.floor(sy))) ||
-        isSolidTile(map.getTile(Math.floor(sx + px), Math.floor(sy + py))) ||
-        isSolidTile(map.getTile(Math.floor(sx - px), Math.floor(sy - py)))
-      ) {
+      if (this._collides(sx, sy, map)) {
         return false;
       }
     }

@@ -3681,3 +3681,109 @@ kbd {
   font-size: 0.74rem;
 }
 
+/* Non-Combat Familiar Summon Control (e.g. Corval's Ash) */
+.familiar-panel {
+  margin-top: 5px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(138, 107, 62, 0.32);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.familiar-btn {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 2px 6px;
+  text-align: left;
+  color: #eee2cd;
+  background: transparent;
+  border: 6px solid transparent;
+  border-width: 6px 9px;
+  border-image: url('../assets/ui/rpg_kit/button-1.png') 26 36 26 36 fill / 6px 9px 6px 9px / 0 stretch;
+  border-radius: 0;
+  cursor: pointer;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.92);
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.78));
+  transition: filter 0.14s ease, transform 0.08s ease;
+}
+
+.familiar-btn:hover {
+  filter: brightness(1.18) drop-shadow(0 2px 6px rgba(176, 114, 245, 0.42));
+}
+
+.familiar-btn:active {
+  transform: translateY(1px);
+}
+
+.familiar-btn--active {
+  filter: sepia(0.24) hue-rotate(225deg) saturate(1.5) brightness(1.1) drop-shadow(0 0 8px rgba(158, 92, 238, 0.48));
+}
+
+.familiar-btn--cooling {
+  opacity: 0.68;
+}
+
+.familiar-icon {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background-color: #16121c;
+  background-repeat: no-repeat;
+  background-size: 112% 112%;
+  background-position: 50% 48%;
+  border: 1px solid rgba(196, 148, 245, 0.58);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+}
+
+.familiar-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin-right: auto;
+  line-height: 1.1;
+}
+
+.familiar-label {
+  font-family: var(--font-display);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #f3e4c8;
+  white-space: nowrap;
+}
+
+.familiar-sub {
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  color: #cbb6e6;
+  white-space: nowrap;
+}
+
+.familiar-btn kbd {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  padding: 0 4px;
+  background: rgba(10, 8, 12, 0.78);
+  border: 1px solid rgba(180, 142, 212, 0.45);
+  color: #e2c8ff;
+}
+
+.familiar-bar-track {
+  height: 4px;
+  width: 100%;
+  background: rgba(10, 8, 14, 0.85);
+  border: 1px solid rgba(132, 92, 186, 0.42);
+  overflow: hidden;
+}
+
+.familiar-bar-fill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #7c42c8 0%, #e5b864 100%);
+  transition: width 0.2s linear;
+}
+

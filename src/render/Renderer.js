@@ -449,6 +449,13 @@ export class Renderer {
         this._drawCompanion(ctx, companion, cam, tileSize, timeSec);
       }
     }
+    if (state.familiar && !state.familiar.dead) {
+      const fx = Math.floor(state.familiar.x);
+      const fy = Math.floor(state.familiar.y);
+      if (map.inBounds(fx, fy) && map.visible[map.idx(fx, fy)]) {
+        this._drawFamiliar(ctx, state.familiar, cam, tileSize, timeSec);
+      }
+    }
 
     // Pass 8: Playable Hero Token
     this._drawPlayer(ctx, player, cam, tileSize, timeSec);
@@ -1659,6 +1666,57 @@ export class Renderer {
     ctx.fillRect(bx, by, Math.max(0, (companion.hp / companion.maxHp) * bw), 4);
     ctx.fillStyle = '#f0cb72';
     ctx.fillRect(bx, by + 5, Math.max(0, (companion.life / companion.maxLife) * bw), 2);
+
+    ctx.restore();
+  }
+
+  _drawFamiliar(ctx, familiar, cam, tileSize, timeSec = 0) {
+    const px = familiar.x * tileSize - cam.x;
+    const py = familiar.y * tileSize - cam.y;
+    const spec = getNpcSpriteSpec(familiar.kind);
+    const sprite = this.assets.getNpc(familiar.kind);
+    const bob = familiar.isMoving
+      ? Math.sin(familiar.animPhase) * 2.0
+      : Math.sin(timeSec * 2.2) * 0.55;
+
+    // Gentle fade-in on summon and fade-out in final 1.2s
+    const fadeIn = Math.min(1, familiar.age / 0.35);
+    const fadeOut = Math.min(1, familiar.life / 1.2);
+    const alpha = Math.max(0, Math.min(1, Math.min(fadeIn, fadeOut)));
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+
+    // Subtle dark-violet familiar wisp glow beneath paws (brightens softly on loot pickup)
+    const pickupBoost = familiar._pickupFlash > 0 ? 0.25 : 0;
+    const auraR = tileSize * 0.36;
+    const aura = ctx.createRadialGradient(px, py + 2, 1, px, py + 2, auraR);
+    aura.addColorStop(0, `rgba(176, 118, 245, ${(0.28 + pickupBoost).toFixed(2)})`);
+    aura.addColorStop(1, 'rgba(92, 42, 152, 0)');
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(px, py + 2, auraR, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Soft ground shadow
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+    ctx.beginPath();
+    ctx.ellipse(px, py + tileSize * 0.14, tileSize * 0.2, tileSize * 0.12, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    const drawSize = tileSize * (spec.drawScale || 0.72);
+    if (sprite) {
+      ctx.save();
+      ctx.translate(px, py + bob);
+      ctx.rotate(familiar.facingAngle - (spec.facingOffset ?? HALF_PI));
+      ctx.drawImage(sprite, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
+      ctx.restore();
+    } else {
+      ctx.fillStyle = '#7e7688';
+      ctx.beginPath();
+      ctx.arc(px, py + bob, tileSize * 0.18, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     ctx.restore();
   }

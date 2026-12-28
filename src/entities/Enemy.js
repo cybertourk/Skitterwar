@@ -1,3 +1,4 @@
+import { findPath } from '../world/Pathfinding.js';
 import { isSolidTile } from '../world/TileTypes.js';
 
 /**
@@ -83,6 +84,14 @@ export class Enemy {
     this.dead = false;
     this.animPhase = Math.random() * Math.PI * 2;
     this.nextAttackType = 'bite'; // Alternates Bite & Tail like D&D Multiattack
+
+    // A* navigation around desks, tables, beds, pillars, and doorways
+    this.path = [];
+    this.pathGoalKey = '';
+    this.repathTimer = Math.random() * 0.18;
+    this.stuckTimer = 0;
+    this.lastPosX = x;
+    this.lastPosY = y;
   }
 
   get isEnraged() {
@@ -135,6 +144,8 @@ export class Enemy {
       }
       if (!moved) break;
     }
+    this.path = [];
+    this.repathTimer = 0;
     this.alerted = true;
   }
 
@@ -144,6 +155,155 @@ export class Enemy {
     this.enragedTimer = 5.0;
     this.alerted = true;
     return !wasEnraged;
+  }
+
+  _hasClearWalkLine(x0, y0, x1, y1, map) {
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const dist = Math.hypot(dx, dy);
+    if (dist < 0.1) return true;
+    const steps = Math.max(4, Math.ceil(dist * 5));
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps;
+      const sx = x0 + dx * t;
+      const sy = y0 + dy * t;
+      if (this._collides(sx, sy, map)) return false;
+    }
+    return true;
+  }
+
+  _findWalkableGoalTile(tx, ty, map) {
+    const baseTx = Math.floor(tx);
+    const baseTy = Math.floor(ty);
+    if (map.inBounds(baseTx, baseTy) && !this._collides(baseTx + 0.5, baseTy + 0.5, map)) {
+      return { x: baseTx, y: baseTy };
+    }
+    const offsets = [
+      [1, 0], [-1, 0], [0, 1], [0, -1],
+      [1, 1], [-1, 1], [1, -1], [-1, -1],
+    ];
+    let best = null;
+    let bestD = Infinity;
+    for (const [ox, oy] of offsets) {
+      const nx = baseTx + ox;
+      const ny = baseTy + oy;
+      if (!map.inBounds(nx, ny)) continue;
+      if (!this._collides(nx + 0.5, ny + 0.5, map)) {
+        const d = Math.hypot(nx + 0.5 - tx, ny + 0.5 - ty);
+        if (d < bestD) {
+          bestD = d;
+          best = { x: nx, y: ny };
+        }
+      }
+    }
+    return best;
+  }
+
+  _moveToward(destX, destY, dt, map) {
+    const dx = destX - this.x;
+    const dy = destY - this.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist < 0.03) return false;
+
+    const nx = dx / dist;
+    const ny = dy / dist;
+    this.facingAngle = Math.atan2(ny, nx);
+
+    const step = Math.min(dist, this.speed * dt);
+    const stepX = nx * step;
+    const stepY = ny * step;
+    let moved = false;
+
+    if (!this._collides(this.x + stepX, this.y, map)) {
+      this.x += stepX;
+      moved = true;
+    }
+    if (!this._collides(this.x, this.y + stepY, map)) {
+      this.y += stepY;
+      moved = true;
+    }
+    return moved;
+  }
+
+  _navigateAroundObstacles(targetX, targetY, dt, map) {
+    // Fast direct walk when no furniture, pillar, or wall lies in between
+    if (this._hasClearWalkLine(this.x, this.y, targetX, targetY, map)) {
+      this.path = [];
+      this.pathGoalKey = '';
+      this._moveToward(targetX, targetY, dt, map);
+      return;
+    }
+
+    const goal = this._findWalkableGoalTile(targetX, targetY, map);
+    if (!goal) {
+      this._moveToward(targetX, targetY, dt, map);
+      return;
+    }
+
+    const sx = Math.floor(this.x);
+    const sy = Math.floor(this.y);
+    const goalKey = `${goal.x},${goal.y}`;
+    this.repathTimer = Math.max(0, this.repathTimer - dt);
+
+    if (this.path.length === 0 || this.pathGoalKey !== goalKey || this.repathTimer <= 0) {
+      const startTile =
+        map.inBounds(sx, sy) && !this._collides(sx + 0.5, sy + 0.5, map)
+          ? { x: sx, y: sy }
+          : this._findWalkableGoalTile(this.x, this.y, map) || { x: sx, y: sy };
+      const computed = findPath(map, startTile.x, startTile.y, goal.x, goal.y, false, false);
+      this.path = computed;
+      this.pathGoalKey = goalKey;
+      this.repathTimer = 0.28 + Math.random() * 0.08;
+    }
+
+    // Advance along A* waypoints, skipping ahead whenever a later node has clear line-of-walk
+    while (this.path.length > 0) {
+      const wp = this.path[0];
+      if (Math.hypot(wp.x - this.x, wp.y - this.y) <= 0.34) {
+        this.path.shift();
+      } else {
+        break;
+      }
+    }
+    if (this.path.length >= 2 && this._hasClearWalkLine(this.x, this.y, this.path[1].x, this.path[1].y, map)) {
+      this.path.shift();
+    }
+
+    if (this.path.length > 0) {
+      const wp = this.path[0];
+      const moved = this._moveToward(wp.x, wp.y, dt, map);
+      if (!moved) {
+        // Nudge sideways around a sharp furniture corner and refresh path quickly
+        const adx = wp.x - this.x;
+        const ady = wp.y - this.y;
+        const d = Math.hypot(adx, ady) || 1;
+        const px = (-ady / d) * this.speed * dt;
+        const py = (adx / d) * this.speed * dt;
+        if (!this._collides(this.x + px, this.y + py, map)) {
+          this.x += px;
+          this.y += py;
+        } else if (!this._collides(this.x - px, this.y - py, map)) {
+          this.x -= px;
+          this.y -= py;
+        }
+        this.repathTimer = 0;
+      }
+    } else {
+      this._moveToward(targetX, targetY, dt, map);
+    }
+
+    // Detect micro-snags on furniture edges and immediately recompute a clean route
+    this.stuckTimer += dt;
+    if (this.stuckTimer >= 0.38) {
+      const progress = Math.hypot(this.x - this.lastPosX, this.y - this.lastPosY);
+      this.lastPosX = this.x;
+      this.lastPosY = this.y;
+      this.stuckTimer = 0;
+      if (progress < 0.08) {
+        this.path = [];
+        this.repathTimer = 0;
+      }
+    }
   }
 
   update(dt, player, map, onAttackPlayer, companion = null, onAttackCompanion = null) {
@@ -188,19 +348,7 @@ export class Enemy {
     if (!this.alerted) return;
 
     if (dist > this.attackRange) {
-      const nx = dx / dist;
-      const ny = dy / dist;
-      this.facingAngle = Math.atan2(ny, nx);
-
-      const stepX = nx * this.speed * dt;
-      const stepY = ny * this.speed * dt;
-
-      if (!this._collides(this.x + stepX, this.y, map)) {
-        this.x += stepX;
-      }
-      if (!this._collides(this.x, this.y + stepY, map)) {
-        this.y += stepY;
-      }
+      this._navigateAroundObstacles(target.x, target.y, dt, map);
     } else if (this.attackCooldown <= 0) {
       this.facingAngle = Math.atan2(dy, dx);
       this.attackCooldown = this.isEnraged

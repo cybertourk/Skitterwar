@@ -123,6 +123,24 @@
         <button id="btn-open-books" class="tracker-books-btn" type="button" title="Read recovered books for lore & riddle clues (B)">
           Read Books <kbd>B</kbd>
         </button>
+        <div id="familiar-panel" class="familiar-panel hidden">
+          <button
+            id="btn-summon-familiar"
+            class="familiar-btn"
+            type="button"
+            title="Find Familiar (Non-Combat) — Summons Ash for 2 minutes to collect nearby gold, potions, and rations (leaves books untouched) (Q)"
+          >
+            <span id="familiar-icon" class="familiar-icon" aria-hidden="true"></span>
+            <span class="familiar-meta">
+              <span id="familiar-label" class="familiar-label">Summon Ash</span>
+              <span id="familiar-sub" class="familiar-sub">Familiar · 2m</span>
+            </span>
+            <kbd>Q</kbd>
+          </button>
+          <div id="familiar-bar-track" class="familiar-bar-track hidden" aria-hidden="true">
+            <div id="familiar-bar-fill" class="familiar-bar-fill"></div>
+          </div>
+        </div>
       </aside>
 
       <!-- Subtle floating interaction prompt -->

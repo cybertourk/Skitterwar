@@ -12,6 +12,7 @@ import { Camera } from '../engine/Camera.js';
 import { Input } from '../engine/Input.js';
 import { BroodNest } from '../entities/BroodNest.js';
 import { Enemy } from '../entities/Enemy.js';
+import { Familiar } from '../entities/Familiar.js';
 import { Player } from '../entities/Player.js';
 import { SteelDefender } from '../entities/SteelDefender.js';
 import { Renderer } from '../render/Renderer.js';
@@ -54,7 +55,9 @@ export class Game {
     this.floors = new Map(); // Persisted floors by depth so player can climb UP & DOWN
     this.map = null;
     this.player = null;
-    this.companion = null; // Active Steel Defender K-9 (for Wizbang)
+    this.companion = null; // Active combat companion (Steel Defender K-9 for Wizbang)
+    this.familiar = null; // Active non-combat familiar (e.g., Corval's cat Ash)
+    this.familiarCooldown = 0;
     this.enemies = [];
     this.nests = [];
     this.loot = [];
@@ -89,6 +92,7 @@ export class Game {
       onToggleSheet: () => this.toggleCharacterSheet(),
       onOpenBooks: (tomeId = null) => this.openBookReader(tomeId),
       onOpenKeybinds: () => this.openKeybindsModal(),
+      onToggleFamiliar: () => this.toggleFamiliar(),
       onRest: () => this.restAtCamp(),
       onUseHpPotion: () => this.useHealthPotion(),
       onUseMpPotion: () => this.useManaPotion(),
@@ -161,6 +165,8 @@ export class Game {
     // instead of saving and immediately reloading the previous run's map.
     this.map = null;
     this.companion = null;
+    this.familiar = null;
+    this.familiarCooldown = 0;
     this.enemies = [];
     this.nests = [];
     this.loot = [];
@@ -253,6 +259,9 @@ export class Game {
     this.floatingTexts = [];
     this.orrinNpc = null;
     this.companion = null;
+    if (this.familiar && !this.familiar.dead) {
+      this.familiar.repositionNear(this.player, this.map);
+    }
 
     this._refreshVisibility(true);
     this.currentZone = this.map.getZoneAt(this.player.tileX, this.player.tileY);
@@ -405,6 +414,7 @@ export class Game {
     if (modalOpen || this.player.isIncapacitated) return;
 
     if (code === 'KeyR') this.restAtCamp();
+    else if (code === 'KeyQ') this.toggleFamiliar();
     else if (code === 'Space') this.interactNearby(false);
   }
 
@@ -601,6 +611,62 @@ export class Game {
         'system'
       );
     }
+  }
+
+  toggleFamiliar() {
+    if (!this.player || this.player.isIncapacitated || this.hud.isAnyModalOpen()) return;
+    const spec = this.player.hero && this.player.hero.familiar;
+    if (!spec) return;
+
+    // Clicking or pressing Q while active gently dismisses the familiar to its pocket dimension
+    if (this.familiar && !this.familiar.dead) {
+      const fx = this.familiar.x;
+      const fy = this.familiar.y;
+      const name = this.familiar.name;
+      this.familiar = null;
+      this.familiarCooldown = Math.max(this.familiarCooldown, 2.0);
+      this._spawnTenebrisSmoke(fx, fy, 8, {
+        speedMin: 0.4,
+        speedMax: 1.5,
+        sizeMin: 0.14,
+        sizeMax: 0.26,
+        lifeMin: 0.26,
+        lifeMax: 0.48,
+        embers: 2,
+      });
+      this._spawnFloatingText(fx, fy - 0.45, `${name} Dismissed`, '#cbb0e8', false);
+      this.hud.log(`${name} slips back into a pocket of shadow until called again.`, 'system');
+      return;
+    }
+
+    if (this.familiarCooldown > 0.05) {
+      this._spawnFloatingText(
+        this.player.x,
+        this.player.y - 0.55,
+        `${spec.name} (${this.familiarCooldown.toFixed(1)}s)`,
+        '#cbb0e8',
+        false
+      );
+      return;
+    }
+
+    const fam = new Familiar(this.player.x, this.player.y, spec);
+    fam.repositionNear(this.player, this.map);
+    this.familiar = fam;
+    this._spawnTenebrisSmoke(fam.x, fam.y, 10, {
+      speedMin: 0.4,
+      speedMax: 1.7,
+      sizeMin: 0.14,
+      sizeMax: 0.28,
+      lifeMin: 0.3,
+      lifeMax: 0.55,
+      embers: 3,
+    });
+    this._spawnFloatingText(fam.x, fam.y - 0.5, `${fam.name} Summoned!`, '#e0b8ff', true);
+    this.hud.log(
+      `${spec.spellName}: ${fam.name} pads out of the shadows for 2 minutes — collecting nearby gold, potions, and rations (leaving books untouched).`,
+      'system'
+    );
   }
 
   restAtCamp() {
@@ -2523,6 +2589,7 @@ export class Game {
         visibilityVersion: this._visibilityVersion,
         orrinNpc: this.orrinNpc,
         companion: this.companion,
+        familiar: this.familiar,
       },
       now / 1000
     );
@@ -2556,6 +2623,9 @@ export class Game {
 
     const simDt = this.player.dying ? dt * 0.22 : dt;
     this.player.updateTimers(simDt);
+    if (this.familiarCooldown > 0) {
+      this.familiarCooldown = Math.max(0, this.familiarCooldown - simDt);
+    }
 
     // Count down temporary visiting Orrin Glass NPC after resurrection (paused during cutscenes/modals)
     if (this.orrinNpc && !this.hud.isAnyModalOpen()) {
@@ -2614,6 +2684,45 @@ export class Game {
     this._updateProjectiles(simDt);
 
     if (!this.hud.isAnyModalOpen()) {
+      // Update active non-combat familiar (e.g., Ash): immune, glides over furniture, collects gold/potions/rations
+      if (this.familiar && !this.familiar.dead && !this.player.isIncapacitated) {
+        this.familiar.update(
+          simDt,
+          this.player,
+          this.map,
+          this.loot,
+          (lootIdx, item, fam) => {
+            if (this.loot[lootIdx] !== item) {
+              lootIdx = this.loot.indexOf(item);
+            }
+            if (lootIdx < 0) return;
+            this._grantLootItem(item, fam.name);
+            this.loot.splice(lootIdx, 1);
+          },
+          (oldX, oldY, newX, newY) => {
+            this._spawnTenebrisSmoke(oldX, oldY, 5, { speedMax: 1.0, sizeMax: 0.2, embers: 1 });
+            this._spawnTenebrisSmoke(newX, newY, 6, { speedMax: 1.2, sizeMax: 0.22, embers: 1 });
+          }
+        );
+
+        if (this.familiar.dead) {
+          const famName = this.familiar.name;
+          const famSpec = this.player.hero && this.player.hero.familiar;
+          this._spawnTenebrisSmoke(this.familiar.x, this.familiar.y, 8, {
+            speedMin: 0.35,
+            speedMax: 1.3,
+            sizeMin: 0.14,
+            sizeMax: 0.24,
+            lifeMin: 0.25,
+            lifeMax: 0.45,
+            embers: 2,
+          });
+          this.familiarCooldown = (famSpec && famSpec.cooldown) || 5;
+          this.hud.log(`${famName} stretches lazily and vanishes back into shadow.`, 'system');
+          this.familiar = null;
+        }
+      }
+
       // Update deployed Steel Defender K-9 (Force-Empowered Rend + British combat barks)
       if (this.companion && !this.companion.dead && !this.player.isIncapacitated) {
         this.companion.update(
@@ -2837,7 +2946,9 @@ export class Game {
       this.currentZone,
       this.map,
       this._lastKillerName,
-      this.companion
+      this.companion,
+      this.familiar,
+      this.familiarCooldown
     );
   }
 
@@ -3035,33 +3146,55 @@ export class Game {
     this.player.moveBy(fx, fy, dt, this.map, true);
   }
 
+  _grantLootItem(item, collectorName = null) {
+    const suffix = collectorName ? ` (${collectorName})` : '';
+    if (item.kind === 'tome' && item.tome) {
+      this._collectTome(item.tome, item.x, item.y);
+    } else if (item.kind === 'key') {
+      this.player.keys += 1;
+      this._spawnFloatingText(item.x, item.y - 0.3, `+1 IRON KEY${suffix}`, '#ffe488', true);
+      this.hud.log('Picked up an Avowed Iron Key (unlocks a locked iron door on this level).', 'loot');
+    } else if (item.kind === 'gold') {
+      this.player.gold += item.amount;
+      this._spawnFloatingText(item.x, item.y - 0.3, `+${item.amount}g${suffix}`, '#e8c05a', false);
+      this.hud.log(
+        collectorName
+          ? `${collectorName} gathered ${item.amount} gold.`
+          : `Picked up ${item.amount} gold.`,
+        'loot'
+      );
+    } else if (item.kind === 'ration') {
+      const amt = item.amount || 1;
+      this.player.rations += amt;
+      this._spawnFloatingText(item.x, item.y - 0.3, `+${amt} Ration${suffix}`, '#f2d59b', false);
+      this.hud.log(
+        collectorName
+          ? `${collectorName} retrieved Travel Rations (+${amt}).`
+          : 'Picked up Travel Rations (press R when safe to Rest).',
+        'loot'
+      );
+    } else if (item.kind === 'hp_potion') {
+      this.player.hpPotions += 1;
+      this._spawnFloatingText(item.x, item.y - 0.3, `+1 HP Vial${suffix}`, '#f26a6a', false);
+      this.hud.log(
+        collectorName ? `${collectorName} brought back a Health Potion.` : 'Found a Health Potion.',
+        'loot'
+      );
+    } else if (item.kind === 'mp_potion') {
+      this.player.mpPotions += 1;
+      this._spawnFloatingText(item.x, item.y - 0.3, `+1 MP Vial${suffix}`, '#6aaeff', false);
+      this.hud.log(
+        collectorName ? `${collectorName} brought back a Mana Potion.` : 'Found a Mana Potion.',
+        'loot'
+      );
+    }
+  }
+
   _collectNearbyLoot() {
     for (let i = this.loot.length - 1; i >= 0; i--) {
       const item = this.loot[i];
       if (Math.hypot(item.x - this.player.x, item.y - this.player.y) <= 0.68) {
-        if (item.kind === 'tome' && item.tome) {
-          this._collectTome(item.tome, item.x, item.y);
-        } else if (item.kind === 'key') {
-          this.player.keys += 1;
-          this._spawnFloatingText(item.x, item.y - 0.3, '+1 IRON KEY', '#ffe488', true);
-          this.hud.log('Picked up an Avowed Iron Key (unlocks a locked iron door on this level).', 'loot');
-        } else if (item.kind === 'gold') {
-          this.player.gold += item.amount;
-          this._spawnFloatingText(item.x, item.y - 0.3, `+${item.amount}g`, '#e8c05a', false);
-          this.hud.log(`Picked up ${item.amount} gold.`, 'loot');
-        } else if (item.kind === 'ration') {
-          this.player.rations += item.amount || 1;
-          this._spawnFloatingText(item.x, item.y - 0.3, '+1 Ration', '#f2d59b', false);
-          this.hud.log('Picked up Travel Rations (press R when safe to Rest).', 'loot');
-        } else if (item.kind === 'hp_potion') {
-          this.player.hpPotions += 1;
-          this._spawnFloatingText(item.x, item.y - 0.3, '+1 HP Vial', '#f26a6a', false);
-          this.hud.log('Found a Health Potion.', 'loot');
-        } else if (item.kind === 'mp_potion') {
-          this.player.mpPotions += 1;
-          this._spawnFloatingText(item.x, item.y - 0.3, '+1 MP Vial', '#6aaeff', false);
-          this.hud.log('Found a Mana Potion.', 'loot');
-        }
+        this._grantLootItem(item, null);
         this.loot.splice(i, 1);
       }
     }

@@ -278,7 +278,17 @@ export const HERO_MANIFEST = [
       metamagic: { name: 'Twinned / Quickened Metamagic', key: '7', unlockLevel: 4, spCost: 2, cooldown: 14.0, duration: 6.0 },
       enervation: { name: 'Enervation', key: '8', unlockLevel: 5, cost: 34, cooldown: 11.0, range: 5.8 },
     },
-    bio: 'Snow-white Kenku Aberrant Mind Sorcerer of the Peculiar Periodicals, bound to The Tenebris Devoratem. Starts with Mind Sliver, Telekinetic Shove, and Shield — unlocking Wither and Bloom, Misty Step, Metamagic, and Enervation as he levels up.',
+    familiar: {
+      kind: 'ash',
+      name: 'Ash',
+      spellName: 'Find Familiar',
+      duration: 120,
+      cooldown: 5,
+      iconPath: './assets/sprites/Ash-Token.webp',
+      description:
+        'Non-combat familiar (2 min). Immune to attacks and ignored by constructs. Glides across furniture to gather nearby gold, potions, and rations (leaves books untouched).',
+    },
+    bio: 'Snow-white Kenku Aberrant Mind Sorcerer of the Peculiar Periodicals, bound to The Tenebris Devoratem. Starts with Mind Sliver, Telekinetic Shove, Shield, and his feline familiar Ash — unlocking Wither and Bloom, Misty Step, Metamagic, and Enervation as he levels up.',
     sheet: {
       origin: 'Peculiar Periodicals · Avowed Initiate · Bound to The Tenebris Devoratem',
       scores: { STR: 8, DEX: 14, CON: 10, INT: 14, WIS: 12, CHA: 20 },
@@ -356,16 +366,16 @@ export const HERO_MANIFEST = [
       ],
       passives: [
         {
+          name: 'Find Familiar — Ash (Q)',
+          desc: 'Non-combat ritual (2 min, 0 MP): Summons Corval’s smoky-grey feline familiar Ash. Immune to attacks and ignored by constructs; hops freely across furniture to collect nearby gold, potions, and rations (never disturbs books).',
+        },
+        {
           name: 'Short Rest & Rations (R)',
           desc: 'Leveling up increases your maximum HP, MP, SP, and spell power without refilling health or mana. Collect Food Rations and press R in a safe room to fully recover.',
         },
         {
-          name: 'Bloodwell Vial +2',
-          desc: 'Drinking a Sapphire Mana Vial (2) also restores +2 Sorcery Points; every 3rd construct destroyed recovers +1 SP.',
-        },
-        {
-          name: 'The Tenebris Devoratem',
-          desc: 'Alabaster-bound tome with charred script and wafting purple smoke that channels Corval’s psionic and necrotic magic.',
+          name: 'Bloodwell Vial +2 & The Tenebris Devoratem',
+          desc: 'Drinking a Sapphire Mana Vial restores +2 Sorcery Points (+1 SP every 3rd construct destroyed); Corval channels his dark-purple magic through The Tenebris Devoratem.',
         },
       ],
     },
@@ -643,6 +653,14 @@ export const NPC_MANIFEST = [
     crop: { x: 52, y: 144, w: 1840, h: 1840 },
     facingOffset: -Math.PI / 2,
     drawScale: 1.48,
+  },
+  {
+    kind: 'ash',
+    label: 'Familiar: Ash (Corval’s Find Familiar Cat)',
+    path: './assets/sprites/Ash-Token.webp',
+    crop: { x: 0, y: 0, w: 230, h: 230 },
+    facingOffset: Math.PI / 2,
+    drawScale: 0.72,
   },
 ];
 

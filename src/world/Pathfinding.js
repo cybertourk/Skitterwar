@@ -1,23 +1,50 @@
 import { TILE } from './TileTypes.js';
 
+function isTileBlockedForPath(map, tx, ty, allowClosedDoors, ignoreFurniture, isGoal) {
+  const tile = map.getTile(tx, ty);
+  if (tile === TILE.VOID || tile === TILE.WALL || tile === TILE.PILLAR) {
+    return true;
+  }
+  if (tile === TILE.FURNITURE) {
+    if (ignoreFurniture) return false;
+    if (map.collidesWithSolid) {
+      return map.collidesWithSolid(tx + 0.5, ty + 0.5, 0.22);
+    }
+    return true;
+  }
+  if (tile === TILE.DOOR_CLOSED) {
+    if (!allowClosedDoors) return true;
+    if (
+      !isGoal &&
+      ((map.isCrushedDoor && map.isCrushedDoor(tx, ty)) ||
+        (map.getDoorLock && map.getDoorLock(tx, ty)))
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
- * Lightweight A* pathfinder on the 2D dungeon grid for Diablo-style click-to-move.
- * Allows routing through explored floor, open doors, stairs, and optionally closed doors.
+ * Lightweight A* pathfinder on the 2D dungeon grid.
+ * Supports routing around walls, pillars, closed doors, and solid furniture,
+ * or traversing furniture tiles when ignoreFurniture is true (for familiars).
  */
-export function findPath(map, startX, startY, goalX, goalY, allowClosedDoors = true) {
+export function findPath(
+  map,
+  startX,
+  startY,
+  goalX,
+  goalY,
+  allowClosedDoors = true,
+  ignoreFurniture = false
+) {
   if (!map.inBounds(goalX, goalY)) return [];
   if (startX === goalX && startY === goalY) return [];
 
-  const goalTile = map.getTile(goalX, goalY);
-  if (
-    goalTile === TILE.VOID ||
-    goalTile === TILE.WALL ||
-    goalTile === TILE.PILLAR ||
-    goalTile === TILE.FURNITURE
-  ) {
+  if (isTileBlockedForPath(map, goalX, goalY, allowClosedDoors, ignoreFurniture, true)) {
     return [];
   }
-  if (goalTile === TILE.DOOR_CLOSED && !allowClosedDoors) return [];
 
   const key = (x, y) => y * map.width + x;
   const startKey = key(startX, startY);
@@ -76,46 +103,20 @@ export function findPath(map, startX, startY, goalX, goalY, allowClosedDoors = t
       const nKey = key(nx, ny);
       if (closed.has(nKey)) continue;
 
-      const tile = map.getTile(nx, ny);
-      if (
-        tile === TILE.VOID ||
-        tile === TILE.WALL ||
-        tile === TILE.PILLAR ||
-        tile === TILE.FURNITURE
-      ) {
+      if (isTileBlockedForPath(map, nx, ny, allowClosedDoors, ignoreFurniture, nKey === goalKey)) {
         continue;
       }
-      if (tile === TILE.DOOR_CLOSED) {
-        if (!allowClosedDoors) continue;
-        if (
-          nKey !== goalKey &&
-          ((map.isCrushedDoor && map.isCrushedDoor(nx, ny)) ||
-            (map.getDoorLock && map.getDoorLock(nx, ny)))
-        ) {
-          continue;
-        }
-      }
 
-      // Prevent diagonal corner cutting through walls, pillars, furniture, or closed doors
+      // Prevent diagonal corner cutting through walls, pillars, solid furniture, or closed doors
       if (dx !== 0 && dy !== 0) {
-        const adj1 = map.getTile(cx + dx, cy);
-        const adj2 = map.getTile(cx, cy + dy);
-        if (
-          adj1 === TILE.WALL ||
-          adj1 === TILE.VOID ||
-          adj1 === TILE.PILLAR ||
-          adj1 === TILE.FURNITURE ||
-          adj1 === TILE.DOOR_CLOSED ||
-          adj2 === TILE.WALL ||
-          adj2 === TILE.VOID ||
-          adj2 === TILE.PILLAR ||
-          adj2 === TILE.FURNITURE ||
-          adj2 === TILE.DOOR_CLOSED
-        ) {
+        const adj1Blocked = isTileBlockedForPath(map, cx + dx, cy, false, ignoreFurniture, false);
+        const adj2Blocked = isTileBlockedForPath(map, cx, cy + dy, false, ignoreFurniture, false);
+        if (adj1Blocked || adj2Blocked) {
           continue;
         }
       }
 
+      const tile = map.getTile(nx, ny);
       const stepCost = tile === TILE.DOOR_CLOSED ? cost + 0.6 : cost;
       const tentativeG = currentG + stepCost;
 

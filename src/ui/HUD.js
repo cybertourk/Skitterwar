@@ -116,6 +116,13 @@ export class HUD {
       keysRow: document.getElementById('hud-keys-row'),
       keys: document.getElementById('hud-keys'),
       openBooksBtn: document.getElementById('btn-open-books'),
+      familiarPanel: document.getElementById('familiar-panel'),
+      familiarBtn: document.getElementById('btn-summon-familiar'),
+      familiarIcon: document.getElementById('familiar-icon'),
+      familiarLabel: document.getElementById('familiar-label'),
+      familiarSub: document.getElementById('familiar-sub'),
+      familiarBarTrack: document.getElementById('familiar-bar-track'),
+      familiarBarFill: document.getElementById('familiar-bar-fill'),
       tomeHp: document.getElementById('tome-hp'),
       hpCur: document.getElementById('hud-hp-cur'),
       hpMax: document.getElementById('hud-hp-max'),
@@ -240,6 +247,11 @@ export class HUD {
     this.el.openBooksBtn.addEventListener('click', () => {
       if (callbacks.onOpenBooks) callbacks.onOpenBooks();
     });
+    if (this.el.familiarBtn) {
+      this.el.familiarBtn.addEventListener('click', () => {
+        if (callbacks.onToggleFamiliar) callbacks.onToggleFamiliar();
+      });
+    }
     document.getElementById('btn-keybinds').addEventListener('click', () => {
       if (callbacks.onOpenKeybinds) callbacks.onOpenKeybinds();
     });
@@ -481,6 +493,20 @@ export class HUD {
     this.el.controlsStrip.innerHTML =
       '<span><kbd>LMB</kbd> Fire</span><span><kbd>W</kbd> Move</span><span><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Disengage</span><span><kbd>E</kbd> Use</span><span><kbd>Shift</kbd> Pan</span><span><kbd>R</kbd> Rest</span>';
 
+    if (this.el.familiarPanel) {
+      const famSpec = hero.familiar || null;
+      this.el.familiarPanel.classList.toggle('hidden', !famSpec);
+      if (famSpec) {
+        this.el.familiarIcon.style.backgroundImage = `url('${famSpec.iconPath}')`;
+        this.el.familiarLabel.textContent = `Summon ${famSpec.name}`;
+        this.el.familiarSub.textContent = `${famSpec.spellName} · 2m`;
+        this.el.familiarBtn.title = `${famSpec.spellName}: ${famSpec.name} — ${famSpec.description} (Q)`;
+      }
+      if (this._prev) {
+        this._prev.famKey = '';
+      }
+    }
+
     // Highlight active card in hero modal
     this.el.heroGrid.querySelectorAll('.hero-card').forEach((card) => {
       card.classList.toggle('hero-card--active', card.dataset.heroId === hero.id);
@@ -549,7 +575,18 @@ export class HUD {
     }
   }
 
-  update(player, floorName, depth, interactPrompt, currentZone, map = null, lastKiller = '', companion = null) {
+  update(
+    player,
+    floorName,
+    depth,
+    interactPrompt,
+    currentZone,
+    map = null,
+    lastKiller = '',
+    companion = null,
+    familiar = null,
+    familiarCooldown = 0
+  ) {
     if (!this._prev) this._prev = {};
     const prev = this._prev;
 
@@ -605,6 +642,37 @@ export class HUD {
     if (prev.showTracker !== showTracker) {
       prev.showTracker = showTracker;
       this.el.avowedTracker.classList.toggle('hidden', !showTracker);
+    }
+
+    // Non-combat Familiar countdown / summon button state
+    if (this.el.familiarPanel && player.hero && player.hero.familiar) {
+      const famSpec = player.hero.familiar;
+      const active = Boolean(familiar && !familiar.dead);
+      const secLeft = active ? Math.ceil(familiar.life) : 0;
+      const cdSec = !active && familiarCooldown > 0.05 ? Math.ceil(familiarCooldown) : 0;
+      const famKey = `${famSpec.kind}|${active ? secLeft : -cdSec}`;
+      if (prev.famKey !== famKey) {
+        prev.famKey = famKey;
+        this.el.familiarBtn.classList.toggle('familiar-btn--active', active);
+        this.el.familiarBtn.classList.toggle('familiar-btn--cooling', cdSec > 0);
+        if (active) {
+          const mins = Math.floor(secLeft / 60);
+          const secs = String(secLeft % 60).padStart(2, '0');
+          this.el.familiarLabel.textContent = `${famSpec.name} · ${mins}:${secs}`;
+          this.el.familiarSub.textContent = 'Active (Q Dismiss)';
+          this.el.familiarBarTrack.classList.remove('hidden');
+          const pct = Math.max(0, Math.min(100, (familiar.life / familiar.maxLife) * 100));
+          this.el.familiarBarFill.style.width = `${pct.toFixed(1)}%`;
+        } else if (cdSec > 0) {
+          this.el.familiarLabel.textContent = `${famSpec.name} (${cdSec}s)`;
+          this.el.familiarSub.textContent = 'Resting…';
+          this.el.familiarBarTrack.classList.add('hidden');
+        } else {
+          this.el.familiarLabel.textContent = `Summon ${famSpec.name}`;
+          this.el.familiarSub.textContent = `${famSpec.spellName} · 2m`;
+          this.el.familiarBarTrack.classList.add('hidden');
+        }
+      }
     }
 
     if (currentZone) {

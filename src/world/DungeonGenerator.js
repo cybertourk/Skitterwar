@@ -149,9 +149,10 @@ export class DungeonMap {
 
   /**
    * Checks whether an entity bounding box [cx-r, cx+r] x [cy-r, cy+r] hits
-   * structural walls/pillars/closed doors OR a furniture prop's tight visual hitbox.
+   * structural walls, void, pillars, or closed doors (ignoring furniture so
+   * nimble familiars like Ash can hop onto desks, beds, and tables).
    */
-  collidesWithSolid(cx, cy, r) {
+  collidesWithStructure(cx, cy, r) {
     const corners = [
       [cx - r, cy - r],
       [cx + r, cy - r],
@@ -163,6 +164,17 @@ export class DungeonMap {
       if (tile !== TILE.FURNITURE && isSolidTile(tile)) {
         return true;
       }
+    }
+    return false;
+  }
+
+  /**
+   * Checks whether an entity bounding box [cx-r, cx+r] x [cy-r, cy+r] hits
+   * structural walls/pillars/closed doors OR a furniture prop's tight visual hitbox.
+   */
+  collidesWithSolid(cx, cy, r) {
+    if (this.collidesWithStructure(cx, cy, r)) {
+      return true;
     }
     for (const f of this.furniture) {
       if (!f.solid || !f.hitbox) continue;
