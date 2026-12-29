@@ -3900,6 +3900,82 @@ kbd {
   transition: width 0.2s linear;
 }
 
+/* Compact Tiny Wild Shape (Spider / Rat) Control Panel for Solana */
+.tiny-ws-panel {
+  margin-top: 5px;
+  padding-top: 5px;
+  border-top: 1px solid rgba(94, 174, 108, 0.28);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.tiny-ws-pick-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+
+.tiny-ws-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 3px 5px;
+  font-family: var(--font-display);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: #e4f2dd;
+  background: linear-gradient(180deg, rgba(24, 44, 28, 0.92), rgba(13, 24, 16, 0.95));
+  border: 1px solid rgba(98, 172, 106, 0.52);
+  border-radius: 3px;
+  cursor: pointer;
+  transition: filter 0.14s ease, border-color 0.14s ease;
+}
+
+.tiny-ws-btn:hover:not(:disabled) {
+  filter: brightness(1.2);
+  border-color: rgba(146, 232, 148, 0.82);
+}
+
+.tiny-ws-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.tiny-ws-cost {
+  font-family: var(--font-mono);
+  font-size: 0.55rem;
+  color: #9bf5a8;
+  opacity: 0.9;
+}
+
+.tiny-ws-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background-size: cover;
+  background-position: center;
+  flex-shrink: 0;
+}
+
+.tiny-ws-dot--spider {
+  background-image: url('../assets/sprites/Spider-Token.png');
+}
+
+.tiny-ws-dot--rat {
+  background-image: url('../assets/sprites/Rat-Token.png');
+}
+
+.familiar-btn--tiny-active {
+  filter: sepia(0.12) hue-rotate(68deg) saturate(1.45) brightness(1.1) drop-shadow(0 0 8px rgba(108, 224, 128, 0.5));
+}
+
+.tiny-bar-fill {
+  background: linear-gradient(90deg, #3ea856 0%, #9df5a2 100%);
+}
+
 /* ==========================================================================
    Scalable Multi-Hero Selector (Roster List + Detailed Preview Showcase)
    ========================================================================== */

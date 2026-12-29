@@ -98,6 +98,8 @@ export class Game {
       onOpenBooks: (tomeId = null) => this.openBookReader(tomeId),
       onOpenKeybinds: () => this.openKeybindsModal(),
       onToggleFamiliar: () => this.toggleFamiliar(),
+      onShiftTiny: (beastKind) => this.castTinyWildShape(beastKind),
+      onRevertTiny: () => this._revertWildShape('REVERTED'),
       onRest: () => this.restAtCamp(),
       onConfirmRest: () => this.confirmRest(),
       onUseHpPotion: () => this.useHealthPotion(),
@@ -460,6 +462,7 @@ export class Game {
 
     if (code === 'KeyR') this.restAtCamp();
     else if (code === 'KeyQ') this.toggleFamiliar();
+    else if (code === 'KeyT') this.toggleTinyWildShape();
     else if (code === 'Space') this.interactNearby(false);
   }
 
@@ -1275,12 +1278,41 @@ export class Game {
     this.hud.log('Conjure Barrage! Wizbang unleashes a thunderous 7-slug scattergun cone!', 'combat');
   }
 
+  _relocateOutOfObstacle() {
+    if (!this.player || !this.map) return;
+    if (!this.player._collidesNormal(this.player.x, this.player.y, this.map)) return;
+
+    const baseX = this.player.x;
+    const baseY = this.player.y;
+    const rings = [0.35, 0.55, 0.8, 1.05, 1.35, 1.65, 2.0, 2.4];
+    const angleSteps = 16;
+    for (const r of rings) {
+      for (let i = 0; i < angleSteps; i++) {
+        const a = (i / angleSteps) * Math.PI * 2;
+        const cx = baseX + Math.cos(a) * r;
+        const cy = baseY + Math.sin(a) * r;
+        if (!this.player._collidesNormal(cx, cy, this.map)) {
+          this.player.x = cx;
+          this.player.y = cy;
+          this._refreshVisibility(true);
+          return;
+        }
+      }
+    }
+  }
+
   _revertWildShape(label = 'REVERTED') {
     if (!this.player || !this.player.isWildShaped) return;
+    const wasTiny = this.player.isTinyWildShaped;
     this.player.wildShapeForm = null;
     this.player.wildShapeTimer = 0;
     this.player.wildShapeMaxDuration = 0;
     this.player.wildShapeAuraTimer = 0;
+    this.player.wildShapeHp = 0;
+    this.player.wildShapeMaxHp = 0;
+    if (wasTiny) {
+      this._relocateOutOfObstacle();
+    }
     this.effects.push({
       kind: 'disengage_smoke',
       x: this.player.x,
@@ -1292,6 +1324,68 @@ export class Game {
     });
     this._spawnFloatingText(this.player.x, this.player.y - 0.7, label, '#c8f0c0', false);
     this.hud.log(`${this.player.hero.name} reverts back to her natural Firbolg form.`, 'system');
+  }
+
+  castTinyWildShape(beastKind = 'spider') {
+    if (!this.player || this.player.isIncapacitated) return;
+    if (!this.player.hero.canCrackBypass) return;
+    const form = beastKind === 'rat' ? 'rat' : 'spider';
+
+    // Clicking the same active Tiny Beast reverts cleanly for free
+    if (this.player.wildShapeForm === form) {
+      this._revertWildShape('REVERTED');
+      return;
+    }
+
+    const wsCost = 1;
+    if (this.player.maxWildShapes > 0 && this.player.wildShapes < wsCost) {
+      this._spawnFloatingText(this.player.x, this.player.y - 0.7, 'NO WILD SHAPES!', '#eb6660', true);
+      this.hud.log(
+        'Out of Wild Shape charges! Take a Short Rest (R) with a Travel Ration to recharge.',
+        'danger'
+      );
+      return;
+    }
+
+    if (this.player.maxWildShapes > 0) {
+      this.player.wildShapes = Math.max(0, this.player.wildShapes - wsCost);
+    }
+    const formHp = 24 + this.player.level * 4;
+    this.player.wildShapeForm = form;
+    this.player.wildShapeTimer = 0;
+    this.player.wildShapeMaxDuration = 0;
+    this.player.wildShapeAuraTimer = 0;
+    this.player.wildShapeHp = formHp;
+    this.player.wildShapeMaxHp = formHp;
+    this.player.grappleTimer = 0;
+    this.player.castFlash = 0.2;
+
+    this.effects.push({
+      kind: 'disengage_smoke',
+      x: this.player.x,
+      y: this.player.y,
+      angle: this.player.facingAngle + Math.PI,
+      scale: 1.25,
+      life: 0.3,
+      maxLife: 0.3,
+    });
+    const label = form === 'rat' ? 'Tiny Rat' : 'Tiny Spider';
+    this._spawnFloatingText(this.player.x, this.player.y - 0.68, `${label.toUpperCase()}!`, '#9bf5a8', true);
+    this.hud.log(
+      `Wild Shape (-1 WS · ${this.player.wildShapes}/${this.player.maxWildShapes} left): ${this.player.hero.name} shrinks into a nimble ${label} (${formHp} Form HP, +44% speed, 68% evasion — scuttle under furniture & walk through highlighted Wall Cracks; press T to revert).`,
+      'combat'
+    );
+  }
+
+  toggleTinyWildShape() {
+    if (!this.player || this.player.isIncapacitated) return;
+    if (this.player.isTinyWildShaped) {
+      this._revertWildShape('REVERTED');
+      return;
+    }
+    if (this.player.hero.canCrackBypass) {
+      this.castTinyWildShape('spider');
+    }
   }
 
   castWildShapeConstrictor() {
@@ -1320,6 +1414,7 @@ export class Game {
       return;
     }
 
+    const wasTiny = this.player.isTinyWildShaped;
     this.player.mp -= spec.cost;
     if (this.player.maxWildShapes > 0) {
       this.player.wildShapes = Math.max(0, this.player.wildShapes - wsCost);
@@ -1329,8 +1424,11 @@ export class Game {
     this.player.wildShapeTimer = spec.duration;
     this.player.wildShapeMaxDuration = spec.duration;
     this.player.wildShapeAuraTimer = 0;
+    this.player.wildShapeHp = 0;
+    this.player.wildShapeMaxHp = 0;
     this.player.grappleTimer = 0;
     this.player.castFlash = 0.24;
+    if (wasTiny) this._relocateOutOfObstacle();
 
     this.effects.push({
       kind: 'nova',
@@ -1345,7 +1443,7 @@ export class Game {
     this.camera.triggerShake(4.2, 0.12);
     this._spawnFloatingText(this.player.x, this.player.y - 0.76, 'GIANT CONSTRICTOR!', '#9af28c', true);
     this.hud.log(
-      `Wild Shape (-${wsCost} WS · ${this.player.wildShapes}/${this.player.maxWildShapes} left): Solana coils into a Huge Giant Constrictor Snake (${spec.duration}s) — crushing Bite & Constrict strikes!`,
+      `Wild Shape (-${wsCost} WS · ${this.player.wildShapes}/${this.player.maxWildShapes} left): Solana coils into a Huge Giant Constrictor Snake (${spec.duration}s) — venomous Bite & Constrict strikes!`,
       'combat'
     );
   }
@@ -1376,6 +1474,7 @@ export class Game {
       return;
     }
 
+    const wasTiny = this.player.isTinyWildShaped;
     this.player.mp -= spec.cost;
     if (this.player.maxWildShapes > 0) {
       this.player.wildShapes = Math.max(0, this.player.wildShapes - wsCost);
@@ -1385,8 +1484,11 @@ export class Game {
     this.player.wildShapeTimer = spec.duration;
     this.player.wildShapeMaxDuration = spec.duration;
     this.player.wildShapeAuraTimer = 0.25;
+    this.player.wildShapeHp = 0;
+    this.player.wildShapeMaxHp = 0;
     this.player.grappleTimer = 0;
     this.player.castFlash = 0.24;
+    if (wasTiny) this._relocateOutOfObstacle();
 
     this.effects.push({
       kind: 'brand_blast',
@@ -1580,7 +1682,10 @@ export class Game {
     this.player.shieldCharges = Math.max(this.player.shieldCharges, 1);
 
     let extendedMsg = '';
-    if (this.player.isWildShaped) {
+    if (this.player.isTinyWildShaped) {
+      this.player.wildShapeHp = this.player.wildShapeMaxHp;
+      extendedMsg = ' & restored Tiny Form HP to full';
+    } else if (this.player.isWildShaped) {
       const bonus = spec.extendSec || 16.0;
       this.player.wildShapeTimer = Math.min(70, this.player.wildShapeTimer + bonus);
       this.player.wildShapeMaxDuration = Math.max(this.player.wildShapeMaxDuration, this.player.wildShapeTimer);
@@ -1643,6 +1748,7 @@ export class Game {
       return;
     }
 
+    const wasTiny = this.player.isTinyWildShaped;
     this.player.mp -= spec.cost;
     if (this.player.maxWildShapes > 0) {
       this.player.wildShapes = Math.max(0, this.player.wildShapes - wsCost);
@@ -1651,8 +1757,11 @@ export class Game {
     this.player.wildShapeForm = 'earth_elemental';
     this.player.wildShapeTimer = spec.duration;
     this.player.wildShapeMaxDuration = spec.duration;
+    this.player.wildShapeHp = 0;
+    this.player.wildShapeMaxHp = 0;
     this.player.grappleTimer = 0;
     this.player.castFlash = 0.25;
+    if (wasTiny) this._relocateOutOfObstacle();
 
     // Immediate Seismic Stomp shockwave around Solana
     const stompRadius = spec.stompRadius || 2.75;
@@ -2194,6 +2303,15 @@ export class Game {
         this._searchContainer(hovered.searchable);
       } else if (hovered.kind === 'door') {
         this._toggleDoorAt(hovered.x, hovered.y);
+      } else if (hovered.kind === 'wall_crack') {
+        if (this.player.isTinyWildShaped) {
+          this._spawnFloatingText(hovered.x + 0.5, hovered.y + 0.1, 'WALK STRAIGHT THROUGH!', '#9bf5a8', false);
+        } else if (this.player.hero.canCrackBypass) {
+          this.castTinyWildShape('spider');
+        } else {
+          this._spawnFloatingText(hovered.x + 0.5, hovered.y + 0.1, 'TOO NARROW', '#d4c8aa', false);
+          this.hud.log('This narrow crack in the masonry is far too small for a full-sized adventurer.', 'system');
+        }
       } else if (hovered.kind === 'stairs_down') {
         this._descendLevel();
       } else if (hovered.kind === 'stairs_up') {
@@ -2502,6 +2620,21 @@ export class Game {
         }
         return;
       }
+      if (lock.kind === 'riddle' && this.currentZone && this.currentZone.name === lock.roomName) {
+        this.map.unlockDoor(tx, ty);
+        this._refreshVisibility(true);
+        this.effects.push({
+          kind: 'rest_glow',
+          x: tx + 0.5,
+          y: ty + 0.5,
+          maxRadius: 1.5,
+          life: 0.5,
+          maxLife: 0.5,
+        });
+        this._spawnFloatingText(tx + 0.5, ty + 0.2, 'UNLATCHED FROM INSIDE!', '#9bf5a8', true);
+        this.hud.log(`Unlatched the warded door to ${lock.roomName} from the inside!`, 'loot');
+        return;
+      }
       this._openLockedDoor(lock);
       return;
     }
@@ -2629,7 +2762,7 @@ export class Game {
           this.camera.triggerShake(3.5, 0.12);
           this.hud.showRiddleFeedback(
             this.player.hero.illiterate
-              ? `Wrong guess! The ward zaps Solana (-${shock} HP). Why bother reading runes when you can Wild Shape into a Spider or Rat and crawl through the wall crack above?!`
+              ? `Wrong guess! The ward zaps Solana (-${shock} HP). Shift into Tiny Spider or Rat above and walk straight through the highlighted wall crack beside this door!`
               : shock > 0
                 ? `Incorrect! The ancient Avowed ward jolts you (-${shock} HP). Press B or click "Consult Recovered Books" to review Candlekeep lore you have found.`
                 : 'Incorrect! Press B or click "Consult Recovered Books" to check recovered Candlekeep volumes for clues.'
@@ -2642,65 +2775,22 @@ export class Game {
 
   _startCrackBypass(lock, beastKind = 'spider') {
     if (!lock || !this.player || this.player.isIncapacitated) return;
-    if (this.player.maxWildShapes > 0) {
-      if (this.player.wildShapes < 1) {
-        this.hud.showRiddleFeedback(
-          'No Wild Shape charges left! Take a Short Rest (R) with a Travel Ration to recharge, or guess the ward below.'
-        );
-        return;
-      }
-      this.player.wildShapes = Math.max(0, this.player.wildShapes - 1);
+    if (this.player.isTinyWildShaped) {
+      this.hud.closeBookModal();
+      this.hud.closeRiddleModal();
+      this._spawnFloatingText(this.player.x, this.player.y - 0.65, 'WALK THROUGH THE WALL CRACK!', '#9bf5a8', true);
+      this.hud.log('Already in Tiny Beast form — scuttle straight through the highlighted Wall Crack beside the door!', 'system');
+      return;
+    }
+    if (this.player.maxWildShapes > 0 && this.player.wildShapes < 1) {
+      this.hud.showRiddleFeedback(
+        'No Wild Shape charges left! Take a Short Rest (R) with a Travel Ration to recharge, or guess the ward below.'
+      );
+      return;
     }
     this.hud.closeBookModal();
     this.hud.closeRiddleModal();
-
-    const doorCx = lock.x + 0.5;
-    const doorCy = lock.y + 0.5;
-    const dx = doorCx - this.player.x;
-    const dy = doorCy - this.player.y;
-    const dist = Math.hypot(dx, dy) || 1;
-    const nx = dx / dist;
-    const ny = dy / dist;
-
-    // Tiny scurrying spider/rat effect slipping through the wall crack beside the door
-    const formName = beastKind === 'rat' ? 'Rat' : 'Spider';
-    this.player.crackCrawlAnim = {
-      beastKind,
-      startX: this.player.x,
-      startY: this.player.y,
-      crackX: doorCx + nx * 0.45,
-      crackY: doorCy + ny * 0.45,
-      doorX: lock.x,
-      doorY: lock.y,
-      lock,
-      elapsed: 0,
-      duration: 0.95,
-      unlocked: false,
-    };
-    this.player.invulnTimer = Math.max(this.player.invulnTimer, 1.15);
-    this.player.facingAngle = Math.atan2(ny, nx);
-
-    this.effects.push({
-      kind: 'nova',
-      x: this.player.x,
-      y: this.player.y,
-      maxRadius: 1.15,
-      strokeColor: 'rgba(136, 232, 132, 0.85)',
-      fillColor: 'rgba(64, 152, 74, 0.18)',
-      life: 0.32,
-      maxLife: 0.32,
-    });
-    this._spawnFloatingText(
-      this.player.x,
-      this.player.y - 0.65,
-      `WILD SHAPE: ${formName.toUpperCase()}!`,
-      '#94f08e',
-      true
-    );
-    this.hud.log(
-      `${this.player.hero.name} shifts into a tiny ${formName.toLowerCase()} and scurries into a narrow mortar crack beside the warded door…`,
-      'system'
-    );
+    this.castTinyWildShape(beastKind);
   }
 
   _hasClearLine(x0, y0, x1, y1) {
@@ -3120,17 +3210,36 @@ export class Game {
     const knockDist = spec.knockback ?? 0.35;
     const dmgMult = spec.damageMult || 1.0;
 
-    this.effects.push({
-      kind: 'melee_slash',
-      x: this.player.x,
-      y: this.player.y,
-      angle,
-      radius: reach,
-      arc,
-      color: spec.glowColor || spec.coreColor || '#f4dc9c',
-      life: 0.2,
-      maxLife: 0.2,
-    });
+    if (!spec.noWave) {
+      this.effects.push({
+        kind: 'melee_slash',
+        x: this.player.x,
+        y: this.player.y,
+        angle,
+        radius: reach,
+        arc,
+        color: spec.glowColor || spec.coreColor || '#f4dc9c',
+        life: 0.2,
+        maxLife: 0.2,
+      });
+    }
+
+    if (spec.constrictorBite) {
+      this.player.biteLungeTimer = 0.2;
+      this.player.biteLungeMax = 0.2;
+      this.player.biteLungeAngle = angle;
+      // Green venom splatter bursting right at the striking snake's jaws
+      const mouthX = this.player.x + Math.cos(angle) * 0.78;
+      const mouthY = this.player.y + Math.sin(angle) * 0.78;
+      this.effects.push({
+        kind: 'constrictor_bite',
+        x: mouthX,
+        y: mouthY,
+        scale: 0.96,
+        life: 0.28,
+        maxLife: 0.28,
+      });
+    }
 
     let struckAny = false;
     for (const foe of this._getCombatTargets()) {
@@ -3163,38 +3272,16 @@ export class Game {
       if (!foe.dead && knockDist > 0 && foe.knockback) {
         foe.knockback(dx, dy, knockDist, this.map);
       }
-      this.effects.push(
-        spec.constrictorBite
-          ? {
-              kind: 'constrictor_bite',
-              x: foe.x,
-              y: foe.y,
-              scale: 1.45,
-              life: 0.34,
-              maxLife: 0.34,
-            }
-          : {
-              kind: 'impact',
-              x: foe.x,
-              y: foe.y,
-              color: spec.glowColor || '#ffe29c',
-              smoky: false,
-              life: 0.2,
-              maxLife: 0.2,
-            }
-      );
-      struckAny = true;
-    }
-
-    if (spec.constrictorBite && !struckAny) {
       this.effects.push({
-        kind: 'constrictor_bite',
-        x: this.player.x + Math.cos(angle) * Math.min(1.5, reach * 0.72),
-        y: this.player.y + Math.sin(angle) * Math.min(1.5, reach * 0.72),
-        scale: 1.2,
-        life: 0.3,
-        maxLife: 0.3,
+        kind: 'impact',
+        x: foe.x,
+        y: foe.y,
+        color: spec.constrictorBite ? '#72f078' : spec.glowColor || '#ffe29c',
+        smoky: false,
+        life: 0.18,
+        maxLife: 0.18,
       });
+      struckAny = true;
     }
 
     if (struckAny) {
@@ -3220,31 +3307,51 @@ export class Game {
 
     const cdScale = this.player.hasMetamagic
       ? 0.75
-      : this.player.isMounted || this.player.isFireElemental
-        ? 0.8
-        : this.player.isConstrictorSnake
-          ? 0.94
-          : this.player.isEarthElemental
-            ? 1.08
-            : 1.0;
+      : this.player.isTinyWildShaped
+        ? 0.72
+        : this.player.isMounted || this.player.isFireElemental
+          ? 0.8
+          : this.player.isConstrictorSnake
+            ? 0.94
+            : this.player.isEarthElemental
+              ? 1.08
+              : 1.0;
     this.player.attackCooldown = this.player.attackCooldownMax * cdScale;
     this.player.facingAngle = angle;
     this.player.castFlash = 0.16;
 
     // Wild Shape transforms primary LMB into Beast or Elemental melee strikes!
+    if (this.player.isTinyWildShaped) {
+      this._performMeleeAttackAtAngle(
+        angle,
+        {
+          reach: 1.15,
+          arc: 1.1,
+          knockback: 0.08,
+          damageMult: 0.42,
+          damageType: 'poison',
+          glowColor: '#9bf5a8',
+          noWave: true,
+          shake: 1.4,
+        },
+        ambushCrit
+      );
+      return;
+    }
     if (this.player.isConstrictorSnake) {
       this._performMeleeAttackAtAngle(
         angle,
         {
-          reach: 2.25,
-          arc: 1.65,
+          reach: 2.05,
+          arc: 1.08,
           knockback: 0.2,
           stagger: 0.55,
           damageMult: 1.32,
           damageType: 'poison',
           glowColor: '#7be878',
           constrictorBite: true,
-          shake: 4.2,
+          noWave: true,
+          shake: 3.8,
         },
         ambushCrit
       );
@@ -3914,6 +4021,40 @@ export class Game {
               this._spawnFloatingText(this.player.x, this.player.y - 0.62, 'WARDED', '#f6dc92', false);
               return;
             }
+            if (result.evaded) {
+              this._spawnFloatingText(this.player.x, this.player.y - 0.62, 'EVADED!', '#9ef8d2', false);
+              return;
+            }
+            if (result.formReverted) {
+              this._relocateOutOfObstacle();
+              this.camera.triggerShake(3.2, 0.12);
+              this.effects.push({
+                kind: 'disengage_smoke',
+                x: this.player.x,
+                y: this.player.y,
+                angle: this.player.facingAngle + Math.PI,
+                scale: 1.45,
+                life: 0.34,
+                maxLife: 0.34,
+              });
+              this._spawnFloatingText(this.player.x, this.player.y - 0.72, 'FORM BROKEN!', '#f8d878', true);
+              this.hud.log(
+                `${this.player.hero.name}’s Tiny Beast form is overwhelmed and she shifts safely back to Firbolg form!`,
+                'danger'
+              );
+              return;
+            }
+            if (result.formHit) {
+              this.camera.triggerShake(2.0, 0.07);
+              this._spawnFloatingText(
+                this.player.x,
+                this.player.y - 0.56,
+                `-${result.taken} FORM HP`,
+                '#9ef5a8',
+                false
+              );
+              return;
+            }
 
             if (result.blocked) {
               this.camera.triggerShake(2.5, 0.08);
@@ -4434,6 +4575,8 @@ export class Game {
                 this.player.keys > 0
                   ? 'Press E — Locked Iron Door (Use Avowed Iron Key)'
                   : 'Locked Iron Door — Requires an Avowed Iron Key';
+            } else if (this.currentZone && this.currentZone.name === lock.roomName) {
+              prompt = 'Press E — Unlatch Warded Door from Inside';
             } else {
               prompt = lock.secret
                 ? 'Press E — Ancient Avowed Secret Passage (Inspect Riddle)'
@@ -4442,6 +4585,23 @@ export class Game {
           }
         }
         return { kind: 'door', x: tx, y: ty, w: 1, h: 1, tile, prompt };
+      }
+    }
+
+    // 3b. Masonry Wall Crack beside a warded riddle door (walkable in Tiny Rat/Spider form)
+    if (tile === TILE.WALL) {
+      const crack = this.map.getWallCrack(tx, ty);
+      if (crack && this.map.isVisible(tx, ty)) {
+        const crackDist = Math.hypot(tx + 0.5 - this.player.x, ty + 0.5 - this.player.y);
+        if (crackDist <= 1.85) {
+          let prompt = 'Narrow Wall Crack — Too small for a full-sized adventurer';
+          if (this.player.isTinyWildShaped) {
+            prompt = 'Wall Crack — Walk straight through in Tiny Form!';
+          } else if (this.player.hero.canCrackBypass) {
+            prompt = 'Press E — Wall Crack (Shift into Tiny Spider · 1 WS to crawl through)';
+          }
+          return { kind: 'wall_crack', crack, x: tx, y: ty, w: 1, h: 1, prompt };
+        }
       }
     }
 

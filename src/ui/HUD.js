@@ -125,6 +125,16 @@ export class HUD {
       familiarSub: document.getElementById('familiar-sub'),
       familiarBarTrack: document.getElementById('familiar-bar-track'),
       familiarBarFill: document.getElementById('familiar-bar-fill'),
+      tinyWsPanel: document.getElementById('tiny-ws-panel'),
+      tinyPickRow: document.getElementById('tiny-ws-pick-row'),
+      tinySpiderBtn: document.getElementById('btn-tiny-spider'),
+      tinyRatBtn: document.getElementById('btn-tiny-rat'),
+      tinyRevertBtn: document.getElementById('btn-tiny-revert'),
+      tinyRevertIcon: document.getElementById('tiny-revert-icon'),
+      tinyRevertLabel: document.getElementById('tiny-revert-label'),
+      tinyRevertSub: document.getElementById('tiny-revert-sub'),
+      tinyBarTrack: document.getElementById('tiny-bar-track'),
+      tinyBarFill: document.getElementById('tiny-bar-fill'),
       tomeHp: document.getElementById('tome-hp'),
       hpCur: document.getElementById('hud-hp-cur'),
       hpMax: document.getElementById('hud-hp-max'),
@@ -275,6 +285,21 @@ export class HUD {
     if (this.el.familiarBtn) {
       this.el.familiarBtn.addEventListener('click', () => {
         if (callbacks.onToggleFamiliar) callbacks.onToggleFamiliar();
+      });
+    }
+    if (this.el.tinySpiderBtn) {
+      this.el.tinySpiderBtn.addEventListener('click', () => {
+        if (callbacks.onShiftTiny) callbacks.onShiftTiny('spider');
+      });
+    }
+    if (this.el.tinyRatBtn) {
+      this.el.tinyRatBtn.addEventListener('click', () => {
+        if (callbacks.onShiftTiny) callbacks.onShiftTiny('rat');
+      });
+    }
+    if (this.el.tinyRevertBtn) {
+      this.el.tinyRevertBtn.addEventListener('click', () => {
+        if (callbacks.onRevertTiny) callbacks.onRevertTiny();
       });
     }
     document.getElementById('btn-keybinds').addEventListener('click', () => {
@@ -576,6 +601,13 @@ export class HUD {
       }
     }
 
+    if (this.el.tinyWsPanel) {
+      this.el.tinyWsPanel.classList.toggle('hidden', !hero.canCrackBypass);
+      if (this._prev) {
+        this._prev.tinyKey = '';
+      }
+    }
+
     // Sync active highlight & preview in Hero Selector modal
     this._renderHeroPreview();
   }
@@ -782,6 +814,42 @@ export class HUD {
           this.el.familiarLabel.textContent = utilSpec.buttonLabel || utilSpec.name;
           this.el.familiarSub.textContent = `${utilSpec.spellName || 'Chef Feat'} · Safe`;
           this.el.familiarBarTrack.classList.add('hidden');
+        }
+      }
+    }
+
+    // Persistent Tiny Beast Wild Shape (Spider / Rat) panel & Form HP bar
+    if (this.el.tinyWsPanel && player.hero && player.hero.canCrackBypass) {
+      const isTiny = player.isTinyWildShaped;
+      const formHp = Math.ceil(player.wildShapeHp || 0);
+      const formMax = Math.max(1, Math.ceil(player.wildShapeMaxHp || 1));
+      const hasWs = !(player.maxWildShapes > 0) || player.wildShapes >= 1;
+      const tinyKey = `${isTiny ? player.wildShapeForm : 'off'}|${formHp}/${formMax}|${hasWs ? 1 : 0}`;
+      if (prev.tinyKey !== tinyKey) {
+        prev.tinyKey = tinyKey;
+        if (this.el.tinyPickRow) this.el.tinyPickRow.classList.toggle('hidden', isTiny);
+        if (this.el.tinyRevertBtn) this.el.tinyRevertBtn.classList.toggle('hidden', !isTiny);
+        if (this.el.tinyBarTrack) this.el.tinyBarTrack.classList.toggle('hidden', !isTiny);
+        if (isTiny) {
+          const isRat = player.isTinyRat;
+          if (this.el.tinyRevertIcon) {
+            this.el.tinyRevertIcon.style.backgroundImage = isRat
+              ? 'url("./assets/sprites/Rat-Token.png")'
+              : 'url("./assets/sprites/Spider-Token.png")';
+          }
+          if (this.el.tinyRevertLabel) {
+            this.el.tinyRevertLabel.textContent = `${isRat ? 'Tiny Rat' : 'Tiny Spider'} · ${formHp}/${formMax}`;
+          }
+          if (this.el.tinyRevertSub) {
+            this.el.tinyRevertSub.textContent = '68% Evade · Revert';
+          }
+          if (this.el.tinyBarFill) {
+            const pct = Math.max(0, Math.min(100, (formHp / formMax) * 100));
+            this.el.tinyBarFill.style.width = `${pct.toFixed(1)}%`;
+          }
+        } else {
+          if (this.el.tinySpiderBtn) this.el.tinySpiderBtn.disabled = !hasWs;
+          if (this.el.tinyRatBtn) this.el.tinyRatBtn.disabled = !hasWs;
         }
       }
     }
@@ -1104,12 +1172,14 @@ export class HUD {
       const usesWs = Boolean(player && player.maxWildShapes > 0);
       const hasWs = !usesWs || player.wildShapes >= 1;
       if (this.el.riddleCrackNote && canBypass) {
-        if (usesWs && !hasWs) {
+        if (player.isTinyWildShaped) {
+          this.el.riddleCrackNote.textContent = `${player.hero.name} is already in Tiny Beast form! Close this prompt and walk straight through the highlighted Wall Crack beside the door.`;
+        } else if (usesWs && !hasWs) {
           this.el.riddleCrackNote.textContent = `${player.hero.name} has 0 Wild Shape charges left (${player.wildShapes}/${player.maxWildShapes}). Take a Short Rest (R) to recharge, or guess the ward below.`;
         } else if (usesWs) {
-          this.el.riddleCrackNote.textContent = `${player.hero.name} can spend 1 Wild Shape (${player.wildShapes}/${player.maxWildShapes} left) to turn into a tiny Spider or Rat, slip through the mortar crack beside the door, and release the inner latch.`;
+          this.el.riddleCrackNote.textContent = `${player.hero.name} can spend 1 Wild Shape (${player.wildShapes}/${player.maxWildShapes} left) to stay in Tiny Spider or Rat form — walk straight through the highlighted Wall Crack beside this door or scuttle under furniture (T to revert).`;
         } else {
-          this.el.riddleCrackNote.textContent = `${player.hero.name} can Wild Shape into a tiny Spider or Rat, slip through the mortar crack beside the door, and release the inner latch.`;
+          this.el.riddleCrackNote.textContent = `${player.hero.name} can Wild Shape into a tiny Spider or Rat and walk through the highlighted Wall Crack beside this door.`;
         }
       }
       if (this.el.crackSpiderBtn) {

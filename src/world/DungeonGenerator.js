@@ -55,6 +55,7 @@ export class DungeonMap {
     this.doorOrientations = new Map();
     this.crushedDoors = new Set(); // "x,y" keys of doors collapsed by rubble
     this.lockedDoors = new Map(); // "x,y" -> { x, y, kind: 'riddle'|'key', secret, unlocked, riddle?, roomName, fromRoomName?, bypassFor? }
+    this.wallCracks = new Map(); // "x,y" -> { x, y, orient: 'h'|'v', lockX, lockY, roomName } (Tiny Rat/Spider passable wall crack)
     this.explored = new Uint8Array(width * height);
     this.visible = new Uint8Array(width * height);
     this.lightLevel = new Float32Array(width * height);
@@ -147,12 +148,21 @@ export class DungeonMap {
     return null;
   }
 
+  getWallCrack(x, y) {
+    return this.wallCracks.get(`${x},${y}`) || null;
+  }
+
+  isWallCrack(x, y) {
+    return this.wallCracks.has(`${x},${y}`);
+  }
+
   /**
    * Checks whether an entity bounding box [cx-r, cx+r] x [cy-r, cy+r] hits
    * structural walls, void, pillars (tight visual 0.42×0.42 core), or closed doors
-   * (ignoring furniture so nimble familiars like Ash can hop onto desks, beds, and tables).
+   * (ignoring furniture so nimble familiars like Ash and Tiny Rat/Spider forms can
+   * pass across/under desks, beds, and tables; Tiny beasts can also walk through wall cracks).
    */
-  collidesWithStructure(cx, cy, r) {
+  collidesWithStructure(cx, cy, r, canUseWallCracks = false) {
     const minTx = Math.floor(cx - r);
     const maxTx = Math.floor(cx + r);
     const minTy = Math.floor(cy - r);
@@ -173,6 +183,9 @@ export class DungeonMap {
           }
           continue;
         }
+        if (canUseWallCracks && tile === TILE.WALL && this.isWallCrack(tx, ty)) {
+          continue;
+        }
         if (tile !== TILE.FURNITURE && isSolidTile(tile)) {
           return true;
         }
@@ -185,9 +198,13 @@ export class DungeonMap {
    * Checks whether an entity bounding box [cx-r, cx+r] x [cy-r, cy+r] hits
    * structural walls/pillars/closed doors OR a furniture prop's tight visual hitbox(es).
    */
-  collidesWithSolid(cx, cy, r) {
-    if (this.collidesWithStructure(cx, cy, r)) {
+  collidesWithSolid(cx, cy, r, options = null) {
+    const canUseWallCracks = Boolean(options && options.canUseWallCracks);
+    if (this.collidesWithStructure(cx, cy, r, canUseWallCracks)) {
       return true;
+    }
+    if (options && options.ignoreFurniture) {
+      return false;
     }
     for (const f of this.furniture) {
       if (!f.solid) continue;
@@ -1015,6 +1032,39 @@ export function generateDungeon(depth = 1, options = {}) {
         riddleRoom = r;
         break;
       }
+    }
+  }
+
+  // 14a. Register a physical Wall Crack in a flanking stone wall tile beside every
+  //      riddle door so Tiny Wild Shape forms (Rat / Spider) can physically walk through!
+  const isPassableInterior = (tx, ty) => {
+    const t = map.getTile(tx, ty);
+    return t === TILE.FLOOR || t === TILE.FURNITURE;
+  };
+  for (const lock of map.lockedDoors.values()) {
+    if (lock.kind !== 'riddle') continue;
+    const orient = map.doorOrientations.get(`${lock.x},${lock.y}`) || 'h';
+    const offsets = orient === 'h' ? [[-1, 0], [1, 0], [-2, 0], [2, 0]] : [[0, -1], [0, 1], [0, -2], [0, 2]];
+    for (const [ox, oy] of offsets) {
+      const cx = lock.x + ox;
+      const cy = lock.y + oy;
+      if (map.getTile(cx, cy) !== TILE.WALL) continue;
+      const bridgesRooms =
+        orient === 'h'
+          ? isPassableInterior(cx, cy - 1) && isPassableInterior(cx, cy + 1)
+          : isPassableInterior(cx - 1, cy) && isPassableInterior(cx + 1, cy);
+      if (!bridgesRooms) continue;
+      map.wallCracks.set(`${cx},${cy}`, {
+        x: cx,
+        y: cy,
+        orient,
+        lockX: lock.x,
+        lockY: lock.y,
+        roomName: lock.roomName,
+      });
+      // Keep the cracked masonry tile clear of mounted wall sconces
+      map.torches = map.torches.filter((t) => !(t.wallTx === cx && t.wallTy === cy));
+      break;
     }
   }
 

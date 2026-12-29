@@ -82,10 +82,15 @@ export class Player {
     this.buffs = {};
 
     // Druid Wild Shape & Firbolg Hidden Step state (used by Solana & future druids/shifters)
-    this.wildShapeForm = null; // 'fire_elemental' | 'earth_elemental' | 'spider' | 'rat' | null
+    this.wildShapeForm = null; // 'constrictor_snake' | 'fire_elemental' | 'earth_elemental' | 'spider' | 'rat' | null
     this.wildShapeTimer = 0;
     this.wildShapeMaxDuration = 0;
+    this.wildShapeHp = 0;
+    this.wildShapeMaxHp = 0;
     this.wildShapeAuraTimer = 0;
+    this.biteLungeTimer = 0;
+    this.biteLungeMax = 0.2;
+    this.biteLungeAngle = 0;
     this.hiddenStepTimer = 0;
     this.hiddenStepCritReady = false;
     this.crackCrawlAnim = null;
@@ -158,12 +163,29 @@ export class Player {
     return this.wildShapeForm === 'earth_elemental' && this.wildShapeTimer > 0 && !this.isIncapacitated;
   }
 
+  get isTinyRat() {
+    return this.wildShapeForm === 'rat' && !this.isIncapacitated;
+  }
+
+  get isTinySpider() {
+    return this.wildShapeForm === 'spider' && !this.isIncapacitated;
+  }
+
+  get isTinyWildShaped() {
+    return this.isTinyRat || this.isTinySpider;
+  }
+
   get isElementalWildShaped() {
     return this.isFireElemental || this.isEarthElemental;
   }
 
   get isWildShaped() {
-    return this.isConstrictorSnake || this.isFireElemental || this.isEarthElemental;
+    return (
+      this.isConstrictorSnake ||
+      this.isFireElemental ||
+      this.isEarthElemental ||
+      this.isTinyWildShaped
+    );
   }
 
   get isHiddenStep() {
@@ -271,13 +293,16 @@ export class Player {
       }
     }
 
-    if (this.wildShapeTimer > 0) {
+    if (this.wildShapeTimer > 0 && !this.isTinyWildShaped) {
       this.wildShapeTimer = Math.max(0, this.wildShapeTimer - dt);
       if (this.wildShapeTimer === 0) {
         this.wildShapeForm = null;
         this.wildShapeMaxDuration = 0;
         this.wildShapeAuraTimer = 0;
       }
+    }
+    if (this.biteLungeTimer > 0) {
+      this.biteLungeTimer = Math.max(0, this.biteLungeTimer - dt);
     }
     if (this.hiddenStepTimer > 0) {
       this.hiddenStepTimer = Math.max(0, this.hiddenStepTimer - dt);
@@ -335,7 +360,7 @@ export class Player {
     const stepDt = Math.min(dt, this.dashTimer);
     this.dashTimer = Math.max(0, this.dashTimer - dt);
 
-    const mountBonus = this.isMounted ? 1.18 : 1.0;
+    const mountBonus = this.isMounted ? 1.18 : this.isTinyWildShaped ? 1.12 : 1.0;
     const totalStep = this.dashSpeed * mountBonus * stepDt;
     const subSteps = 2;
     const subX = (this.dashVx * totalStep) / subSteps;
@@ -362,7 +387,9 @@ export class Player {
     if (this.isMounted && this.hero.abilities && this.hero.abilities.mountK9) {
       speedMult *= this.hero.abilities.mountK9.speedMult || 1.48;
     }
-    if (this.isConstrictorSnake && this.hero.abilities && this.hero.abilities.wildShapeConstrictor) {
+    if (this.isTinyWildShaped) {
+      speedMult *= 1.44;
+    } else if (this.isConstrictorSnake && this.hero.abilities && this.hero.abilities.wildShapeConstrictor) {
       speedMult *= this.hero.abilities.wildShapeConstrictor.speedMult || 1.14;
     } else if (this.isFireElemental && this.hero.abilities && this.hero.abilities.wildShapeFire) {
       speedMult *= this.hero.abilities.wildShapeFire.speedMult || 1.26;
@@ -379,9 +406,16 @@ export class Player {
     if (!preserveFacing) {
       this.facingAngle = Math.atan2(dy, dx);
     }
-    this.walkCycle += dt * (this.isMounted || this.isFireElemental || this.isConstrictorSnake ? 14 : 10);
+    const cycleRate = this.isTinyWildShaped
+      ? 20
+      : this.isConstrictorSnake
+        ? 11
+        : this.isMounted || this.isFireElemental
+          ? 14
+          : 10;
+    this.walkCycle += dt * cycleRate;
 
-    // Independent axis sliding for silky doorway & wall navigation
+    // Independent axis sliding for silky doorway, furniture, and wall-crack navigation
     const nextX = this.x + stepX;
     if (!this._collides(nextX, this.y, map)) {
       this.x = nextX;
@@ -396,6 +430,13 @@ export class Player {
   }
 
   _collides(cx, cy, map) {
+    if (this.isTinyWildShaped && map.collidesWithSolid) {
+      // Tiny Rat / Spider scuttles underneath furniture and slips right through highlighted Wall Cracks!
+      return map.collidesWithSolid(cx, cy, 0.2, {
+        ignoreFurniture: true,
+        canUseWallCracks: true,
+      });
+    }
     if (map.collidesWithSolid) {
       return map.collidesWithSolid(cx, cy, this.radius);
     }
@@ -412,6 +453,13 @@ export class Player {
       }
     }
     return false;
+  }
+
+  _collidesNormal(cx, cy, map) {
+    if (map.collidesWithSolid) {
+      return map.collidesWithSolid(cx, cy, this.radius);
+    }
+    return this._collides(cx, cy, map);
   }
 
   rollDamage() {
@@ -445,10 +493,58 @@ export class Player {
 
   takeDamage(amount) {
     if (this.isIncapacitated) {
-      return { taken: 0, tempAbsorbed: 0, blocked: false, deflected: false, fatal: false, invulnerable: false };
+      return { taken: 0, tempAbsorbed: 0, evaded: false, formReverted: false, blocked: false, deflected: false, fatal: false, invulnerable: false };
     }
     if (this.invulnTimer > 0) {
-      return { taken: 0, tempAbsorbed: 0, blocked: false, deflected: false, fatal: false, invulnerable: true };
+      return { taken: 0, tempAbsorbed: 0, evaded: false, formReverted: false, blocked: false, deflected: false, fatal: false, invulnerable: true };
+    }
+
+    // Tiny Rat / Spider Wild Shape: very hard to hit (68% evasion) and uses separate Form HP!
+    if (this.isTinyWildShaped) {
+      if (Math.random() < 0.68) {
+        return {
+          taken: 0,
+          tempAbsorbed: 0,
+          evaded: true,
+          formReverted: false,
+          blocked: false,
+          deflected: false,
+          fatal: false,
+          invulnerable: false,
+        };
+      }
+      const dmg = Math.max(1, Math.round(amount));
+      this.wildShapeHp = Math.max(0, this.wildShapeHp - dmg);
+      this.hitFlash = 0.18;
+      if (this.wildShapeHp <= 0) {
+        this.wildShapeForm = null;
+        this.wildShapeTimer = 0;
+        this.wildShapeMaxDuration = 0;
+        this.wildShapeHp = 0;
+        this.wildShapeMaxHp = 0;
+        this.invulnTimer = Math.max(this.invulnTimer, 0.55);
+        return {
+          taken: dmg,
+          tempAbsorbed: 0,
+          evaded: false,
+          formReverted: true,
+          blocked: false,
+          deflected: false,
+          fatal: false,
+          invulnerable: false,
+        };
+      }
+      return {
+        taken: dmg,
+        tempAbsorbed: 0,
+        evaded: false,
+        formReverted: false,
+        formHit: true,
+        blocked: false,
+        deflected: false,
+        fatal: false,
+        invulnerable: false,
+      };
     }
 
     // Shield / Barrier Tattoo deflects incoming construct strikes
@@ -457,7 +553,7 @@ export class Player {
       if (this.shieldCharges <= 0) this.shieldTimer = 0;
       const chip = Math.max(1, Math.round(amount * 0.2));
       this.hp = Math.max(1, this.hp - chip);
-      return { taken: chip, tempAbsorbed: 0, blocked: true, deflected: false, fatal: false, invulnerable: false };
+      return { taken: chip, tempAbsorbed: 0, evaded: false, formReverted: false, blocked: true, deflected: false, fatal: false, invulnerable: false };
     }
 
     // Mounted K-9 Deflect Attack or Wild Shape natural resilience mitigates incoming strikes
@@ -501,6 +597,8 @@ export class Player {
       this.mountedTimer = 0;
       this.wildShapeTimer = 0;
       this.wildShapeForm = null;
+      this.wildShapeHp = 0;
+      this.wildShapeMaxHp = 0;
       this.hiddenStepTimer = 0;
       this.hiddenStepCritReady = false;
       this.tempHp = 0;
@@ -513,7 +611,7 @@ export class Player {
       this.stunTimer = 0;
       fatal = true;
     }
-    return { taken: finalAmount, tempAbsorbed, blocked: false, deflected, fatal, invulnerable: false };
+    return { taken: finalAmount, tempAbsorbed, evaded: false, formReverted: false, blocked: false, deflected, fatal, invulnerable: false };
   }
 
   reviveInPlace() {
@@ -523,6 +621,8 @@ export class Player {
     this.mountedTimer = 0;
     this.wildShapeTimer = 0;
     this.wildShapeForm = null;
+    this.wildShapeHp = 0;
+    this.wildShapeMaxHp = 0;
     this.hiddenStepTimer = 0;
     this.hiddenStepCritReady = false;
     this.tempHp = 0;

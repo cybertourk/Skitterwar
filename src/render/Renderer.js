@@ -348,9 +348,10 @@ export class Renderer {
     // Pass 3: Batched fog-of-war & dynamic torchlight shading
     this._drawLightingAndFog(ctx, map, startX, endX, startY, endY, cam, tileSize, flicker);
 
-    // Pass 4: Flickering wall torches, Avowed riddle wards / iron locks, & searchable container glints
+    // Pass 4: Flickering wall torches, Avowed riddle wards / iron locks, wall cracks, & searchable glints
     this._drawTorches(ctx, map, cam, tileSize, timeSec);
     this._drawLockedDoorSeals(ctx, map, startX, endX, startY, endY, cam, tileSize, timeSec);
+    this._drawWallCracks(ctx, map, player, startX, endX, startY, endY, cam, tileSize, timeSec);
     this._drawSearchableGlints(ctx, map, cam, tileSize, timeSec);
 
     // Pass 5: Click-to-move waypoints & hovered tile highlight
@@ -510,8 +511,49 @@ export class Renderer {
       }
     }
 
-    // Pass 8: Playable Hero Token
+    // Pass 8: Playable Hero Token (Tiny Rat/Spider scuttles UNDERNEATH furniture props!)
     this._drawPlayer(ctx, player, cam, tileSize, timeSec);
+    if (player.isTinyWildShaped && this._propOverlayCanvas) {
+      const patchPad = tileSize * 1.3;
+      const worldX = player.x * tileSize;
+      const worldY = player.y * tileSize;
+      const pSrcX = Math.max(0, Math.floor(worldX - patchPad));
+      const pSrcY = Math.max(0, Math.floor(worldY - patchPad));
+      const pSrcR = Math.min(this._propOverlayCanvas.width, Math.ceil(worldX + patchPad));
+      const pSrcB = Math.min(this._propOverlayCanvas.height, Math.ceil(worldY + patchPad));
+      const pW = pSrcR - pSrcX;
+      const pH = pSrcB - pSrcY;
+      if (pW > 0 && pH > 0) {
+        ctx.save();
+        ctx.globalAlpha = 0.88;
+        ctx.drawImage(
+          this._propOverlayCanvas,
+          pSrcX,
+          pSrcY,
+          pW,
+          pH,
+          pSrcX - cam.x,
+          pSrcY - cam.y,
+          pW,
+          pH
+        );
+        ctx.restore();
+
+        // Subtle emerald locator ring when tucked under a desk/bed/wall crack so player never loses sight
+        const underTile = map.getTile(player.tileX, player.tileY);
+        if (underTile === TILE.FURNITURE || (underTile === TILE.WALL && map.isWallCrack(player.tileX, player.tileY))) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(138, 244, 154, 0.58)';
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([3, 3]);
+          ctx.beginPath();
+          ctx.arc(worldX - cam.x, worldY - cam.y, tileSize * 0.24, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
+        }
+      }
+    }
 
     // Pass 9: Projectiles & overlay spell VFX (beams, bolts, Misty Step smoke, embers)
     this._drawProjectiles(ctx, projectiles, cam, tileSize);
@@ -1348,6 +1390,95 @@ export class Renderer {
         ctx.quadraticCurveTo(px + 3.2, py - 5.2, px, py - 3.6);
         ctx.quadraticCurveTo(px - 3.2, py - 5.2, px, py - 9.5);
         ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  _drawWallCracks(ctx, map, player, startX, endX, startY, endY, cam, tileSize, timeSec) {
+    if (!map.wallCracks || map.wallCracks.size === 0) return;
+    const canBypass = Boolean(player && player.hero && player.hero.canCrackBypass);
+    const isTiny = Boolean(player && player.isTinyWildShaped);
+
+    for (const crack of map.wallCracks.values()) {
+      if (crack.x < startX || crack.x > endX || crack.y < startY || crack.y > endY) continue;
+      const idx = map.idx(crack.x, crack.y);
+      if (!map.explored[idx]) continue;
+      const isVis = map.visible[idx] === 1;
+
+      const x0 = crack.x * tileSize - cam.x;
+      const y0 = crack.y * tileSize - cam.y;
+      const cx = x0 + tileSize * 0.5;
+      const cy = y0 + tileSize * 0.5;
+      const pulse = 0.55 + Math.sin(timeSec * 4.6 + crack.x * 1.3 + crack.y * 0.7) * 0.3;
+
+      ctx.save();
+      ctx.globalAlpha = isVis ? 1 : 0.45;
+
+      // Dark jagged masonry fissure splitting the stone wall tile between the two rooms
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      if (crack.orient === 'h') {
+        // Vertical fissure cutting North <-> South across a horizontal wall
+        ctx.strokeStyle = 'rgba(6, 5, 6, 0.94)';
+        ctx.lineWidth = 5.5;
+        ctx.beginPath();
+        ctx.moveTo(cx - 2, y0 + 4);
+        ctx.lineTo(cx + 4, y0 + tileSize * 0.28);
+        ctx.lineTo(cx - 4, y0 + tileSize * 0.54);
+        ctx.lineTo(cx + 3, y0 + tileSize * 0.78);
+        ctx.lineTo(cx - 1, y0 + tileSize - 4);
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(134, 122, 108, 0.55)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(cx + 4, y0 + tileSize * 0.28);
+        ctx.lineTo(cx + 10, y0 + tileSize * 0.34);
+        ctx.moveTo(cx - 4, y0 + tileSize * 0.54);
+        ctx.lineTo(cx - 10, y0 + tileSize * 0.62);
+        ctx.stroke();
+      } else {
+        // Horizontal fissure cutting West <-> East across a vertical wall
+        ctx.strokeStyle = 'rgba(6, 5, 6, 0.94)';
+        ctx.lineWidth = 5.5;
+        ctx.beginPath();
+        ctx.moveTo(x0 + 4, cy - 2);
+        ctx.lineTo(x0 + tileSize * 0.28, cy + 4);
+        ctx.lineTo(x0 + tileSize * 0.54, cy - 4);
+        ctx.lineTo(x0 + tileSize * 0.78, cy + 3);
+        ctx.lineTo(x0 + tileSize - 4, cy - 1);
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(134, 122, 108, 0.55)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(x0 + tileSize * 0.28, cy + 4);
+        ctx.lineTo(x0 + tileSize * 0.34, cy + 10);
+        ctx.moveTo(x0 + tileSize * 0.54, cy - 4);
+        ctx.lineTo(x0 + tileSize * 0.62, cy - 10);
+        ctx.stroke();
+      }
+
+      // Highlight like an interactable for Tiny Wild Shape users (Solana!) when visible
+      if (isVis && canBypass) {
+        const glowAlpha = isTiny ? 0.5 + pulse * 0.35 : 0.28 + pulse * 0.26;
+        const grad = ctx.createRadialGradient(cx, cy, 3, cx, cy, tileSize * 0.58);
+        grad.addColorStop(0, `rgba(148, 246, 158, ${(glowAlpha * 0.65).toFixed(2)})`);
+        grad.addColorStop(0.6, `rgba(240, 204, 104, ${(glowAlpha * 0.28).toFixed(2)})`);
+        grad.addColorStop(1, 'rgba(110, 220, 120, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(cx, cy, tileSize * 0.58, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = isTiny
+          ? `rgba(142, 248, 154, ${(0.65 + pulse * 0.3).toFixed(2)})`
+          : `rgba(244, 206, 104, ${(0.48 + pulse * 0.32).toFixed(2)})`;
+        ctx.lineWidth = isTiny ? 2.2 : 1.6;
+        ctx.setLineDash([5, 4]);
+        ctx.strokeRect(x0 + 3, y0 + 3, tileSize - 6, tileSize - 6);
+        ctx.setLineDash([]);
       }
       ctx.restore();
     }
@@ -2243,8 +2374,57 @@ export class Renderer {
       ctx.restore();
     }
 
-    // Wild Shape forms: Giant Constrictor Snake, Fire Elemental, or Earth Elemental using uploaded tokens!
+    // Wild Shape forms: Tiny Rat / Spider, Giant Constrictor Snake, Fire Elemental, or Earth Elemental!
     if (player.isWildShaped && deathProgress === 0) {
+      // Persistent Tiny Beast Wild Shape (Rat / Spider) — fast, nimble, Form HP arc ring
+      if (player.isTinyWildShaped) {
+        const isRat = player.isTinyRat;
+        const formKind = isRat ? 'rat' : 'spider';
+        const spec = getNpcSpriteSpec(formKind);
+        const sprite = this.assets.getNpc(formKind);
+        const hpFrac =
+          player.wildShapeMaxHp > 0
+            ? Math.max(0, Math.min(1, player.wildShapeHp / player.wildShapeMaxHp))
+            : 1;
+        const scurrySway = Math.sin(player.walkCycle * 1.4) * 0.12;
+
+        ctx.save();
+        ctx.globalAlpha = stealthAlpha;
+
+        // Soft nimble emerald aura beneath tiny paws/legs
+        const auraR = tileSize * 0.42;
+        const auraGrad = ctx.createRadialGradient(px, py, 2, px, py, auraR);
+        auraGrad.addColorStop(0, 'rgba(130, 240, 146, 0.28)');
+        auraGrad.addColorStop(1, 'rgba(60, 160, 80, 0)');
+        ctx.fillStyle = auraGrad;
+        ctx.beginPath();
+        ctx.arc(px, py, auraR, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Compact Form HP ring around tiny beast
+        ctx.strokeStyle = hpFrac > 0.35 ? 'rgba(138, 242, 148, 0.82)' : 'rgba(245, 134, 96, 0.88)';
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.arc(px, py, tileSize * 0.3, -HALF_PI, -HALF_PI + Math.PI * 2 * hpFrac);
+        ctx.stroke();
+
+        if (sprite) {
+          const drawSize = tileSize * (spec.drawScale || 0.62);
+          ctx.save();
+          ctx.translate(px, py + bob * 0.55);
+          ctx.rotate(player.facingAngle - (spec.facingOffset ?? HALF_PI) + scurrySway);
+          ctx.drawImage(sprite, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
+          ctx.restore();
+        } else {
+          ctx.fillStyle = isRat ? '#8a7a6c' : '#263029';
+          ctx.beginPath();
+          ctx.arc(px, py, tileSize * 0.16, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+        return;
+      }
+
       const isFire = player.isFireElemental;
       const isSnake = player.isConstrictorSnake;
       const formKind = isSnake
@@ -2259,19 +2439,29 @@ export class Renderer {
           ? Math.max(0, Math.min(1, player.wildShapeTimer / player.wildShapeMaxDuration))
           : 1;
 
+      // Forward bite lunge offset for Constrictor Snake strikes
+      let lungeX = 0;
+      let lungeY = 0;
+      if (isSnake && player.biteLungeTimer > 0 && player.biteLungeMax > 0) {
+        const p = 1 - player.biteLungeTimer / player.biteLungeMax;
+        const lungePx = Math.sin(p * Math.PI) * tileSize * 0.34;
+        lungeX = Math.cos(player.biteLungeAngle) * lungePx;
+        lungeY = Math.sin(player.biteLungeAngle) * lungePx;
+      }
+
       ctx.save();
       ctx.globalAlpha = stealthAlpha;
 
       // Ground Wild Shape aura glow
-      const auraR = tileSize * (isFire ? 1.18 : isSnake ? 1.08 : 1.05);
-      const auraGrad = ctx.createRadialGradient(px, py, 6, px, py, auraR);
+      const auraR = tileSize * (isFire ? 1.18 : isSnake ? 0.96 : 1.05);
+      const auraGrad = ctx.createRadialGradient(px + lungeX, py + lungeY, 6, px + lungeX, py + lungeY, auraR);
       if (isFire) {
         auraGrad.addColorStop(0, 'rgba(255, 168, 48, 0.44)');
         auraGrad.addColorStop(0.55, 'rgba(232, 74, 18, 0.22)');
         auraGrad.addColorStop(1, 'rgba(180, 32, 0, 0)');
       } else if (isSnake) {
-        auraGrad.addColorStop(0, 'rgba(120, 224, 108, 0.32)');
-        auraGrad.addColorStop(0.6, 'rgba(58, 134, 62, 0.14)');
+        auraGrad.addColorStop(0, 'rgba(120, 224, 108, 0.26)');
+        auraGrad.addColorStop(0.6, 'rgba(58, 134, 62, 0.12)');
         auraGrad.addColorStop(1, 'rgba(24, 62, 32, 0)');
       } else {
         auraGrad.addColorStop(0, 'rgba(186, 146, 82, 0.32)');
@@ -2280,44 +2470,44 @@ export class Renderer {
       }
       ctx.fillStyle = auraGrad;
       ctx.beginPath();
-      ctx.arc(px, py, auraR, 0, Math.PI * 2);
+      ctx.arc(px + lungeX, py + lungeY, auraR, 0, Math.PI * 2);
       ctx.fill();
 
       // Remaining Wild Shape duration ring
       ctx.strokeStyle = isFire
         ? 'rgba(255, 178, 74, 0.78)'
         : isSnake
-          ? 'rgba(136, 232, 118, 0.78)'
+          ? 'rgba(136, 232, 118, 0.74)'
           : 'rgba(222, 184, 108, 0.78)';
       ctx.lineWidth = 2.4;
       ctx.beginPath();
-      ctx.arc(px, py, tileSize * 0.64, -HALF_PI, -HALF_PI + Math.PI * 2 * frac);
+      ctx.arc(px + lungeX, py + lungeY, tileSize * (isSnake ? 0.58 : 0.64), -HALF_PI, -HALF_PI + Math.PI * 2 * frac);
       ctx.stroke();
 
       if (sprite) {
-        const pulseScale = isFire
-          ? 1 + Math.sin(timeSec * 10) * 0.035
-          : isSnake
-            ? 1 + Math.sin(timeSec * 6.5) * 0.02
-            : 1;
-        const slitherSway = isSnake ? Math.sin(player.walkCycle * 0.9) * 0.1 : 0;
-        const drawSize = tileSize * (spec.drawScale || 1.56) * pulseScale;
+        const pulseScale = isFire ? 1 + Math.sin(timeSec * 10) * 0.035 : 1;
+        const drawSize = tileSize * (spec.drawScale || 1.5) * pulseScale;
+        // Horizontal mirror flip while moving gives the S-curve snake a realistic slither!
+        const slitherFlip = isSnake && Math.sin(player.walkCycle * 0.95) < 0 ? -1 : 1;
         ctx.save();
-        ctx.translate(px, py + bob);
-        ctx.rotate(player.facingAngle - (spec.facingOffset ?? HALF_PI) + slitherSway);
+        ctx.translate(px + lungeX, py + (isSnake ? 0 : bob) + lungeY);
+        ctx.rotate(player.facingAngle - (spec.facingOffset ?? HALF_PI));
+        if (isSnake) {
+          ctx.scale(slitherFlip, 1);
+        }
         ctx.drawImage(sprite, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
         ctx.restore();
 
         if (player.hitFlash > 0) {
           ctx.fillStyle = 'rgba(255, 240, 210, 0.42)';
           ctx.beginPath();
-          ctx.arc(px, py + bob, tileSize * 0.42, 0, Math.PI * 2);
+          ctx.arc(px + lungeX, py + lungeY, tileSize * 0.42, 0, Math.PI * 2);
           ctx.fill();
         }
       } else {
-        ctx.fillStyle = isFire ? '#ff841f' : isSnake ? '#5b8a42' : '#7e7668';
+        ctx.fillStyle = isFire ? '#ff841f' : isSnake ? '#8a3228' : '#7e7668';
         ctx.beginPath();
-        ctx.arc(px, py + bob, tileSize * 0.36, 0, Math.PI * 2);
+        ctx.arc(px + lungeX, py + lungeY, tileSize * 0.36, 0, Math.PI * 2);
         ctx.fill();
       }
 

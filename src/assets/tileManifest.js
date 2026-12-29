@@ -970,8 +970,8 @@ export const HERO_MANIFEST = [
           desc: 'Starts with 2 Wild Shape uses per Short Rest (+1 max charge every 2 levels, recharged by Resting with a Travel Ration). Giant Constrictor Snake & Spider/Rat Crack Bypass cost 1 use; Fire & Earth Elementals expend 2 uses at once.',
         },
         {
-          name: 'Illiterate Hermit — Spider / Rat Crack Bypass (1 Wild Shape)',
-          desc: 'Solana cannot read and hates books. At any Ancient Avowed Riddle Door, she can spend 1 Wild Shape charge to turn into a tiny Spider or Rat, squeeze through a mortar crack, and release the inner latch.',
+          name: 'Illiterate Hermit — Tiny Rat / Spider Wild Shape (T · 1 Wild Shape)',
+          desc: 'Solana cannot read and hates books. She can spend 1 Wild Shape charge anytime (or at a highlighted Wall Crack beside a riddle door) to stay in Tiny Rat or Spider form until its Form HP is depleted or she reverts (T): +44% speed, 68% evasion, scuttles underneath furniture, and walks straight through Wall Cracks.',
         },
         {
           name: 'Chef — Bolstering Treats & Replenishing Meal (Q)',
@@ -1148,9 +1148,9 @@ export const NPC_MANIFEST = [
     kind: 'constrictor_snake',
     label: 'Wild Shape: Giant Constrictor Snake (Solana)',
     path: './assets/sprites/Giant_Constrictor_Snake-Token.png',
-    crop: { x: 0, y: 0, w: 700, h: 700 },
+    crop: { x: 0, y: 0, w: 600, h: 600 },
     facingOffset: Math.PI / 2,
-    drawScale: 1.66,
+    drawScale: 1.5,
   },
   {
     kind: 'fire_elemental',
