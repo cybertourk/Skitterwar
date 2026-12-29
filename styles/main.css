@@ -929,6 +929,19 @@ kbd {
   color: #dfa6ff;
 }
 
+.stat-pill--ws {
+  border-color: #2f7a44;
+  background: linear-gradient(180deg, #132c1b 0%, #0b1810 100%);
+}
+
+.stat-pill--ws .stat-value {
+  color: #9bf5a8;
+}
+
+.stat-pill--ws-empty .stat-value {
+  color: #e8847a;
+}
+
 .potion-icon {
   width: 34px;
   height: 36px;
@@ -4215,6 +4228,11 @@ kbd {
   background-size: cover;
 }
 
+.skill-icon--constrictor {
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='8' fill='%23102014'/><path d='M13 46 C10 34, 22 28, 30 34 C38 40, 28 52, 42 50 C52 48, 54 34, 46 24 C38 14, 24 14, 20 22' fill='none' stroke='%236c8c42' stroke-width='7.5' stroke-linecap='round'/><path d='M13 46 C10 34, 22 28, 30 34 C38 40, 28 52, 42 50 C52 48, 54 34, 46 24 C38 14, 24 14, 20 22' fill='none' stroke='%23c4e27a' stroke-width='3' stroke-dasharray='5 5' stroke-linecap='round'/><ellipse cx='20' cy='21' rx='7' ry='5.5' fill='%23567432' stroke='%23d4f08e' stroke-width='1.8'/><circle cx='17.5' cy='19.5' r='1.8' fill='%23a6ff4a'/><circle cx='22.5' cy='19.5' r='1.8' fill='%23a6ff4a'/><path d='M14 23 L10 26 M14 23 L12 28' stroke='%23ff6e6e' stroke-width='1.6' stroke-linecap='round'/></svg>");
+  background-size: cover;
+}
+
 .skill-icon--hidden-step {
   background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='8' fill='%230f1e1e'/><circle cx='32' cy='32' r='16' fill='%2358c8a8' fill-opacity='0.28' stroke='%239ef5dc' stroke-width='2.4' stroke-dasharray='5 4'/><path d='M22 34 Q32 22 42 34 Q32 42 22 34 Z' fill='none' stroke='%23d4fff0' stroke-width='2.6'/><circle cx='32' cy='32' r='4.2' fill='%23b4fae4'/></svg>");
   background-size: cover;
@@ -4238,6 +4256,12 @@ kbd {
   border-radius: 4px;
   background: linear-gradient(180deg, rgba(24, 44, 26, 0.92), rgba(14, 26, 16, 0.95));
   box-shadow: inset 0 0 14px rgba(84, 194, 86, 0.14);
+}
+
+.riddle-crack-bypass button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  filter: grayscale(0.55);
 }
 
 .riddle-crack-head {

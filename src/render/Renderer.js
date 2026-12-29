@@ -2225,7 +2225,7 @@ export class Renderer {
     // Warm golden Bolstering Treat / Temp HP hearth-ward ring beneath feet
     if (player.tempHp > 0 && deathProgress === 0) {
       const pulse = 0.55 + 0.2 * Math.sin(timeSec * 4.2);
-      const wardR = tileSize * (player.isElementalWildShaped ? 0.72 : 0.48);
+      const wardR = tileSize * (player.isWildShaped ? 0.72 : 0.48);
       ctx.save();
       ctx.globalAlpha = stealthAlpha * pulse;
       ctx.strokeStyle = '#f6cf6e';
@@ -2243,12 +2243,17 @@ export class Renderer {
       ctx.restore();
     }
 
-    // Elemental Wild Shape: Fire Elemental or Earth Elemental using uploaded Forgotten Adventures tokens!
-    if (player.isElementalWildShaped && deathProgress === 0) {
+    // Wild Shape forms: Giant Constrictor Snake, Fire Elemental, or Earth Elemental using uploaded tokens!
+    if (player.isWildShaped && deathProgress === 0) {
       const isFire = player.isFireElemental;
-      const elemKind = isFire ? 'fire_elemental' : 'earth_elemental';
-      const spec = getNpcSpriteSpec(elemKind);
-      const sprite = this.assets.getNpc(elemKind);
+      const isSnake = player.isConstrictorSnake;
+      const formKind = isSnake
+        ? 'constrictor_snake'
+        : isFire
+          ? 'fire_elemental'
+          : 'earth_elemental';
+      const spec = getNpcSpriteSpec(formKind);
+      const sprite = this.assets.getNpc(formKind);
       const frac =
         player.wildShapeMaxDuration > 0
           ? Math.max(0, Math.min(1, player.wildShapeTimer / player.wildShapeMaxDuration))
@@ -2257,13 +2262,17 @@ export class Renderer {
       ctx.save();
       ctx.globalAlpha = stealthAlpha;
 
-      // Ground elemental aura glow
-      const auraR = tileSize * (isFire ? 1.18 : 1.05);
+      // Ground Wild Shape aura glow
+      const auraR = tileSize * (isFire ? 1.18 : isSnake ? 1.08 : 1.05);
       const auraGrad = ctx.createRadialGradient(px, py, 6, px, py, auraR);
       if (isFire) {
         auraGrad.addColorStop(0, 'rgba(255, 168, 48, 0.44)');
         auraGrad.addColorStop(0.55, 'rgba(232, 74, 18, 0.22)');
         auraGrad.addColorStop(1, 'rgba(180, 32, 0, 0)');
+      } else if (isSnake) {
+        auraGrad.addColorStop(0, 'rgba(120, 224, 108, 0.32)');
+        auraGrad.addColorStop(0.6, 'rgba(58, 134, 62, 0.14)');
+        auraGrad.addColorStop(1, 'rgba(24, 62, 32, 0)');
       } else {
         auraGrad.addColorStop(0, 'rgba(186, 146, 82, 0.32)');
         auraGrad.addColorStop(0.6, 'rgba(98, 126, 76, 0.14)');
@@ -2275,18 +2284,27 @@ export class Renderer {
       ctx.fill();
 
       // Remaining Wild Shape duration ring
-      ctx.strokeStyle = isFire ? 'rgba(255, 178, 74, 0.78)' : 'rgba(222, 184, 108, 0.78)';
+      ctx.strokeStyle = isFire
+        ? 'rgba(255, 178, 74, 0.78)'
+        : isSnake
+          ? 'rgba(136, 232, 118, 0.78)'
+          : 'rgba(222, 184, 108, 0.78)';
       ctx.lineWidth = 2.4;
       ctx.beginPath();
       ctx.arc(px, py, tileSize * 0.64, -HALF_PI, -HALF_PI + Math.PI * 2 * frac);
       ctx.stroke();
 
       if (sprite) {
-        const pulseScale = isFire ? 1 + Math.sin(timeSec * 10) * 0.035 : 1;
+        const pulseScale = isFire
+          ? 1 + Math.sin(timeSec * 10) * 0.035
+          : isSnake
+            ? 1 + Math.sin(timeSec * 6.5) * 0.02
+            : 1;
+        const slitherSway = isSnake ? Math.sin(player.walkCycle * 0.9) * 0.1 : 0;
         const drawSize = tileSize * (spec.drawScale || 1.56) * pulseScale;
         ctx.save();
         ctx.translate(px, py + bob);
-        ctx.rotate(player.facingAngle - (spec.facingOffset ?? HALF_PI));
+        ctx.rotate(player.facingAngle - (spec.facingOffset ?? HALF_PI) + slitherSway);
         ctx.drawImage(sprite, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
         ctx.restore();
 
@@ -2297,7 +2315,7 @@ export class Renderer {
           ctx.fill();
         }
       } else {
-        ctx.fillStyle = isFire ? '#ff841f' : '#7e7668';
+        ctx.fillStyle = isFire ? '#ff841f' : isSnake ? '#5b8a42' : '#7e7668';
         ctx.beginPath();
         ctx.arc(px, py + bob, tileSize * 0.36, 0, Math.PI * 2);
         ctx.fill();
@@ -2691,6 +2709,31 @@ export class Renderer {
           ctx.moveTo(sx, sy);
           ctx.lineTo(tx, ty);
           ctx.stroke();
+          ctx.restore();
+        }
+      } else if (fx.kind === 'disengage_smoke') {
+        const sheet = this.assets.getVfx('disengage_smoke');
+        const alpha = t < 0.7 ? 0.92 : Math.max(0, (1 - t) / 0.3) * 0.92;
+        if (sheet) {
+          const size = tileSize * (fx.scale || 1.65);
+          const frameIdx = Math.min(sheet.frames - 1, Math.floor(t * sheet.frames));
+          ctx.save();
+          ctx.translate(px, py);
+          ctx.rotate(fx.angle || 0);
+          ctx.globalAlpha = alpha;
+          this._drawVfxFrame(ctx, sheet, frameIdx, -size * 0.32, -size / 2, size, size);
+          ctx.restore();
+        }
+      } else if (fx.kind === 'constrictor_bite') {
+        const sheet = this.assets.getVfx('constrictor_bite');
+        const alpha = t < 0.75 ? 0.94 : Math.max(0, (1 - t) / 0.25) * 0.94;
+        if (sheet) {
+          const size = tileSize * (fx.scale || 1.45);
+          const frameIdx = Math.min(sheet.frames - 1, Math.floor(t * sheet.frames));
+          ctx.save();
+          ctx.translate(px, py);
+          ctx.globalAlpha = alpha;
+          this._drawVfxFrame(ctx, sheet, frameIdx, -size / 2, -size / 2, size, size);
           ctx.restore();
         }
       } else if (fx.kind === 'enervation_beam') {

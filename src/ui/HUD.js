@@ -105,6 +105,8 @@ export class HUD {
       floorBadge: document.getElementById('hud-floor-badge'),
       spPill: document.getElementById('hud-sp-pill'),
       sp: document.getElementById('hud-sp'),
+      wsPill: document.getElementById('hud-ws-pill'),
+      ws: document.getElementById('hud-ws'),
       gold: document.getElementById('hud-gold'),
       level: document.getElementById('hud-level'),
       restBtn: document.getElementById('btn-rest'),
@@ -508,6 +510,9 @@ export class HUD {
 
     this.el.heroBadge.textContent = hero.badgeTitle || `${hero.name} — ${hero.classTitle}`;
     this.el.spPill.classList.toggle('hidden', !(hero.stats && hero.stats.maxSp > 0));
+    if (this.el.wsPill) {
+      this.el.wsPill.classList.toggle('hidden', !(hero.stats && hero.stats.maxWildShapes > 0));
+    }
 
     const slotDomMap = {
       '3': { slot: this.el.slot3, icon: this.el.slot3Icon, tag: this.el.slot3Tag },
@@ -666,6 +671,17 @@ export class HUD {
       if (prev.spStr !== spStr) {
         prev.spStr = spStr;
         this.el.sp.textContent = spStr;
+      }
+    }
+
+    if (player.maxWildShapes > 0 && this.el.ws) {
+      const wsStr = `${Math.floor(player.wildShapes)}/${player.maxWildShapes}`;
+      if (prev.wsStr !== wsStr) {
+        prev.wsStr = wsStr;
+        this.el.ws.textContent = wsStr;
+        if (this.el.wsPill) {
+          this.el.wsPill.classList.toggle('stat-pill--ws-empty', player.wildShapes <= 0);
+        }
       }
     }
 
@@ -1085,8 +1101,32 @@ export class HUD {
 
     if (this.el.riddleCrackBypass) {
       this.el.riddleCrackBypass.classList.toggle('hidden', !canBypass);
+      const usesWs = Boolean(player && player.maxWildShapes > 0);
+      const hasWs = !usesWs || player.wildShapes >= 1;
       if (this.el.riddleCrackNote && canBypass) {
-        this.el.riddleCrackNote.textContent = `${player.hero.name} can Wild Shape into a tiny Spider or Rat, slip through the mortar crack beside the door, and release the inner latch.`;
+        if (usesWs && !hasWs) {
+          this.el.riddleCrackNote.textContent = `${player.hero.name} has 0 Wild Shape charges left (${player.wildShapes}/${player.maxWildShapes}). Take a Short Rest (R) to recharge, or guess the ward below.`;
+        } else if (usesWs) {
+          this.el.riddleCrackNote.textContent = `${player.hero.name} can spend 1 Wild Shape (${player.wildShapes}/${player.maxWildShapes} left) to turn into a tiny Spider or Rat, slip through the mortar crack beside the door, and release the inner latch.`;
+        } else {
+          this.el.riddleCrackNote.textContent = `${player.hero.name} can Wild Shape into a tiny Spider or Rat, slip through the mortar crack beside the door, and release the inner latch.`;
+        }
+      }
+      if (this.el.crackSpiderBtn) {
+        this.el.crackSpiderBtn.disabled = !hasWs;
+        this.el.crackSpiderBtn.textContent = usesWs
+          ? hasWs
+            ? 'Wild Shape: Spider (1 WS)'
+            : 'Spider (0 WS Left)'
+          : 'Wild Shape: Spider';
+      }
+      if (this.el.crackRatBtn) {
+        this.el.crackRatBtn.disabled = !hasWs;
+        this.el.crackRatBtn.textContent = usesWs
+          ? hasWs
+            ? 'Wild Shape: Rat (1 WS)'
+            : 'Rat (0 WS Left)'
+          : 'Wild Shape: Rat';
       }
     }
 
@@ -1701,7 +1741,12 @@ export class HUD {
     if (this.el.restDetails && player) {
       const util = player.hero && player.hero.utility;
       const isChef = Boolean(util && util.kind === 'chef_treat');
-      const spText = player.maxSp > 0 ? ', Sorcery Points,' : '';
+      const spText =
+        player.maxSp > 0
+          ? ', Sorcery Points,'
+          : player.maxWildShapes > 0
+            ? ', Wild Shape charges,'
+            : '';
       const chefText = isChef
         ? ` Also cooks a Replenishing Meal for +${(util.restTempHpBase || 24) + (player.level - 1) * (util.restTempHpPerLevel || 5)} Temp HP & Well-Fed (60s).`
         : '';

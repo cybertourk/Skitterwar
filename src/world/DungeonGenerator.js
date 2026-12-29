@@ -332,36 +332,24 @@ export function generateDungeon(depth = 1, options = {}) {
     { kind: 'hall', name: mainHallMeta.name, note: mainHallMeta.note }
   );
 
-  // 2. Entry Landing (West end) & Exit Chamber (East end), separated by 1-tile walls + centered doors
-  const entryW = 6;
-  const entryH = 6;
-  const startRoom = registerZone(
-    { x: spineX - entryW - 1, y: spineY - 2, w: entryW, h: entryH },
-    {
-      kind: 'entry',
-      name: blueprints.entry.name,
-      note: blueprints.entry.note,
-      furnitureTags: blueprints.entry.furnitureTags,
-    }
+  // 2. Carve West & East gallery end chambers (roles assigned randomly after all wings are carved)
+  const endW = 6;
+  const endH = 6;
+  const westEndRoom = registerZone(
+    { x: spineX - endW - 1, y: spineY - 2, w: endW, h: endH },
+    { kind: 'room', name: 'West Terminal', note: '', furnitureTags: [] }
   );
   plannedDoors.push({ x: spineX - 1, y: spineY, orient: 'v' });
 
-  const exitW = 6;
-  const exitH = 6;
-  const exitRoom = registerZone(
-    { x: spineX + spineW + 1, y: spineY - 2, w: exitW, h: exitH },
-    {
-      kind: 'exit',
-      name: blueprints.exit.name,
-      note: blueprints.exit.note,
-      furnitureTags: blueprints.exit.furnitureTags,
-    }
+  const eastEndRoom = registerZone(
+    { x: spineX + spineW + 1, y: spineY - 2, w: endW, h: endH },
+    { kind: 'room', name: 'East Terminal', note: '', furnitureTags: [] }
   );
   plannedDoors.push({ x: spineX + spineW, y: spineY, orient: 'v' });
 
   // 3. Branching Side Wing Corridors (North Wing and South Wing)
   // Positioned cleanly along the spine so rooms pack flush on both sides of each wing!
-  const northWingX = randInt(23, 30); // 2 tiles wide: northWingX..northWingX+1
+  const northWingX = randInt(22, 31); // 2 tiles wide: northWingX..northWingX+1
   const northWingLen = randInt(8, 10);
   const northHallMeta = blueprints.halls[1] || { name: 'North Wing Corridor', note: 'Side stone passage' };
   const northWingRect = {
@@ -376,8 +364,8 @@ export function generateDungeon(depth = 1, options = {}) {
     note: northHallMeta.note,
   });
 
-  // 70% chance for a second South Wing corridor (either cross-aligned or offset!)
-  const hasSouthWing = Math.random() < 0.78;
+  // 90% chance for a second South Wing corridor (gives rich 4-way layouts with varied exit wings!)
+  const hasSouthWing = Math.random() < 0.9;
   let southWing = null;
   let southWingX = -1;
   if (hasSouthWing) {
@@ -470,34 +458,74 @@ export function generateDungeon(depth = 1, options = {}) {
     packStripRooms(spineX + 1, spineX + spineW - 2, 'south');
   }
 
-  // 5. Cap the North Wing with a grand purpose-built North End Chamber
+  // 5. Cap the North Wing & South Wing with grand terminal chambers
+  let northCapRoom = null;
   const northCapW = randInt(7, 9);
   const northCapH = randInt(5, 7);
   const northCapX = Math.max(3, Math.min(map.width - northCapW - 3, northWingX - Math.floor((northCapW - 2) / 2)));
   const northCapY = northWing.y - 1 - northCapH;
   if (canPlaceRect(northCapX, northCapY, northCapW, northCapH)) {
-    const bp = takeRoomBlueprint('large');
-    registerZone(
+    northCapRoom = registerZone(
       { x: northCapX, y: northCapY, w: northCapW, h: northCapH },
-      { kind: 'room', name: bp.name, note: bp.note, furnitureTags: bp.furnitureTags }
+      { kind: 'room', name: 'North Terminal', note: '', furnitureTags: [] }
     );
     plannedDoors.push({ x: northWingX, y: northWing.y - 1, orient: 'h' });
   }
 
-  // Cap the South Wing (if present) with a South End Chamber
+  let southCapRoom = null;
   if (southWing) {
     const southCapW = randInt(7, 9);
     const southCapH = randInt(5, 7);
     const southCapX = Math.max(3, Math.min(map.width - southCapW - 3, southWingX - Math.floor((southCapW - 2) / 2)));
     const southCapY = southWing.y + southWing.h + 1;
     if (canPlaceRect(southCapX, southCapY, southCapW, southCapH)) {
-      const bp = takeRoomBlueprint('large');
-      registerZone(
+      southCapRoom = registerZone(
         { x: southCapX, y: southCapY, w: southCapW, h: southCapH },
-        { kind: 'room', name: bp.name, note: bp.note, furnitureTags: bp.furnitureTags }
+        { kind: 'room', name: 'South Terminal', note: '', furnitureTags: [] }
       );
       plannedDoors.push({ x: southWingX, y: southWing.y + southWing.h, orient: 'h' });
     }
+  }
+
+  // 5b. Randomly assign Entry Stairwell & Descent Exit across the floor's wing ends and far chambers
+  // so the level exit is NEVER predictably stuck at the right end of the map!
+  const terminalRooms = [westEndRoom, eastEndRoom, northCapRoom, southCapRoom].filter(Boolean);
+  const startRoom = terminalRooms[randInt(0, terminalRooms.length - 1)];
+
+  // Candidate exits: prefer far terminal wing caps + any distant chambers (>= 15 tiles away from spawn)
+  const distFromStart = (r) => Math.hypot(r.cx - startRoom.cx, r.cy - startRoom.cy);
+  const farTerminals = terminalRooms.filter((r) => r !== startRoom && distFromStart(r) >= 15);
+  const farOtherRooms = map.rooms.filter(
+    (r) => r !== startRoom && !terminalRooms.includes(r) && distFromStart(r) >= 18
+  );
+  // Build a balanced pool (terminal wing caps + up to 2 far side rooms) so exits can appear North, South, West, East, or deep side vaults
+  const exitPool = [...farTerminals, ...shuffle(farOtherRooms).slice(0, 2)];
+  const exitRoom =
+    exitPool.length > 0
+      ? exitPool[randInt(0, exitPool.length - 1)]
+      : map.rooms
+          .filter((r) => r !== startRoom)
+          .sort((a, b) => distFromStart(b) - distFromStart(a))[0];
+
+  // Apply Entry / Exit metadata, and assign fresh room blueprints to unused terminal chambers
+  startRoom.kind = 'entry';
+  startRoom.name = blueprints.entry.name;
+  startRoom.note = blueprints.entry.note;
+  startRoom.furnitureTags = blueprints.entry.furnitureTags || [];
+
+  exitRoom.kind = 'exit';
+  exitRoom.name = blueprints.exit.name;
+  exitRoom.note = blueprints.exit.note;
+  exitRoom.furnitureTags = blueprints.exit.furnitureTags || [];
+
+  for (const term of terminalRooms) {
+    if (term === startRoom || term === exitRoom) continue;
+    const sizeHint = term.w * term.h >= 40 ? 'large' : 'medium';
+    const bp = takeRoomBlueprint(sizeHint);
+    term.kind = 'room';
+    term.name = bp.name;
+    term.note = bp.note;
+    term.furnitureTags = bp.furnitureTags || [];
   }
 
   // 6. Surround all carved floor tiles with crisp 1-tile WALL masonry

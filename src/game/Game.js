@@ -735,21 +735,11 @@ export class Game {
         return;
       }
 
-      // Non-combat utility: require no active visible/alerted constructs bearing down
-      const inCombat = this.enemies.some((e) => {
-        if (e.dead) return false;
-        const ex = Math.floor(e.x);
-        const ey = Math.floor(e.y);
-        const dist = Math.hypot(e.x - this.player.x, e.y - this.player.y);
-        if (dist <= 5.0 && this.map.inBounds(ex, ey) && this.map.visible[this.map.idx(ex, ey)]) {
-          return true;
-        }
-        return e.alerted && dist <= 5.5;
-      });
-      if (inCombat) {
+      // Non-combat utility: require no living constructs reachable without passing through a closed door
+      if (this._hasReachableThreat(8)) {
         this._spawnFloatingText(this.player.x, this.player.y - 0.65, 'IN COMBAT!', '#eb6660', true);
         this.hud.log(
-          'Cannot cook Bolstering Treats while constructs are nearby! Clear the room or shut a door first.',
+          'Cannot cook Bolstering Treats while constructs can reach you! Clear the room or shut the door first.',
           'danger'
         );
         return;
@@ -801,15 +791,69 @@ export class Game {
     }
   }
 
-  _hasNearbyRestThreat() {
-    return this.enemies.some((e) => {
-      if (e.dead) return false;
+  /**
+   * Checks whether any living construct is reachable from the player without
+   * passing through solid walls or CLOSED doors (so shutting a door immediately
+   * seals the chamber for safe resting or cooking).
+   */
+  _hasReachableThreat(maxAlertSteps = 10) {
+    if (!this.map || !this.player) return false;
+    const living = this.enemies.filter((e) => !e.dead);
+    if (living.length === 0) return false;
+
+    const sx = this.player.tileX;
+    const sy = this.player.tileY;
+    if (!this.map.inBounds(sx, sy)) return false;
+
+    const maxScan = Math.max(maxAlertSteps, 13);
+    const distMap = new Int16Array(this.map.width * this.map.height);
+    distMap.fill(-1);
+    const startIdx = this.map.idx(sx, sy);
+    distMap[startIdx] = 0;
+
+    const queue = [sx, sy];
+    let head = 0;
+    const dirs = [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ];
+
+    while (head < queue.length) {
+      const cx = queue[head++];
+      const cy = queue[head++];
+      const cd = distMap[this.map.idx(cx, cy)];
+      if (cd >= maxScan) continue;
+
+      for (const [dx, dy] of dirs) {
+        const nx = cx + dx;
+        const ny = cy + dy;
+        if (!this.map.inBounds(nx, ny)) continue;
+        const nIdx = this.map.idx(nx, ny);
+        if (distMap[nIdx] !== -1) continue;
+        const t = this.map.tiles[nIdx];
+        if (t === TILE.VOID || t === TILE.WALL || t === TILE.DOOR_CLOSED) continue;
+        distMap[nIdx] = cd + 1;
+        queue.push(nx, ny);
+      }
+    }
+
+    for (const e of living) {
       const ex = Math.floor(e.x);
       const ey = Math.floor(e.y);
-      if (this.map.inBounds(ex, ey) && this.map.visible[this.map.idx(ex, ey)]) return true;
-      const dist = Math.hypot(e.x - this.player.x, e.y - this.player.y);
-      return e.alerted && dist <= 8.5;
-    });
+      if (!this.map.inBounds(ex, ey)) continue;
+      const idx = this.map.idx(ex, ey);
+      const steps = distMap[idx];
+      if (steps === -1) continue; // Sealed behind closed door or wall!
+      if (this.map.visible[idx]) return true;
+      if (e.alerted && steps <= maxAlertSteps) return true;
+    }
+    return false;
+  }
+
+  _hasNearbyRestThreat() {
+    return this._hasReachableThreat(10);
   }
 
   _needsShortRest() {
@@ -817,10 +861,11 @@ export class Game {
     const needsHp = this.player.hp < this.player.maxHp;
     const needsMp = this.player.mp < this.player.maxMp;
     const needsSp = this.player.maxSp > 0 && this.player.sp < this.player.maxSp;
+    const needsWs = this.player.maxWildShapes > 0 && this.player.wildShapes < this.player.maxWildShapes;
     const util = this.player.hero && this.player.hero.utility;
     const isChef = Boolean(util && util.kind === 'chef_treat');
     const needsChefMeal = isChef && this.player.tempHp <= 0;
-    return needsHp || needsMp || needsSp || needsChefMeal;
+    return needsHp || needsMp || needsSp || needsWs || needsChefMeal;
   }
 
   restAtCamp() {
@@ -934,6 +979,7 @@ export class Game {
       brandingShot: () => this.castBrandingShot(),
       fieldRepair: () => this.castFieldRepair(),
       conjureBarrage: () => this.castConjureBarrage(),
+      wildShapeConstrictor: () => this.castWildShapeConstrictor(),
       wildShapeFire: () => this.castWildShapeFire(),
       entangle: () => this.castEntangle(),
       conjureRaptors: () => this.castConjureRaptors(),
@@ -1229,18 +1275,111 @@ export class Game {
     this.hud.log('Conjure Barrage! Wizbang unleashes a thunderous 7-slug scattergun cone!', 'combat');
   }
 
+  _revertWildShape(label = 'REVERTED') {
+    if (!this.player || !this.player.isWildShaped) return;
+    this.player.wildShapeForm = null;
+    this.player.wildShapeTimer = 0;
+    this.player.wildShapeMaxDuration = 0;
+    this.player.wildShapeAuraTimer = 0;
+    this.effects.push({
+      kind: 'disengage_smoke',
+      x: this.player.x,
+      y: this.player.y,
+      angle: this.player.facingAngle + Math.PI,
+      scale: 1.5,
+      life: 0.34,
+      maxLife: 0.34,
+    });
+    this._spawnFloatingText(this.player.x, this.player.y - 0.7, label, '#c8f0c0', false);
+    this.hud.log(`${this.player.hero.name} reverts back to her natural Firbolg form.`, 'system');
+  }
+
+  castWildShapeConstrictor() {
+    if (this.player.isIncapacitated) return;
+    if (!this._checkSpellUnlocked('wildShapeConstrictor')) return;
+
+    // 5e Bonus-action revert if already in Constrictor Snake form
+    if (this.player.isConstrictorSnake) {
+      this._revertWildShape('REVERTED');
+      return;
+    }
+    if (this.player.getCooldown('wildShapeConstrictorCooldown') > 0) return;
+
+    const spec = this.player.hero.abilities.wildShapeConstrictor;
+    const wsCost = spec.wsCost ?? 1;
+    if (this.player.maxWildShapes > 0 && this.player.wildShapes < wsCost) {
+      this._spawnFloatingText(this.player.x, this.player.y - 0.7, 'NO WILD SHAPES!', '#eb6660', true);
+      this.hud.log(
+        'Out of Wild Shape charges! Take a Short Rest (R) with a Travel Ration to recharge.',
+        'danger'
+      );
+      return;
+    }
+    if (this.player.mp < spec.cost) {
+      this.hud.log('Not enough mana to Wild Shape into Giant Constrictor Snake.', 'danger');
+      return;
+    }
+
+    this.player.mp -= spec.cost;
+    if (this.player.maxWildShapes > 0) {
+      this.player.wildShapes = Math.max(0, this.player.wildShapes - wsCost);
+    }
+    this.player.setCooldown('wildShapeConstrictorCooldown', spec.cooldown);
+    this.player.wildShapeForm = 'constrictor_snake';
+    this.player.wildShapeTimer = spec.duration;
+    this.player.wildShapeMaxDuration = spec.duration;
+    this.player.wildShapeAuraTimer = 0;
+    this.player.grappleTimer = 0;
+    this.player.castFlash = 0.24;
+
+    this.effects.push({
+      kind: 'nova',
+      x: this.player.x,
+      y: this.player.y,
+      maxRadius: 1.85,
+      strokeColor: 'rgba(130, 232, 114, 0.92)',
+      fillColor: 'rgba(54, 132, 58, 0.22)',
+      life: 0.42,
+      maxLife: 0.42,
+    });
+    this.camera.triggerShake(4.2, 0.12);
+    this._spawnFloatingText(this.player.x, this.player.y - 0.76, 'GIANT CONSTRICTOR!', '#9af28c', true);
+    this.hud.log(
+      `Wild Shape (-${wsCost} WS · ${this.player.wildShapes}/${this.player.maxWildShapes} left): Solana coils into a Huge Giant Constrictor Snake (${spec.duration}s) — crushing Bite & Constrict strikes!`,
+      'combat'
+    );
+  }
+
   castWildShapeFire() {
     if (this.player.isIncapacitated) return;
     if (!this._checkSpellUnlocked('wildShapeFire')) return;
+
+    // 5e Bonus-action revert if already in Fire Elemental form
+    if (this.player.isFireElemental) {
+      this._revertWildShape('REVERTED');
+      return;
+    }
     if (this.player.getCooldown('wildShapeFireCooldown') > 0) return;
 
     const spec = this.player.hero.abilities.wildShapeFire;
+    const wsCost = spec.wsCost ?? 2;
+    if (this.player.maxWildShapes > 0 && this.player.wildShapes < wsCost) {
+      this._spawnFloatingText(this.player.x, this.player.y - 0.72, `NEED ${wsCost} WILD SHAPES!`, '#eb6660', true);
+      this.hud.log(
+        `Elemental Wild Shape requires ${wsCost} Wild Shape charges at once (${this.player.wildShapes}/${this.player.maxWildShapes} left). Use Giant Constrictor Snake (1 WS) or Short Rest (R) to recharge.`,
+        'danger'
+      );
+      return;
+    }
     if (this.player.mp < spec.cost) {
       this.hud.log('Not enough mana to channel Fire Elemental Wild Shape.', 'danger');
       return;
     }
 
     this.player.mp -= spec.cost;
+    if (this.player.maxWildShapes > 0) {
+      this.player.wildShapes = Math.max(0, this.player.wildShapes - wsCost);
+    }
     this.player.setCooldown('wildShapeFireCooldown', spec.cooldown);
     this.player.wildShapeForm = 'fire_elemental';
     this.player.wildShapeTimer = spec.duration;
@@ -1260,7 +1399,7 @@ export class Game {
     this.camera.triggerShake(5.0, 0.14);
     this._spawnFloatingText(this.player.x, this.player.y - 0.75, 'FIRE ELEMENTAL!', '#ff9b3d', true);
     this.hud.log(
-      `Elemental Wild Shape! Solana erupts into a blazing Fire Elemental (${spec.duration}s) — fiery melee cleaves, scorching aura & +26% speed!`,
+      `Elemental Wild Shape (-${wsCost} WS · ${this.player.wildShapes}/${this.player.maxWildShapes} left): Solana erupts into a blazing Fire Elemental (${spec.duration}s) — fiery melee cleaves, scorching aura & +26% speed!`,
       'combat'
     );
   }
@@ -1441,11 +1580,11 @@ export class Game {
     this.player.shieldCharges = Math.max(this.player.shieldCharges, 1);
 
     let extendedMsg = '';
-    if (this.player.isElementalWildShaped) {
-      const bonus = spec.extendSec || 14.0;
-      this.player.wildShapeTimer = Math.min(60, this.player.wildShapeTimer + bonus);
+    if (this.player.isWildShaped) {
+      const bonus = spec.extendSec || 16.0;
+      this.player.wildShapeTimer = Math.min(70, this.player.wildShapeTimer + bonus);
       this.player.wildShapeMaxDuration = Math.max(this.player.wildShapeMaxDuration, this.player.wildShapeTimer);
-      extendedMsg = ` & extended Elemental Form (+${bonus}s)`;
+      extendedMsg = ` & extended Wild Shape (+${bonus}s)`;
     }
 
     let healedDinos = 0;
@@ -1481,15 +1620,33 @@ export class Game {
   castWildShapeEarth() {
     if (this.player.isIncapacitated) return;
     if (!this._checkSpellUnlocked('wildShapeEarth')) return;
+
+    // 5e Bonus-action revert if already in Earth Elemental form
+    if (this.player.isEarthElemental) {
+      this._revertWildShape('REVERTED');
+      return;
+    }
     if (this.player.getCooldown('wildShapeEarthCooldown') > 0) return;
 
     const spec = this.player.hero.abilities.wildShapeEarth;
+    const wsCost = spec.wsCost ?? 2;
+    if (this.player.maxWildShapes > 0 && this.player.wildShapes < wsCost) {
+      this._spawnFloatingText(this.player.x, this.player.y - 0.72, `NEED ${wsCost} WILD SHAPES!`, '#eb6660', true);
+      this.hud.log(
+        `Elemental Wild Shape requires ${wsCost} Wild Shape charges at once (${this.player.wildShapes}/${this.player.maxWildShapes} left). Use Giant Constrictor Snake (1 WS) or Short Rest (R) to recharge.`,
+        'danger'
+      );
+      return;
+    }
     if (this.player.mp < spec.cost) {
       this.hud.log('Not enough mana for Earth Elemental Wild Shape.', 'danger');
       return;
     }
 
     this.player.mp -= spec.cost;
+    if (this.player.maxWildShapes > 0) {
+      this.player.wildShapes = Math.max(0, this.player.wildShapes - wsCost);
+    }
     this.player.setCooldown('wildShapeEarthCooldown', spec.cooldown);
     this.player.wildShapeForm = 'earth_elemental';
     this.player.wildShapeTimer = spec.duration;
@@ -1532,7 +1689,7 @@ export class Game {
     this.camera.triggerShake(7.0, 0.2);
     this._spawnFloatingText(this.player.x, this.player.y - 0.78, 'EARTH ELEMENTAL!', '#e6b86a', true);
     this.hud.log(
-      `Elemental Wild Shape! Solana becomes a towering Earth Elemental (${spec.duration}s, 50% DR) — Seismic Stomp rocks ${hits} target(s)!`,
+      `Elemental Wild Shape (-${wsCost} WS · ${this.player.wildShapes}/${this.player.maxWildShapes} left): Solana becomes a towering Earth Elemental (${spec.duration}s, 50% DR) — Seismic Stomp rocks ${hits} target(s)!`,
       'combat'
     );
   }
@@ -2485,6 +2642,15 @@ export class Game {
 
   _startCrackBypass(lock, beastKind = 'spider') {
     if (!lock || !this.player || this.player.isIncapacitated) return;
+    if (this.player.maxWildShapes > 0) {
+      if (this.player.wildShapes < 1) {
+        this.hud.showRiddleFeedback(
+          'No Wild Shape charges left! Take a Short Rest (R) with a Travel Ration to recharge, or guess the ward below.'
+        );
+        return;
+      }
+      this.player.wildShapes = Math.max(0, this.player.wildShapes - 1);
+    }
     this.hud.closeBookModal();
     this.hud.closeRiddleModal();
 
@@ -2997,16 +3163,38 @@ export class Game {
       if (!foe.dead && knockDist > 0 && foe.knockback) {
         foe.knockback(dx, dy, knockDist, this.map);
       }
-      this.effects.push({
-        kind: 'impact',
-        x: foe.x,
-        y: foe.y,
-        color: spec.glowColor || '#ffe29c',
-        smoky: false,
-        life: 0.2,
-        maxLife: 0.2,
-      });
+      this.effects.push(
+        spec.constrictorBite
+          ? {
+              kind: 'constrictor_bite',
+              x: foe.x,
+              y: foe.y,
+              scale: 1.45,
+              life: 0.34,
+              maxLife: 0.34,
+            }
+          : {
+              kind: 'impact',
+              x: foe.x,
+              y: foe.y,
+              color: spec.glowColor || '#ffe29c',
+              smoky: false,
+              life: 0.2,
+              maxLife: 0.2,
+            }
+      );
       struckAny = true;
+    }
+
+    if (spec.constrictorBite && !struckAny) {
+      this.effects.push({
+        kind: 'constrictor_bite',
+        x: this.player.x + Math.cos(angle) * Math.min(1.5, reach * 0.72),
+        y: this.player.y + Math.sin(angle) * Math.min(1.5, reach * 0.72),
+        scale: 1.2,
+        life: 0.3,
+        maxLife: 0.3,
+      });
     }
 
     if (struckAny) {
@@ -3034,14 +3222,34 @@ export class Game {
       ? 0.75
       : this.player.isMounted || this.player.isFireElemental
         ? 0.8
-        : this.player.isEarthElemental
-          ? 1.08
-          : 1.0;
+        : this.player.isConstrictorSnake
+          ? 0.94
+          : this.player.isEarthElemental
+            ? 1.08
+            : 1.0;
     this.player.attackCooldown = this.player.attackCooldownMax * cdScale;
     this.player.facingAngle = angle;
     this.player.castFlash = 0.16;
 
-    // Elemental Wild Shape transforms primary LMB into sweeping Elemental melee strikes!
+    // Wild Shape transforms primary LMB into Beast or Elemental melee strikes!
+    if (this.player.isConstrictorSnake) {
+      this._performMeleeAttackAtAngle(
+        angle,
+        {
+          reach: 2.25,
+          arc: 1.65,
+          knockback: 0.2,
+          stagger: 0.55,
+          damageMult: 1.32,
+          damageType: 'poison',
+          glowColor: '#7be878',
+          constrictorBite: true,
+          shake: 4.2,
+        },
+        ambushCrit
+      );
+      return;
+    }
     if (this.player.isFireElemental) {
       this._performMeleeAttackAtAngle(
         angle,
@@ -3731,16 +3939,17 @@ export class Game {
             }
 
             if (result.deflected) {
-              if (this.player.isElementalWildShaped) {
+              if (this.player.isWildShaped) {
                 const isFire = this.player.isFireElemental;
+                const isSnake = this.player.isConstrictorSnake;
                 if (isFire && attacker.applyBurn) {
                   attacker.applyBurn(2.5, 5);
                 }
                 this._spawnFloatingText(
                   this.player.x,
                   this.player.y - 0.85,
-                  isFire ? 'FLAME RESIST!' : 'STONE SKIN!',
-                  isFire ? '#ffaa52' : '#e6c27a',
+                  isFire ? 'FLAME RESIST!' : isSnake ? 'THICK SCALES!' : 'STONE SKIN!',
+                  isFire ? '#ffaa52' : isSnake ? '#90ee8a' : '#e6c27a',
                   false
                 );
               } else {
@@ -3807,7 +4016,7 @@ export class Game {
                 `${attacker.name}'s lightning tail shocks you for ${result.taken} damage (stunned)!`,
                 'danger'
               );
-            } else if (hit.grappleDuration > 0 && !this.player.isElementalWildShaped) {
+            } else if (hit.grappleDuration > 0 && !this.player.isWildShaped) {
               this.player.grappleTimer = Math.max(this.player.grappleTimer, hit.grappleDuration);
               this.hud.log(
                 `${attacker.name} clamps down with a bite for ${result.taken} damage!`,
@@ -4045,29 +4254,15 @@ export class Game {
     const originY = this.player.y;
     if (!this.player.startDisengage(dx, dy)) return;
 
-    if (this.player.heroId === 'corval') {
-      this._spawnTenebrisSmoke(originX, originY, 6, {
-        angle: Math.atan2(-dy, -dx),
-        spread: 1.1,
-        speedMin: 0.6,
-        speedMax: 1.8,
-        sizeMin: 0.14,
-        sizeMax: 0.28,
-        lifeMin: 0.22,
-        lifeMax: 0.42,
-        embers: 2,
-      });
-    } else {
-      this.effects.push({
-        kind: 'impact',
-        x: originX,
-        y: originY,
-        color: this.player.isMounted ? '#7ee8ff' : '#ffd278',
-        smoky: false,
-        life: 0.22,
-        maxLife: 0.22,
-      });
-    }
+    this.effects.push({
+      kind: 'disengage_smoke',
+      x: originX,
+      y: originY,
+      angle: Math.atan2(-dy, -dx),
+      scale: 1.68,
+      life: 0.36,
+      maxLife: 0.36,
+    });
     this._spawnFloatingText(originX, originY - 0.62, 'DISENGAGE', '#e8d9bd', false);
   }
 

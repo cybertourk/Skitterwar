@@ -663,21 +663,26 @@ export function populateDungeonFurniture(map) {
         tryPlaceAlongEastWall(map, room, 'bookcase_2x1', 2, 1, blockedCoords);
       }
 
-      // Center desk + tucked fancy or wooden chair
+      // Center desk + tucked fancy or wooden chair on the proper seated side
       if (tags.has('desk')) {
         if (room.w >= 7 && room.h >= 6) {
           const dx = Math.floor(room.cx - 1);
           const dy = Math.floor(room.cy - 1);
           if (placeSolid(map, room, 'desk_curved_3x2', dx, dy, 3, 2, 0, blockedCoords)) {
-            placeTuckedChair(map, room, 'chair_fancy', dx + 1, dy + 2, 'N', blockedCoords) ||
-              placeTuckedChair(map, room, 'chair_fancy', dx + 1, dy - 1, 'S', blockedCoords);
+            // Curved desk opens North (U-alcove faces North), so chair sits at North bay facing South
+            placeSolid(map, room, 'chair_fancy', dx + 1, dy - 1, 1, 1, 0, blockedCoords, {
+              offsetX: 0,
+              offsetY: 0.44,
+              layer: 'chair',
+            });
           }
         } else {
           const dx = Math.floor(room.cx - 1);
           const dy = room.cy;
           if (placeSolid(map, room, 'desk_rect_2x1', dx, dy, 2, 1, 0, blockedCoords)) {
+            // Rectangular desk has raised hutch along North edge; seated writing side is South facing North
             const chairKey = depth <= 2 ? 'chair_fancy' : pick(WOOD_CHAIRS);
-            placeTuckedChair(map, room, chairKey, dx, dy - 1, 'S', blockedCoords) ||
+            placeTuckedChair(map, room, chairKey, dx, dy + 1, 'N', blockedCoords) ||
               placeTuckedChair(map, room, chairKey, dx + 1, dy + 1, 'N', blockedCoords);
           }
         }

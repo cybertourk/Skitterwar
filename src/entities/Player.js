@@ -47,6 +47,10 @@ export class Player {
     this.maxSp = this.hero.stats.maxSp || 0;
     this.sp = this.maxSp;
 
+    // 5e Druid Wild Shape charges per Short Rest (starts at 2 for Solana, +1 every 2 levels)
+    this.maxWildShapes = this.hero.stats.maxWildShapes || 0;
+    this.wildShapes = this.maxWildShapes;
+
     this.minDamage = this.hero.stats.minDamage;
     this.maxDamage = this.hero.stats.maxDamage;
     this.attackRange = this.hero.stats.attackRange;
@@ -142,6 +146,10 @@ export class Player {
     return this.mountedTimer > 0 && !this.isIncapacitated;
   }
 
+  get isConstrictorSnake() {
+    return this.wildShapeForm === 'constrictor_snake' && this.wildShapeTimer > 0 && !this.isIncapacitated;
+  }
+
   get isFireElemental() {
     return this.wildShapeForm === 'fire_elemental' && this.wildShapeTimer > 0 && !this.isIncapacitated;
   }
@@ -152,6 +160,10 @@ export class Player {
 
   get isElementalWildShaped() {
     return this.isFireElemental || this.isEarthElemental;
+  }
+
+  get isWildShaped() {
+    return this.isConstrictorSnake || this.isFireElemental || this.isEarthElemental;
   }
 
   get isHiddenStep() {
@@ -345,12 +357,14 @@ export class Player {
     if (dx === 0 && dy === 0) return false;
     if (this.stunTimer > 0 || this.isIncapacitated) return false;
 
-    const slowFactor = this.grappleTimer > 0 && !this.isElementalWildShaped ? 0.45 : 1;
+    const slowFactor = this.grappleTimer > 0 && !this.isWildShaped ? 0.45 : 1;
     let speedMult = 1;
     if (this.isMounted && this.hero.abilities && this.hero.abilities.mountK9) {
       speedMult *= this.hero.abilities.mountK9.speedMult || 1.48;
     }
-    if (this.isFireElemental && this.hero.abilities && this.hero.abilities.wildShapeFire) {
+    if (this.isConstrictorSnake && this.hero.abilities && this.hero.abilities.wildShapeConstrictor) {
+      speedMult *= this.hero.abilities.wildShapeConstrictor.speedMult || 1.14;
+    } else if (this.isFireElemental && this.hero.abilities && this.hero.abilities.wildShapeFire) {
       speedMult *= this.hero.abilities.wildShapeFire.speedMult || 1.26;
     } else if (this.isEarthElemental && this.hero.abilities && this.hero.abilities.wildShapeEarth) {
       speedMult *= this.hero.abilities.wildShapeEarth.speedMult || 0.94;
@@ -365,7 +379,7 @@ export class Player {
     if (!preserveFacing) {
       this.facingAngle = Math.atan2(dy, dx);
     }
-    this.walkCycle += dt * (this.isMounted || this.isFireElemental ? 14 : 10);
+    this.walkCycle += dt * (this.isMounted || this.isFireElemental || this.isConstrictorSnake ? 14 : 10);
 
     // Independent axis sliding for silky doorway & wall navigation
     const nextX = this.x + stepX;
@@ -446,7 +460,7 @@ export class Player {
       return { taken: chip, tempAbsorbed: 0, blocked: true, deflected: false, fatal: false, invulnerable: false };
     }
 
-    // Mounted K-9 Deflect Attack or Elemental Wild Shape natural resilience mitigates incoming strikes
+    // Mounted K-9 Deflect Attack or Wild Shape natural resilience mitigates incoming strikes
     let finalAmount = amount;
     let deflected = false;
     if (this.isMounted) {
@@ -457,6 +471,9 @@ export class Player {
       deflected = true;
     } else if (this.isFireElemental) {
       finalAmount = Math.max(1, Math.round(amount * 0.7));
+      deflected = true;
+    } else if (this.isConstrictorSnake) {
+      finalAmount = Math.max(1, Math.round(amount * 0.76));
       deflected = true;
     }
 
@@ -518,6 +535,9 @@ export class Player {
     if (this.maxSp > 0) {
       this.sp = Math.max(this.sp, Math.floor(this.maxSp * 0.5));
     }
+    if (this.maxWildShapes > 0) {
+      this.wildShapes = Math.max(this.wildShapes, Math.ceil(this.maxWildShapes * 0.5));
+    }
     this.invulnTimer = 2.6;
     this.hitFlash = 0;
     this.grappleTimer = 0;
@@ -552,10 +572,11 @@ export class Player {
     const needsHp = this.hp < this.maxHp;
     const needsMp = this.mp < this.maxMp;
     const needsSp = this.maxSp > 0 && this.sp < this.maxSp;
+    const needsWs = this.maxWildShapes > 0 && this.wildShapes < this.maxWildShapes;
     const util = this.hero && this.hero.utility;
     const isChef = Boolean(util && util.kind === 'chef_treat');
     const needsChefMeal = isChef && this.tempHp <= 0;
-    if (!needsHp && !needsMp && !needsSp && !needsChefMeal) return { alreadyFull: true };
+    if (!needsHp && !needsMp && !needsSp && !needsWs && !needsChefMeal) return { alreadyFull: true };
 
     this.rations -= 1;
     const hpGain = Math.round(this.maxHp - this.hp);
@@ -563,6 +584,7 @@ export class Player {
     this.hp = this.maxHp;
     this.mp = this.maxMp;
     if (this.maxSp > 0) this.sp = this.maxSp;
+    if (this.maxWildShapes > 0) this.wildShapes = this.maxWildShapes;
 
     let chefMealTempHp = 0;
     if (isChef) {
@@ -608,6 +630,17 @@ export class Player {
       this.maxMp += this.hero.stats.mpPerLevel ?? 10;
       if (this.maxSp > 0) {
         this.maxSp = Math.min(12, this.maxSp + 1);
+      }
+      if (this.hero.stats.maxWildShapes > 0) {
+        const nextMaxWs = Math.min(
+          6,
+          this.hero.stats.maxWildShapes + Math.floor((this.level - 1) / 2)
+        );
+        if (nextMaxWs > this.maxWildShapes) {
+          const gained = nextMaxWs - this.maxWildShapes;
+          this.maxWildShapes = nextMaxWs;
+          this.wildShapes = Math.min(this.maxWildShapes, this.wildShapes + gained);
+        }
       }
       // Leveling up raises max capacity and spell power without refilling current HP/MP
       this.minDamage += 3;
