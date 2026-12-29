@@ -1,5 +1,6 @@
 import { findPath } from '../world/Pathfinding.js';
 import { isSolidTile } from '../world/TileTypes.js';
+import { hasWorldLineOfSight } from '../world/Visibility.js';
 
 /**
  * Wizbang Coppertop-Bronzebeard's Steel Defender: K-9.
@@ -242,9 +243,9 @@ export class SteelDefender {
       const fy = Math.floor(foe.y);
       if (!map.inBounds(fx, fy)) continue;
 
-      // Never target enemies hidden in unopened or adjacent rooms behind walls
+      // Never target enemies hidden in unopened or adjacent rooms behind walls / closed doors
       const visible = map.visible[map.idx(fx, fy)] === 1;
-      if (!visible) continue;
+      if (!visible || !hasWorldLineOfSight(map, this.x, this.y, foe.x, foe.y)) continue;
 
       const dK9 = Math.hypot(foe.x - this.x, foe.y - this.y);
       const dHero = Math.hypot(foe.x - player.x, foe.y - player.y);
@@ -326,16 +327,20 @@ export class SteelDefender {
       return;
     }
 
-    // Keep cached target if still alive and visible; rescan periodically
+    // Keep cached target if still alive, visible, and in line of sight; rescan periodically
     let target = this.currentTarget;
     let precomputedPath = null;
     if (target) {
       const fx = Math.floor(target.x);
       const fy = Math.floor(target.y);
-      const stillVisible = map.inBounds(fx, fy) && map.visible[map.idx(fx, fy)] === 1;
+      const stillVisible =
+        map.inBounds(fx, fy) &&
+        map.visible[map.idx(fx, fy)] === 1 &&
+        hasWorldLineOfSight(map, this.x, this.y, target.x, target.y);
       if (target.dead || !stillVisible) {
         target = null;
         this.currentTarget = null;
+        this.path = [];
       }
     }
 

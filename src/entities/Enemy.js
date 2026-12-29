@@ -1,5 +1,6 @@
 import { findPath } from '../world/Pathfinding.js';
 import { isSolidTile } from '../world/TileTypes.js';
+import { hasWorldLineOfSight } from '../world/Visibility.js';
 
 /**
  * Construct archetypes faithful to Kandlekeep Dekonstruktion:
@@ -404,10 +405,10 @@ export class Enemy {
     const playerStealthed = Boolean(player.isStealthed);
     const dPlayer = playerStealthed ? Infinity : Math.hypot(player.x - this.x, player.y - this.y);
 
-    // Find closest active friendly combat ally (K-9, Aberration, or Solana's conjured Deinonychus)
+    // Find closest active friendly combat ally with direct line of sight (K-9, Aberration, or Deinonychus)
     let bestAlly = null;
     let dAlly = Infinity;
-    if (companion && !companion.dead) {
+    if (companion && !companion.dead && hasWorldLineOfSight(map, this.x, this.y, companion.x, companion.y)) {
       dAlly = Math.hypot(companion.x - this.x, companion.y - this.y);
       bestAlly = companion;
     }
@@ -415,7 +416,7 @@ export class Enemy {
       for (const s of summons) {
         if (!s || s.dead) continue;
         const ds = Math.hypot(s.x - this.x, s.y - this.y);
-        if (ds < dAlly) {
+        if (ds < dAlly && hasWorldLineOfSight(map, this.x, this.y, s.x, s.y)) {
           dAlly = ds;
           bestAlly = s;
         }

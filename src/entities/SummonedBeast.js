@@ -1,5 +1,6 @@
 import { findPath } from '../world/Pathfinding.js';
 import { isSolidTile } from '../world/TileTypes.js';
+import { hasWorldLineOfSight } from '../world/Visibility.js';
 
 /**
  * Solana's Conjure Animals summon — Medium Feathered Deinonychus (CR 1).
@@ -164,13 +165,14 @@ export class SummonedBeast {
     }
   }
 
-  _computePathTo(destX, destY, map, maxNodes = 260) {
+  _computePathTo(destX, destY, map) {
     const startTx = Math.floor(this.x);
     const startTy = Math.floor(this.y);
     const goalTile = this._findNearbyWalkableTile(destX, destY, map);
     if (!goalTile) return null;
     if (startTx === goalTile.x && startTy === goalTile.y) return [];
-    const route = findPath(map, startTx, startTy, goalTile.x, goalTile.y, maxNodes);
+    // Never route through closed doors (allowClosedDoors = false, ignoreFurniture = false)
+    const route = findPath(map, startTx, startTy, goalTile.x, goalTile.y, false, false);
     if (!route || route.length === 0) return null;
     return route.map((node) => ({ x: node.x + 0.5, y: node.y + 0.5 }));
   }
@@ -184,7 +186,7 @@ export class SummonedBeast {
 
     const goalKey = `${Math.floor(destX)},${Math.floor(destY)}`;
     if (this.path.length === 0 || this.pathGoalKey !== goalKey || this.repathTimer <= 0) {
-      const computed = this._computePathTo(destX, destY, map, 240);
+      const computed = this._computePathTo(destX, destY, map);
       this.repathTimer = 0.35;
       if (computed && computed.length > 0) {
         this.path = computed;
@@ -212,17 +214,20 @@ export class SummonedBeast {
     return this._moveDirect(destX, destY, dt, map);
   }
 
+  _canSeeTarget(enemy, map) {
+    if (!enemy || enemy.dead) return false;
+    const etx = Math.floor(enemy.x);
+    const ety = Math.floor(enemy.y);
+    if (!map.inBounds(etx, ety) || map.visible[map.idx(etx, ety)] !== 1) return false;
+    return hasWorldLineOfSight(map, this.x, this.y, enemy.x, enemy.y);
+  }
+
   _findBestReachableTarget(player, enemies, map) {
     const candidates = [];
     for (const enemy of enemies) {
-      if (enemy.dead) continue;
+      if (!this._canSeeTarget(enemy, map)) continue;
       const distPlayer = Math.hypot(enemy.x - player.x, enemy.y - player.y);
       if (distPlayer > 9.5) continue;
-      const etx = Math.floor(enemy.x);
-      const ety = Math.floor(enemy.y);
-      const visibleOrClose =
-        (map.inBounds(etx, ety) && map.visible[map.idx(etx, ety)] === 1) || distPlayer <= 4.5;
-      if (!visibleOrClose) continue;
 
       const distMe = Math.hypot(enemy.x - this.x, enemy.y - this.y);
       candidates.push({ enemy, distMe, distPlayer });
@@ -242,7 +247,7 @@ export class SummonedBeast {
       if (this._hasClearWalkLine(this.x, this.y, enemy.x, enemy.y, map)) {
         return { enemy, route: [] };
       }
-      const route = this._computePathTo(enemy.x, enemy.y, map, 190);
+      const route = this._computePathTo(enemy.x, enemy.y, map);
       if (route && route.length <= 16) {
         return { enemy, route };
       }
@@ -291,7 +296,11 @@ export class SummonedBeast {
 
     if (this.currentTarget) {
       const targetDistPlayer = Math.hypot(this.currentTarget.x - player.x, this.currentTarget.y - player.y);
-      if (this.currentTarget.dead || targetDistPlayer > 10.5) {
+      if (
+        this.currentTarget.dead ||
+        targetDistPlayer > 10.5 ||
+        !this._canSeeTarget(this.currentTarget, map)
+      ) {
         this.currentTarget = null;
         this.path = [];
       }

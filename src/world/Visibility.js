@@ -91,3 +91,46 @@ function hasLineOfSight(map, x0, y0, x1, y1) {
   }
   return true;
 }
+
+/**
+ * Continuous world-space line-of-sight check between two entity positions.
+ * Blocked by walls, void, pillars, and CLOSED doors (but NOT open doors or low furniture).
+ * Also blocks diagonal peeking between two orthogonal sight-blocking tiles.
+ */
+export function hasWorldLineOfSight(map, x0, y0, x1, y1) {
+  if (!map) return false;
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 0.05) return true;
+
+  const steps = Math.max(4, Math.ceil(dist * 8));
+  let prevTx = Math.floor(x0);
+  let prevTy = Math.floor(y0);
+
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps;
+    const sx = x0 + dx * t;
+    const sy = y0 + dy * t;
+    const tx = Math.floor(sx);
+    const ty = Math.floor(sy);
+
+    if (!map.inBounds(tx, ty)) return false;
+    if (blocksSightTile(map.getTile(tx, ty))) return false;
+
+    // Block diagonal corner-cutting between two orthogonal walls / closed doors
+    if (tx !== prevTx && ty !== prevTy) {
+      if (
+        blocksSightTile(map.getTile(tx, prevTy)) &&
+        blocksSightTile(map.getTile(prevTx, ty))
+      ) {
+        return false;
+      }
+    }
+
+    prevTx = tx;
+    prevTy = ty;
+  }
+  return true;
+}
+

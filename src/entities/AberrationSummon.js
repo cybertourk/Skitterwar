@@ -1,5 +1,6 @@
 import { findPath } from '../world/Pathfinding.js';
 import { isSolidTile } from '../world/TileTypes.js';
+import { hasWorldLineOfSight } from '../world/Visibility.js';
 
 /**
  * Corval Shaedmokker's custom Summon Aberration manifestations (5e mechanics):
@@ -203,6 +204,26 @@ export class AberrationSummon {
     return moved;
   }
 
+  _findNearbyWalkableTile(tx, ty, map) {
+    const baseTx = Math.floor(tx);
+    const baseTy = Math.floor(ty);
+    if (map.inBounds(baseTx, baseTy) && !isSolidTile(map.getTile(baseTx, baseTy))) {
+      return { x: baseTx, y: baseTy };
+    }
+    const offsets = [
+      [1, 0], [-1, 0], [0, 1], [0, -1],
+      [1, 1], [-1, 1], [1, -1], [-1, -1],
+    ];
+    for (const [ox, oy] of offsets) {
+      const nx = baseTx + ox;
+      const ny = baseTy + oy;
+      if (map.inBounds(nx, ny) && !isSolidTile(map.getTile(nx, ny))) {
+        return { x: nx, y: ny };
+      }
+    }
+    return null;
+  }
+
   _followPathOrDirect(destX, destY, dt, map) {
     if (this._hasClearLine(this.x, this.y, destX, destY, map, true)) {
       this.path = [];
@@ -210,41 +231,65 @@ export class AberrationSummon {
       return this._moveToward(destX, destY, dt, map);
     }
 
-    const gx = Math.floor(destX);
-    const gy = Math.floor(destY);
-    const goalKey = `${gx},${gy}`;
+    const goalTile = this._findNearbyWalkableTile(destX, destY, map);
+    if (!goalTile) {
+      this.path = [];
+      this.pathGoalKey = '';
+      return false;
+    }
+
+    const goalKey = `${goalTile.x},${goalTile.y}`;
     if (this.path.length === 0 || this.pathGoalKey !== goalKey || this.repathTimer <= 0) {
       const sx = Math.floor(this.x);
       const sy = Math.floor(this.y);
-      this.path = findPath(map, sx, sy, gx, gy, false, false) || [];
+      const rawPath = findPath(map, sx, sy, goalTile.x, goalTile.y, false, this.fliesOverFurniture) || [];
+      this.path = rawPath.map((node) => ({ x: node.x + 0.5, y: node.y + 0.5 }));
       this.pathGoalKey = goalKey;
       this.repathTimer = 0.28;
     }
 
-    while (this.path.length > 0 && Math.hypot(this.path[0].x - this.x, this.path[0].y - this.y) <= 0.34) {
+    while (this.path.length > 0 && Math.hypot(this.path[0].x - this.x, this.path[0].y - this.y) <= 0.28) {
       this.path.shift();
     }
     if (this.path.length > 0) {
       return this._moveToward(this.path[0].x, this.path[0].y, dt, map);
     }
-    return this._moveToward(destX, destY, dt, map);
+    // No open path (separated by closed door or wall) — never walk blindly into walls
+    return false;
+  }
+
+  _canSeeTarget(foe, map) {
+    if (!foe || foe.dead) return false;
+    const fx = Math.floor(foe.x);
+    const fy = Math.floor(foe.y);
+    if (!map.inBounds(fx, fy) || map.visible[map.idx(fx, fy)] !== 1) return false;
+    return hasWorldLineOfSight(map, this.x, this.y, foe.x, foe.y);
   }
 
   _findTarget(player, targets, map) {
+    const sx = Math.floor(this.x);
+    const sy = Math.floor(this.y);
     let best = null;
     let bestScore = Infinity;
     for (const foe of targets) {
-      if (!foe || foe.dead) continue;
-      const fx = Math.floor(foe.x);
-      const fy = Math.floor(foe.y);
-      const visible = map.inBounds(fx, fy) && map.visible[map.idx(fx, fy)] === 1;
+      if (!this._canSeeTarget(foe, map)) continue;
+
       const dPlayer = Math.hypot(foe.x - player.x, foe.y - player.y);
-      if (!visible && dPlayer > 4.5) continue;
       if (dPlayer > 11.5) continue;
+
       const dMe = Math.hypot(foe.x - this.x, foe.y - this.y);
-      if (this.ranged && !this._hasClearLine(this.x, this.y, foe.x, foe.y, map, false) && dMe > 7.5) {
-        continue;
+      if (this.ranged) {
+        if (dMe > this.attackRange + 3.0) continue;
+      } else if (!this._hasClearLine(this.x, this.y, foe.x, foe.y, map, true)) {
+        // Melee manifestations must also have an open walkable path (never routing through closed doors)
+        const goalTile = this._findNearbyWalkableTile(foe.x, foe.y, map);
+        if (!goalTile) continue;
+        if (sx !== goalTile.x || sy !== goalTile.y) {
+          const route = findPath(map, sx, sy, goalTile.x, goalTile.y, false, false);
+          if (!route || route.length === 0 || route.length > 14) continue;
+        }
       }
+
       if (dMe < bestScore) {
         bestScore = dMe;
         best = foe;
@@ -281,7 +326,7 @@ export class AberrationSummon {
       }
     }
 
-    // The Sadness (Star Spawn): Whispering Aura continuous psychic AoE + dread slow
+    // The Sadness (Star Spawn): Whispering Aura continuous psychic AoE + dread slow (requires LOS!)
     if (this.auraRadius > 0) {
       this.auraTimer -= dt;
       if (this.auraTimer <= 0) {
@@ -289,7 +334,10 @@ export class AberrationSummon {
         const victims = [];
         for (const foe of targets) {
           if (!foe || foe.dead) continue;
-          if (Math.hypot(foe.x - this.x, foe.y - this.y) <= this.auraRadius + (foe.radius || 0.25)) {
+          if (
+            Math.hypot(foe.x - this.x, foe.y - this.y) <= this.auraRadius + (foe.radius || 0.25) &&
+            hasWorldLineOfSight(map, this.x, this.y, foe.x, foe.y)
+          ) {
             victims.push(foe);
           }
         }
@@ -317,6 +365,12 @@ export class AberrationSummon {
       return;
     }
 
+    // Immediately drop cached target if it died or moved behind a wall / closed door
+    if (this.currentTarget && !this._canSeeTarget(this.currentTarget, map)) {
+      this.currentTarget = null;
+      this.path = [];
+    }
+
     if (!this.currentTarget || this.currentTarget.dead || this.targetScanTimer <= 0) {
       this.currentTarget = this._findTarget(player, targets, map);
       this.targetScanTimer = 0.25;
@@ -330,9 +384,15 @@ export class AberrationSummon {
 
       if (this.ranged) {
         // The Chaos (Beholderkin): hover into line-of-sight and fire twin Eye Rays
-        const clearShot = this._hasClearLine(this.x, this.y, target.x, target.y, map, false);
+        const clearShot =
+          hasWorldLineOfSight(map, this.x, this.y, target.x, target.y) &&
+          this._hasClearLine(this.x, this.y, target.x, target.y, map, false);
         if (dist > this.attackRange || !clearShot) {
-          this._followPathOrDirect(target.x, target.y, dt, map);
+          const moved = this._followPathOrDirect(target.x, target.y, dt, map);
+          if (!moved) {
+            this.currentTarget = null;
+            this.path = [];
+          }
         } else {
           this.facingAngle = Math.atan2(dy, dx);
           // Gently kite back if an enemy crowds too close
@@ -357,7 +417,11 @@ export class AberrationSummon {
         // The Brute (Slaad) & The Sadness (Star Spawn): relentless melee pursuit
         const reach = this.attackRange + (target.radius || 0.28);
         if (dist > reach || !this._hasClearLine(this.x, this.y, target.x, target.y, map, true)) {
-          this._followPathOrDirect(target.x, target.y, dt, map);
+          const moved = this._followPathOrDirect(target.x, target.y, dt, map);
+          if (!moved) {
+            this.currentTarget = null;
+            this.path = [];
+          }
         } else {
           this.facingAngle = Math.atan2(dy, dx);
           this.path = [];
