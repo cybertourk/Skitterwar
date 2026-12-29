@@ -285,6 +285,22 @@ export class HUD {
       restQuestion: document.getElementById('rest-modal-question'),
       restDetails: document.getElementById('rest-modal-details'),
       restConfirmBtn: document.getElementById('btn-confirm-rest'),
+      devBtn: document.getElementById('btn-dev'),
+      devModal: document.getElementById('dev-modal'),
+      devLockView: document.getElementById('dev-lock-view'),
+      devToolsView: document.getElementById('dev-tools-view'),
+      devPasscodeForm: document.getElementById('dev-passcode-form'),
+      devPasscodeInput: document.getElementById('dev-passcode-input'),
+      devPasscodeError: document.getElementById('dev-passcode-error'),
+      devUnlockAllBtn: document.getElementById('btn-dev-unlock-all'),
+      devUnlockAllPill: document.getElementById('dev-unlock-all-pill'),
+      devRefillBtn: document.getElementById('btn-dev-refill'),
+      devLevelUpBtn: document.getElementById('btn-dev-level-up'),
+      devSuppliesBtn: document.getElementById('btn-dev-supplies'),
+      devStatus: document.getElementById('dev-status'),
+      devLockBtn: document.getElementById('btn-dev-lock'),
+      devDoneBtn: document.getElementById('btn-dev-done'),
+      devCloseBtn: document.getElementById('btn-close-dev'),
       cutsceneOverlay: document.getElementById('cutscene-overlay'),
       cutsceneNpcWrap: document.getElementById('cutscene-npc-wrap'),
       cutsceneNpcImg: document.getElementById('cutscene-npc-img'),
@@ -307,6 +323,8 @@ export class HUD {
     this._keybindState = null;
     this._activeHero = null;
     this._hotbarBinds = { ...DEFAULT_HOTBAR_BINDS };
+    this._devAuthenticated = false;
+    this._devUnlockAll = false;
 
     this.el.restBtn.addEventListener('click', () => callbacks.onRest());
     if (this.el.restConfirmBtn) {
@@ -321,6 +339,66 @@ export class HUD {
     if (this.el.restModal) {
       this.el.restModal.addEventListener('click', (e) => {
         if (e.target === this.el.restModal) this.closeRestModal();
+      });
+    }
+
+    if (this.el.devBtn) {
+      this.el.devBtn.addEventListener('click', () => {
+        if (callbacks.onOpenDev) callbacks.onOpenDev();
+        else this.openDevModal();
+      });
+    }
+    if (this.el.devCloseBtn) this.el.devCloseBtn.addEventListener('click', () => this.closeDevModal());
+    if (this.el.devDoneBtn) this.el.devDoneBtn.addEventListener('click', () => this.closeDevModal());
+    if (this.el.devModal) {
+      this.el.devModal.addEventListener('click', (e) => {
+        if (e.target === this.el.devModal) this.closeDevModal();
+      });
+    }
+    if (this.el.devPasscodeForm) {
+      this.el.devPasscodeForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const entered = (this.el.devPasscodeInput ? this.el.devPasscodeInput.value : '').trim();
+        if (entered === '4348') {
+          this._devAuthenticated = true;
+          if (this.el.devPasscodeInput) this.el.devPasscodeInput.value = '';
+          if (this.el.devPasscodeError) this.el.devPasscodeError.classList.add('hidden');
+          this._syncDevModalView();
+          this.setDevStatus('Console unlocked. Ready for playtesting.');
+        } else {
+          if (this.el.devPasscodeError) this.el.devPasscodeError.classList.remove('hidden');
+          if (this.el.devPasscodeInput) {
+            this.el.devPasscodeInput.select();
+            this.el.devPasscodeInput.focus();
+          }
+        }
+      });
+    }
+    if (this.el.devUnlockAllBtn) {
+      this.el.devUnlockAllBtn.addEventListener('click', () => {
+        if (callbacks.onDevToggleUnlockAll) callbacks.onDevToggleUnlockAll();
+      });
+    }
+    if (this.el.devRefillBtn) {
+      this.el.devRefillBtn.addEventListener('click', () => {
+        if (callbacks.onDevRefill) callbacks.onDevRefill();
+      });
+    }
+    if (this.el.devLevelUpBtn) {
+      this.el.devLevelUpBtn.addEventListener('click', () => {
+        if (callbacks.onDevLevelUp) callbacks.onDevLevelUp();
+      });
+    }
+    if (this.el.devSuppliesBtn) {
+      this.el.devSuppliesBtn.addEventListener('click', () => {
+        if (callbacks.onDevGrantSupplies) callbacks.onDevGrantSupplies();
+      });
+    }
+    if (this.el.devLockBtn) {
+      this.el.devLockBtn.addEventListener('click', () => {
+        this._devAuthenticated = false;
+        this._syncDevModalView();
+        if (this.el.devPasscodeInput) this.el.devPasscodeInput.focus();
       });
     }
     this.el.openBooksBtn.addEventListener('click', () => {
@@ -1164,7 +1242,7 @@ export class HUD {
     this.el.sheetAbilitiesGrid.innerHTML = (sheet.abilitiesList || [])
       .map((ab) => {
         const reqLvl = ab.unlockLevel || 1;
-        const unlocked = player.level >= reqLvl;
+        const unlocked = Boolean(player.devUnlockAll) || player.level >= reqLvl;
         const statusBadge = unlocked
           ? '<span class="sheet-ability-badge sheet-ability-badge--unlocked">Unlocked</span>'
           : `<span class="sheet-ability-badge sheet-ability-badge--locked">Lvl ${reqLvl}</span>`;
@@ -1980,9 +2058,14 @@ export class HUD {
           <span class="tactical-option-cost">${opt.cost || 'Free'} · [${keyNum}]</span>
         `;
       } else {
-        const imgHtml = opt.iconPath
-          ? `<img class="tactical-option-token" src="${opt.iconPath}" alt="${opt.title}" />`
-          : '';
+        const npcAsset =
+          opt.spriteKey && this._heroAssets && this._heroAssets.getNpc
+            ? this._heroAssets.getNpc(opt.spriteKey)
+            : null;
+        const imgHtml =
+          !npcAsset && opt.iconPath
+            ? `<img class="tactical-option-token" src="${opt.iconPath}" alt="${opt.title}" />`
+            : '';
         btn.innerHTML = `
           <span class="tactical-option-key">${keyNum}</span>
           <div class="tactical-option-top">
@@ -1995,6 +2078,22 @@ export class HUD {
           </div>
           <p class="tactical-option-desc">${opt.desc || ''}</p>
         `;
+        if (npcAsset && npcAsset.img) {
+          const topEl = btn.querySelector('.tactical-option-top');
+          const c = document.createElement('canvas');
+          c.width = 100;
+          c.height = 100;
+          c.className = 'tactical-option-token';
+          c.setAttribute('aria-hidden', 'true');
+          const cctx = c.getContext('2d');
+          const crop = npcAsset.crop;
+          const sx = crop ? crop.x : 0;
+          const sy = crop ? crop.y : 0;
+          const sw = crop ? crop.w : npcAsset.img.naturalWidth || npcAsset.img.width;
+          const sh = crop ? crop.h : npcAsset.img.naturalHeight || npcAsset.img.height;
+          cctx.drawImage(npcAsset.img, sx, sy, sw, sh, 4, 4, 92, 92);
+          if (topEl) topEl.insertBefore(c, topEl.firstChild);
+        }
       }
 
       btn.addEventListener('click', () => {
@@ -2012,6 +2111,7 @@ export class HUD {
     this.closeShopModal();
     this.closeKeybindsModal();
     this.closeRestModal();
+    this.closeDevModal();
     this.el.tacticalPicker.classList.remove('hidden');
   }
 
@@ -2038,6 +2138,71 @@ export class HUD {
     return Boolean(this.el.tacticalPicker && !this.el.tacticalPicker.classList.contains('hidden'));
   }
 
+  _syncDevModalView() {
+    if (this.el.devLockView) {
+      this.el.devLockView.classList.toggle('hidden', this._devAuthenticated);
+    }
+    if (this.el.devToolsView) {
+      this.el.devToolsView.classList.toggle('hidden', !this._devAuthenticated);
+    }
+    if (this.el.devUnlockAllBtn) {
+      this.el.devUnlockAllBtn.classList.toggle('dev-tool-btn--active', this._devUnlockAll);
+    }
+    if (this.el.devUnlockAllPill) {
+      this.el.devUnlockAllPill.textContent = this._devUnlockAll ? 'ON' : 'OFF';
+      this.el.devUnlockAllPill.classList.toggle('dev-pill--on', this._devUnlockAll);
+    }
+    if (this.el.devBtn) {
+      this.el.devBtn.classList.toggle('stone-btn--dev-active', this._devUnlockAll);
+    }
+  }
+
+  syncDevState(devUnlockAll) {
+    this._devUnlockAll = Boolean(devUnlockAll);
+    this._syncDevModalView();
+  }
+
+  setDevStatus(msg) {
+    if (!this.el.devStatus) return;
+    if (!msg) {
+      this.el.devStatus.classList.add('hidden');
+      this.el.devStatus.textContent = '';
+    } else {
+      this.el.devStatus.textContent = msg;
+      this.el.devStatus.classList.remove('hidden');
+    }
+  }
+
+  openDevModal() {
+    if (!this.el.devModal) return;
+    this.toggleHeroModal(false);
+    this.toggleSheetModal(false);
+    this.closeBookModal();
+    this.closeShopModal();
+    this.closeKeybindsModal();
+    this.closeRestModal();
+    if (this.el.devPasscodeError) this.el.devPasscodeError.classList.add('hidden');
+    if (this.el.devPasscodeInput) this.el.devPasscodeInput.value = '';
+    this._syncDevModalView();
+    this.el.devModal.classList.remove('hidden');
+    if (!this._devAuthenticated && this.el.devPasscodeInput) {
+      setTimeout(() => {
+        if (this.el.devPasscodeInput) this.el.devPasscodeInput.focus();
+      }, 20);
+    }
+  }
+
+  closeDevModal() {
+    if (this.el.devModal) {
+      this.el.devModal.classList.add('hidden');
+    }
+    if (this.el.devPasscodeError) this.el.devPasscodeError.classList.add('hidden');
+  }
+
+  isDevModalOpen() {
+    return Boolean(this.el.devModal && !this.el.devModal.classList.contains('hidden'));
+  }
+
   isAnyModalOpen() {
     return (
       this.isHeroModalOpen() ||
@@ -2047,6 +2212,7 @@ export class HUD {
       this.isShopModalOpen() ||
       this.isKeybindsModalOpen() ||
       this.isRestModalOpen() ||
+      this.isDevModalOpen() ||
       this.isCutsceneOpen() ||
       this.isTacticalPickerOpen()
     );

@@ -71,6 +71,9 @@
         <button id="btn-assets" class="stone-btn" type="button" title="View Loaded Tiles & Sprites (G)">
           Assets <kbd>G</kbd>
         </button>
+        <button id="btn-dev" class="stone-btn stone-btn--dev" type="button" title="Developer / Playtest Options (Passcode Required)">
+          Dev
+        </button>
         <button id="btn-new-run" class="stone-btn stone-btn--accent" type="button" title="Generate a fresh dungeon">
           New Run
         </button>
@@ -495,6 +498,82 @@
           <div class="rest-modal-actions">
             <button id="btn-cancel-rest" class="stone-btn" type="button">Cancel <kbd>Esc</kbd></button>
             <button id="btn-confirm-rest" class="stone-btn stone-btn--accent" type="button">Rest (1 Ration) <kbd>Enter</kbd></button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Developer / Playtest Options Modal (Passcode Protected) -->
+      <div id="dev-modal" class="hero-modal hidden" role="dialog" aria-modal="true" aria-labelledby="dev-modal-title">
+        <div class="hero-card-panel dev-panel">
+          <div class="hero-modal-header">
+            <div>
+              <div class="hero-kicker">CANDLEKEEP PLAYTEST CONSOLE</div>
+              <h2 id="dev-modal-title">Developer Options</h2>
+            </div>
+            <button id="btn-close-dev" class="icon-btn" type="button" aria-label="Close developer options">✕</button>
+          </div>
+
+          <div id="dev-lock-view">
+            <p class="dev-desc">
+              Enter the playtest passcode to access developer options and unlock abilities immediately.
+            </p>
+            <form id="dev-passcode-form" class="dev-passcode-form" autocomplete="off">
+              <input
+                id="dev-passcode-input"
+                class="dev-passcode-input"
+                type="password"
+                inputmode="numeric"
+                maxlength="8"
+                placeholder="Passcode"
+                aria-label="Developer passcode"
+              />
+              <button id="btn-dev-unlock" class="stone-btn stone-btn--accent" type="submit">Unlock</button>
+            </form>
+            <p id="dev-passcode-error" class="dev-error hidden">Incorrect passcode.</p>
+          </div>
+
+          <div id="dev-tools-view" class="hidden">
+            <p class="dev-desc">
+              Playtest controls active for this session. Changes apply immediately and persist when switching heroes.
+            </p>
+            <div class="dev-tools-list">
+              <button id="btn-dev-unlock-all" class="dev-tool-btn dev-tool-btn--primary" type="button">
+                <span>
+                  <span class="dev-tool-title">Unlock All Abilities</span>
+                  <span class="dev-tool-sub">Bypass all level gates on hotbar, Character Sheet &amp; form pickers</span>
+                </span>
+                <span id="dev-unlock-all-pill" class="dev-pill">OFF</span>
+              </button>
+
+              <button id="btn-dev-refill" class="dev-tool-btn" type="button">
+                <span>
+                  <span class="dev-tool-title">Refill Vitals &amp; Reset Cooldowns</span>
+                  <span class="dev-tool-sub">Restore 100% HP, MP, Sorcery Points, Wild Shapes &amp; clear all timers</span>
+                </span>
+                <span class="dev-pill">RUN</span>
+              </button>
+
+              <button id="btn-dev-level-up" class="dev-tool-btn" type="button">
+                <span>
+                  <span class="dev-tool-title">Level Up (+1 Level)</span>
+                  <span class="dev-tool-sub">Increase hero level, max HP/MP, damage &amp; resource caps</span>
+                </span>
+                <span class="dev-pill">+1 LVL</span>
+              </button>
+
+              <button id="btn-dev-supplies" class="dev-tool-btn" type="button">
+                <span>
+                  <span class="dev-tool-title">Grant +250 Gold &amp; +3 Rations</span>
+                  <span class="dev-tool-sub">Quick supplies for resting, Modron shop &amp; Orrin resurrection tests</span>
+                </span>
+                <span class="dev-pill">+LOOT</span>
+              </button>
+            </div>
+            <p id="dev-status" class="dev-status hidden"></p>
+            <div class="dev-footer">
+              <button id="btn-dev-lock" class="stone-btn" type="button">Lock Console</button>
+              <button id="btn-dev-done" class="stone-btn stone-btn--accent" type="button">Done <kbd>Esc</kbd></button>
+            </div>
           </div>
         </div>
       </div>

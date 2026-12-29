@@ -252,6 +252,7 @@ export class Player {
   }
 
   isAbilityUnlocked(abilityId) {
+    if (this.devUnlockAll) return true;
     return this.level >= this.getAbilityUnlockLevel(abilityId);
   }
 

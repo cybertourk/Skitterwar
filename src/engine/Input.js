@@ -43,6 +43,13 @@ export class Input {
 
   _bindEvents() {
     window.addEventListener('keydown', (e) => {
+      const tag = e.target && e.target.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') {
+        if (e.code === 'Escape' && this.onKeyAction) {
+          this.onKeyAction(e.code);
+        }
+        return;
+      }
       const code = e.code;
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(code)) {
         e.preventDefault();

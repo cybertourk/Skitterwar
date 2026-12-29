@@ -92,6 +92,7 @@ export class Game {
     this.hotbarBinds = this._loadHotbarBinds();
 
     this.restTransition = null;
+    this.devUnlockAll = false;
 
     this.hud = new HUD({
       onNewRun: () => this.startNewRun(this.selectedHeroId, false),
@@ -100,6 +101,11 @@ export class Game {
       onToggleSheet: () => this.toggleCharacterSheet(),
       onOpenBooks: (tomeId = null) => this.openBookReader(tomeId),
       onOpenKeybinds: () => this.openKeybindsModal(),
+      onOpenDev: () => this.openDevModal(),
+      onDevToggleUnlockAll: () => this.devToggleUnlockAll(),
+      onDevRefill: () => this.devRefillAll(),
+      onDevLevelUp: () => this.devLevelUp(),
+      onDevGrantSupplies: () => this.devGrantSupplies(),
       onToggleFamiliar: () => this.toggleFamiliar(),
       onShiftTiny: (beastKind) => this.castTinyWildShape(beastKind),
       onRevertTiny: () => this._revertWildShape('REVERTED'),
@@ -217,10 +223,12 @@ export class Game {
     this.usedRiddleIds = new Set();
     this.playedCutscenes = new Set();
     this.player = new Player(0, 0, heroId);
+    this.player.devUnlockAll = this.devUnlockAll;
     this.hud.closeBookModal();
     this.hud.closeRiddleModal();
     this.hud.closeShopModal();
     this.hud.closeRestModal();
+    this.hud.closeDevModal();
     this.hud.toggleSheetModal(false);
     this.hud.clearLog();
     this.hud.setActiveHero(this.player.hero, this.assets);
@@ -444,6 +452,7 @@ export class Game {
       this.hud.closeShopModal();
       this.hud.closeKeybindsModal();
       this.hud.closeRestModal();
+      this.hud.closeDevModal();
       return;
     }
 
@@ -572,6 +581,81 @@ export class Game {
       onBind: (slotId, code) => this.setHotbarBind(slotId, code),
       onReset: () => this.resetHotbarBinds(),
     });
+  }
+
+  openDevModal() {
+    this.cancelTacticalCast();
+    if (this.input) this.input.clearMoveKeys();
+    this.hud.syncDevState(this.devUnlockAll);
+    this.hud.openDevModal();
+  }
+
+  devToggleUnlockAll() {
+    this.devUnlockAll = !this.devUnlockAll;
+    if (this.player) {
+      this.player.devUnlockAll = this.devUnlockAll;
+    }
+    this.hud.syncDevState(this.devUnlockAll);
+    if (this.devUnlockAll) {
+      this.hud.setDevStatus('All abilities unlocked across every hero!');
+      this.hud.log(
+        '[DEV] All abilities unlocked immediately for playtesting (ignores level requirements across all heroes).',
+        'loot'
+      );
+      if (this.player) {
+        this._spawnFloatingText(this.player.x, this.player.y - 0.78, 'ALL ABILITIES UNLOCKED', '#d6a4ff', true);
+      }
+    } else {
+      this.hud.setDevStatus('Normal level-gated ability progression restored.');
+      this.hud.log('[DEV] Restored normal level-gated ability unlocks.', 'system');
+    }
+  }
+
+  devRefillAll() {
+    if (!this.player) return;
+    this.player.hp = this.player.maxHp;
+    this.player.mp = this.player.maxMp;
+    if (this.player.maxSp > 0) this.player.sp = this.player.maxSp;
+    if (this.player.maxWildShapes > 0) this.player.wildShapes = this.player.maxWildShapes;
+    this.player.grappleTimer = 0;
+    this.player.stunTimer = 0;
+    this.player.novaCooldown = 0;
+    this.player.shoveCooldown = 0;
+    this.player.mistyStepCooldown = 0;
+    this.player.shieldCooldown = 0;
+    this.player.enervationCooldown = 0;
+    this.player.metamagicCooldown = 0;
+    this.player.k9DeployCooldown = 0;
+    this.player.k9MountCooldown = 0;
+    this.player.doubleTapCooldown = 0;
+    this.player.brandingShotCooldown = 0;
+    this.player.fieldRepairCooldown = 0;
+    this.player.barrageCooldown = 0;
+    for (const k of Object.keys(this.player.cooldowns)) {
+      this.player.cooldowns[k] = 0;
+    }
+    this.familiarCooldown = 0;
+    this.hud.setDevStatus('Vitals, resources, and all ability cooldowns refilled.');
+    this.hud.log('[DEV] Refilled HP, MP, SP/Wild Shapes, and reset all cooldowns.', 'system');
+    this._spawnFloatingText(this.player.x, this.player.y - 0.72, 'FULL REFILL', '#9ef5a8', true);
+  }
+
+  devLevelUp() {
+    if (!this.player) return;
+    const needed = Math.max(1, this.player.xpToNext - this.player.xp);
+    this._awardXp(needed);
+    this.hud.setDevStatus(`Hero raised to Level ${this.player.level}.`);
+  }
+
+  devGrantSupplies() {
+    if (!this.player) return;
+    this.player.gold += 250;
+    this.player.rations += 3;
+    this.player.healthPotions = Math.min(9, this.player.healthPotions + 2);
+    this.player.manaPotions = Math.min(9, this.player.manaPotions + 2);
+    this.hud.setDevStatus(`Granted +250 Gold, +3 Rations, and +2 Potions each.`);
+    this.hud.log('[DEV] Granted +250 Gold, +3 Travel Rations, +2 Health & Mana Vials.', 'loot');
+    this._spawnFloatingText(this.player.x, this.player.y - 0.72, '+250G · +3 RATIONS', '#f6d474', true);
   }
 
   _findHotbarSlotByCode(code) {
@@ -1790,6 +1874,7 @@ export class Game {
         title: 'Tiny Spider',
         tag: 'Stealth & Crack Crawler',
         cost: '1 WS · 0 MP',
+        spriteKey: 'spider',
         iconPath: './assets/sprites/Spider-Token.png',
         desc: `${tinyHp} Form HP, +44% speed, 68% evasion, 1–3 dmg nibble. Scuttles under furniture & through Wall Cracks until broken or reverted.`,
         disabled: wsLeft < 1 && !this.player.isTinySpider,
@@ -1801,6 +1886,7 @@ export class Game {
         title: 'Tiny Rat',
         tag: 'Stealth & Crack Crawler',
         cost: '1 WS · 0 MP',
+        spriteKey: 'rat',
         iconPath: './assets/sprites/Rat-Token.png',
         desc: `${tinyHp} Form HP, +44% speed, 68% evasion, 1–3 dmg nibble. Scuttles under furniture & through Wall Cracks until broken or reverted.`,
         disabled: wsLeft < 1 && !this.player.isTinyRat,
@@ -1812,6 +1898,7 @@ export class Game {
         title: 'Giant Constrictor Snake',
         tag: 'CR 2 Beast · 50s',
         cost: `1 WS · ${ab.wildShapeConstrictor.cost} MP`,
+        spriteKey: 'constrictor_snake',
         iconPath: './assets/sprites/Giant_Constrictor_Snake-Token.png',
         desc: 'Slithering venomous mouth-bite (1.32x dmg + 0.55s stagger), +14% speed, 24% damage reduction & Grapple immunity.',
         disabled: (wsLeft < 1 || mp < ab.wildShapeConstrictor.cost) && !this.player.isConstrictorSnake,
@@ -1823,6 +1910,7 @@ export class Game {
         title: 'Fire Elemental',
         tag: 'Elemental Wild Shape · 55s',
         cost: `2 WS · ${ab.wildShapeFire.cost} MP`,
+        spriteKey: 'fire_elemental',
         iconPath: './assets/sprites/Fire_Elemental-Token.png',
         desc: 'Blazing melee cleaves (1.38x dmg + Burn DoT), passive Scorching Aura, +26% speed & 30% damage reduction.',
         disabled: (wsLeft < 2 || mp < ab.wildShapeFire.cost) && !this.player.isFireElemental,
@@ -1832,11 +1920,14 @@ export class Game {
         tone: 'nature',
         hotkey: '5',
         title: 'Earth Elemental',
-        tag: lvl < 4 ? 'Unlocks at Level 4' : 'Elemental Wild Shape · 52s',
-        cost: lvl < 4 ? 'Locked (Lvl 4)' : `2 WS · ${ab.wildShapeEarth.cost} MP`,
+        tag: !this.player.isAbilityUnlocked('wildShapeEarth') ? 'Unlocks at Level 4' : 'Elemental Wild Shape · 52s',
+        cost: !this.player.isAbilityUnlocked('wildShapeEarth') ? 'Locked (Lvl 4)' : `2 WS · ${ab.wildShapeEarth.cost} MP`,
+        spriteKey: 'earth_elemental',
         iconPath: './assets/sprites/Earth_Elemental-Token.png',
         desc: 'Immediate Seismic Stomp shockwave, crushing Stone Slams (1.55x dmg, +50% vs Brood Nests) & 50% damage reduction.',
-        disabled: lvl < 4 || ((wsLeft < 2 || mp < ab.wildShapeEarth.cost) && !this.player.isEarthElemental),
+        disabled:
+          !this.player.isAbilityUnlocked('wildShapeEarth') ||
+          ((wsLeft < 2 || mp < ab.wildShapeEarth.cost) && !this.player.isEarthElemental),
       }
     );
 
@@ -2660,6 +2751,7 @@ export class Game {
           title: 'The Brute (Slaad)',
           tag: 'Regenerating Frontline Bruiser',
           cost: `${spec.cost} MP · ${76 + (lvl - 1) * 16} HP`,
+          spriteKey: 'aberration_brute',
           iconPath: './assets/sprites/Aberration_Brute-Token.png',
           desc: `Manifestation of physical insecurity. High HP, pulls Skitterwidget aggro, regenerates ${5 + lvl} HP every 2s from its crimson heart, and delivers heavy staggering claw strikes.`,
         },
@@ -2669,6 +2761,7 @@ export class Game {
           title: 'The Chaos (Beholderkin)',
           tag: 'Hovering Ranged Artillery',
           cost: `${spec.cost} MP · ${52 + (lvl - 1) * 11} HP`,
+          spriteKey: 'aberration_chaos',
           iconPath: './assets/sprites/Aberration_Chaos-Token.png',
           desc: 'Manifestation of volatile arcane turmoil. Floats freely over furniture and fires rapid crimson-violet Eye Rays from 6.2 tiles away.',
         },
@@ -2678,6 +2771,7 @@ export class Game {
           title: 'The Sadness (Star Spawn)',
           tag: 'Whispering Aura Stalker',
           cost: `${spec.cost} MP · ${62 + (lvl - 1) * 13} HP`,
+          spriteKey: 'aberration_sadness',
           iconPath: './assets/sprites/Aberration_Sadness-Token.png',
           desc: `Manifestation of lifelong loneliness. Emits a 2.25-tile Whispering Aura dealing ${6 + Math.floor(lvl * 1.6)} psychic AoE dmg + dread slow every 0.75s, plus heavy Psychic Slams.`,
         },
