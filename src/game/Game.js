@@ -10,6 +10,7 @@ import {
 import { AssetLoader } from '../engine/AssetLoader.js';
 import { Camera } from '../engine/Camera.js';
 import { Input } from '../engine/Input.js';
+import { AberrationSummon } from '../entities/AberrationSummon.js';
 import { BroodNest } from '../entities/BroodNest.js';
 import { Enemy } from '../entities/Enemy.js';
 import { Familiar } from '../entities/Familiar.js';
@@ -57,10 +58,12 @@ export class Game {
     this.map = null;
     this.player = null;
     this.companion = null; // Active combat companion (Steel Defender K-9 for Wizbang)
-    this.summons = []; // Multi-unit conjured allies (e.g., Solana's Conjure Animals Velociraptor pack)
-    this.groundZones = []; // Persistent ground spells (e.g., Solana's Entangle vine zones)
+    this.aberration = null; // Active Summon Aberration manifestation (The Brute / Chaos / Sadness for Corval)
+    this.summons = []; // Multi-unit conjured allies (e.g., Solana's Conjure Animals Deinonychus pack)
+    this.groundZones = []; // Persistent ground spells (Entangle vines, Hunger of Hadar void spheres)
     this.familiar = null; // Active non-combat familiar (e.g., Corval's cat Ash)
     this.familiarCooldown = 0; // Shared cooldown for Q non-combat familiar / hero utility
+    this.tacticalCast = null; // Active Tactical Pause state ({ mode: 'ground'|'target'|'picker', ... })
     this.enemies = [];
     this.nests = [];
     this.loot = [];
@@ -100,6 +103,7 @@ export class Game {
       onToggleFamiliar: () => this.toggleFamiliar(),
       onShiftTiny: (beastKind) => this.castTinyWildShape(beastKind),
       onRevertTiny: () => this._revertWildShape('REVERTED'),
+      onCancelTactical: () => this.cancelTacticalCast(),
       onRest: () => this.restAtCamp(),
       onConfirmRest: () => this.confirmRest(),
       onUseHpPotion: () => this.useHealthPotion(),
@@ -110,6 +114,10 @@ export class Game {
       onCastSlot6: () => this.castSlot6(),
       onCastSlot7: () => this.castSlot7(),
       onCastSlot8: () => this.castSlot8(),
+      onCastSlot9: () => this.castSlot9(),
+      onCastSlot10: () => this.castSlot10(),
+      onCastSlot11: () => this.castSlot11(),
+      onCastSlot12: () => this.castSlot12(),
       onInteract: () => this.interactNearby(true),
     });
     this.hud.updateHotbarBindings(this.hotbarBinds);
@@ -192,10 +200,12 @@ export class Game {
     // instead of saving and immediately reloading the previous run's map.
     this.map = null;
     this.companion = null;
+    this.aberration = null;
     this.summons = [];
     this.groundZones = [];
     this.familiar = null;
     this.familiarCooldown = 0;
+    this.cancelTacticalCast();
     this.enemies = [];
     this.nests = [];
     this.loot = [];
@@ -242,6 +252,7 @@ export class Game {
   }
 
   _enterFloor(targetDepth, arrivalMode = 'fromAbove') {
+    this.cancelTacticalCast();
     // Save current floor state before transitioning
     if (this.map) {
       this.floors.set(this.depth, {
@@ -291,6 +302,7 @@ export class Game {
     this.floatingTexts = [];
     this.orrinNpc = null;
     this.companion = null;
+    this.aberration = null;
     this.summons = [];
     if (this.familiar && !this.familiar.dead) {
       this.familiar.repositionNear(this.player, this.map);
@@ -390,7 +402,40 @@ export class Game {
       return;
     }
 
+    if (this.hud.isTacticalPickerOpen()) {
+      if (code === 'Escape') {
+        this.cancelTacticalCast();
+      } else if (code.startsWith('Digit')) {
+        const digit = Number(code.slice(5));
+        if (digit >= 1 && digit <= 9) {
+          this.hud.selectTacticalPickerIndex(digit - 1);
+        }
+      }
+      return;
+    }
+
+    if (this.tacticalCast) {
+      if (code === 'Escape') {
+        this.cancelTacticalCast();
+        return;
+      }
+      // Pressing the same tactical slot hotkey cancels, or another slot switches cleanly
+      const boundSlot = this._findHotbarSlotByCode(code);
+      if (boundSlot) {
+        const prevAbility = this.tacticalCast.abilityId;
+        this.cancelTacticalCast();
+        const slotNum = boundSlot.replace('slot', '');
+        const cfg = (this.player.hero.hotbarSlots || []).find((s) => s.slotNum === slotNum);
+        if (!cfg || cfg.abilityId !== prevAbility) {
+          this.triggerHotbarSlot(boundSlot);
+        }
+        return;
+      }
+      return;
+    }
+
     if (code === 'Escape') {
+      this.cancelTacticalCast();
       this.hud.toggleHeroModal(false);
       this.hud.toggleSheetModal(false);
       this.hud.toggleAssetDrawer(false);
@@ -469,7 +514,7 @@ export class Game {
   _loadHotbarBinds() {
     const binds = { ...DEFAULT_HOTBAR_BINDS };
     try {
-      const raw = window.localStorage.getItem('skitterwar_hotbar_binds_v1');
+      const raw = window.localStorage.getItem('skitterwar_hotbar_binds_v2');
       if (!raw) return binds;
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === 'object') {
@@ -488,7 +533,7 @@ export class Game {
 
   _saveHotbarBinds() {
     try {
-      window.localStorage.setItem('skitterwar_hotbar_binds_v1', JSON.stringify(this.hotbarBinds));
+      window.localStorage.setItem('skitterwar_hotbar_binds_v2', JSON.stringify(this.hotbarBinds));
     } catch {
       // Ignore storage quota / privacy mode errors
     }
@@ -547,9 +592,19 @@ export class Game {
     else if (slotId === 'slot6') this.castSlot6();
     else if (slotId === 'slot7') this.castSlot7();
     else if (slotId === 'slot8') this.castSlot8();
+    else if (slotId === 'slot9') this.castSlot9();
+    else if (slotId === 'slot10') this.castSlot10();
+    else if (slotId === 'slot11') this.castSlot11();
+    else if (slotId === 'slot12') this.castSlot12();
   }
 
   handleMouseBind(buttonCode, screenX, screenY) {
+    if (this.tacticalCast) {
+      if (buttonCode === 'MouseRight') {
+        this.cancelTacticalCast();
+      }
+      return;
+    }
     if (this.player.isIncapacitated || this.hud.isAnyModalOpen()) return;
     const slotId = this._findHotbarSlotByCode(buttonCode);
     if (!slotId) return;
@@ -624,6 +679,13 @@ export class Game {
     this.hoverTile = world;
     this.input.mouse.inside = true;
 
+    // Confirm paused Tactical Cast on Left-Click instead of firing primary attack
+    if (this.tacticalCast && this.tacticalCast.mode !== 'picker') {
+      this._updateTacticalPreview();
+      this._confirmTacticalCast();
+      return;
+    }
+
     const aim = this._getCursorAim();
     if (aim.dist > 0.08 && this.player.stunTimer <= 0) {
       this.player.facingAngle = aim.angle;
@@ -631,6 +693,163 @@ export class Game {
 
     // Free-aim primary attack straight toward the cursor (moving or standing still)
     this._fireHeroAttackAtAngle(aim.angle);
+  }
+
+  // -------------------------------------------------------------------------
+  // Tactical Pause & Targeting Engine (Ground AoE, Target Lock, Form Picker)
+  // -------------------------------------------------------------------------
+
+  cancelTacticalCast() {
+    this.tacticalCast = null;
+    if (this.input && this.input.mouse) {
+      this.input.mouse.down = false;
+    }
+    if (this.hud) {
+      this.hud.hideTacticalBanner();
+      this.hud.closeTacticalPicker();
+    }
+  }
+
+  beginTacticalGroundCast(cfg) {
+    if (!this.player || this.player.isIncapacitated) return;
+    this.cancelTacticalCast();
+    this.input.clearMoveKeys();
+    this.tacticalCast = {
+      mode: 'ground',
+      abilityId: cfg.abilityId || '',
+      title: cfg.title || 'Tactical Cast',
+      subtitle: cfg.subtitle || 'Left-Click to Cast · Right-Click / Esc to Cancel',
+      range: cfg.range || 5.4,
+      radius: cfg.radius || 2.4,
+      color: cfg.color || 'rgba(196, 134, 255, 0.92)',
+      fillColor: cfg.fillColor || 'rgba(128, 56, 224, 0.22)',
+      requireOpenFloor: Boolean(cfg.requireOpenFloor),
+      requireLineOfSight: cfg.requireLineOfSight !== false,
+      allowOverFurniture: Boolean(cfg.allowOverFurniture),
+      previewX: this.player.x,
+      previewY: this.player.y,
+      valid: true,
+      onConfirm: cfg.onConfirm,
+    };
+    this._updateTacticalPreview();
+    this.hud.showTacticalBanner(this.tacticalCast.title, this.tacticalCast.subtitle);
+  }
+
+  beginTacticalTargetCast(cfg) {
+    if (!this.player || this.player.isIncapacitated) return;
+    this.cancelTacticalCast();
+    this.input.clearMoveKeys();
+    this.tacticalCast = {
+      mode: 'target',
+      abilityId: cfg.abilityId || '',
+      title: cfg.title || 'Select Target',
+      subtitle: cfg.subtitle || 'Left-Click a Construct to Cast · Right-Click / Esc to Cancel',
+      range: cfg.range || 6.2,
+      color: cfg.color || 'rgba(208, 146, 255, 0.94)',
+      hoveredTarget: null,
+      onConfirm: cfg.onConfirm,
+    };
+    this._updateTacticalPreview();
+    this.hud.showTacticalBanner(this.tacticalCast.title, this.tacticalCast.subtitle);
+  }
+
+  beginTacticalPicker(cfg) {
+    if (!this.player || this.player.isIncapacitated) return;
+    this.cancelTacticalCast();
+    this.input.clearMoveKeys();
+    this.tacticalCast = {
+      mode: 'picker',
+      abilityId: cfg.abilityId || '',
+      title: cfg.title || 'Choose Form',
+    };
+    this.hud.openTacticalPicker({
+      kicker: cfg.kicker,
+      title: cfg.title,
+      subtitle: cfg.subtitle,
+      options: cfg.options || [],
+      onSelect: (optionId) => {
+        // Clear picker state before running callback (which may immediately transition to ground placement!)
+        this.tacticalCast = null;
+        this.hud.hideTacticalBanner();
+        if (cfg.onSelect) cfg.onSelect(optionId);
+      },
+      onCancel: () => {
+        this.cancelTacticalCast();
+      },
+    });
+  }
+
+  _updateTacticalPreview() {
+    const tc = this.tacticalCast;
+    if (!tc || tc.mode === 'picker' || !this.player || !this.map) return;
+
+    const aim = this._getCursorAim();
+    if (tc.mode === 'ground') {
+      const clampedDist = Math.min(tc.range, aim.dist);
+      const tx = this.player.x + Math.cos(aim.angle) * clampedDist;
+      const ty = this.player.y + Math.sin(aim.angle) * clampedDist;
+      tc.previewX = tx;
+      tc.previewY = ty;
+
+      const tileX = Math.floor(tx);
+      const tileY = Math.floor(ty);
+      let valid =
+        this.map.inBounds(tileX, tileY) &&
+        this.map.visible[this.map.idx(tileX, tileY)] === 1 &&
+        !blocksSightTile(this.map.getTile(tileX, tileY));
+      if (valid && tc.requireLineOfSight) {
+        valid = this._hasClearLine(this.player.x, this.player.y, tx, ty);
+      }
+      if (valid && tc.requireOpenFloor) {
+        if (tc.allowOverFurniture) {
+          valid = !this.map.collidesWithStructure(tx, ty, 0.24);
+        } else {
+          valid = !this.map.collidesWithSolid(tx, ty, 0.24);
+        }
+      }
+      tc.valid = valid;
+    } else if (tc.mode === 'target') {
+      let best = null;
+      let bestDist = Infinity;
+      for (const foe of this._getCombatTargets()) {
+        if (!foe || foe.dead) continue;
+        const fx = Math.floor(foe.x);
+        const fy = Math.floor(foe.y);
+        if (!this.map.inBounds(fx, fy) || this.map.visible[this.map.idx(fx, fy)] !== 1) continue;
+        const dPlayer = Math.hypot(foe.x - this.player.x, foe.y - this.player.y);
+        if (dPlayer > tc.range) continue;
+        if (!this._hasClearShot(foe)) continue;
+        const dCursor = Math.hypot(foe.x - aim.worldX, foe.y - aim.worldY);
+        if (dCursor < bestDist) {
+          bestDist = dCursor;
+          best = foe;
+        }
+      }
+      tc.hoveredTarget = best && bestDist <= 2.4 ? best : null;
+    }
+  }
+
+  _confirmTacticalCast() {
+    const tc = this.tacticalCast;
+    if (!tc || tc.mode === 'picker') return;
+
+    if (tc.mode === 'ground') {
+      if (!tc.valid) {
+        this._spawnFloatingText(tc.previewX, tc.previewY - 0.35, 'BLOCKED', '#f07870', false);
+        return;
+      }
+      const { previewX, previewY, onConfirm } = tc;
+      this.cancelTacticalCast();
+      if (onConfirm) onConfirm(previewX, previewY);
+    } else if (tc.mode === 'target') {
+      if (!tc.hoveredTarget) {
+        this._spawnFloatingText(this.player.x, this.player.y - 0.65, 'SELECT A CONSTRUCT', '#f4d37c', false);
+        return;
+      }
+      const { hoveredTarget, onConfirm } = tc;
+      this.cancelTacticalCast();
+      if (onConfirm) onConfirm(hoveredTarget);
+    }
   }
 
   useHealthPotion() {
@@ -972,9 +1191,13 @@ export class Game {
     const handlers = {
       telekineticShove: () => this.castTelekineticShove(),
       protectiveWings: () => this.castProtectiveWings(),
+      dissonantWhispers: () => this.castDissonantWhispers(),
       witherBloom: () => this.castHeroNova(),
+      silveryBarbs: () => this.castSilveryBarbs(),
       mistyStep: () => this.castMistyStep(),
+      hungerOfHadar: () => this.castHungerOfHadar(),
       metamagic: () => this.castMetamagic(),
+      summonAberration: () => this.castSummonAberration(),
       enervation: () => this.castEnervation(),
       deployK9: () => this.castDeployK9(),
       mountK9: () => this.castMountK9(),
@@ -982,6 +1205,7 @@ export class Game {
       brandingShot: () => this.castBrandingShot(),
       fieldRepair: () => this.castFieldRepair(),
       conjureBarrage: () => this.castConjureBarrage(),
+      wildShape: () => this.castWildShapePicker(),
       wildShapeConstrictor: () => this.castWildShapeConstrictor(),
       wildShapeFire: () => this.castWildShapeFire(),
       entangle: () => this.castEntangle(),
@@ -1016,6 +1240,22 @@ export class Game {
 
   castSlot8() {
     this._castHotbarSlot('8');
+  }
+
+  castSlot9() {
+    this._castHotbarSlot('9');
+  }
+
+  castSlot10() {
+    this._castHotbarSlot('10');
+  }
+
+  castSlot11() {
+    this._castHotbarSlot('11');
+  }
+
+  castSlot12() {
+    this._castHotbarSlot('12');
   }
 
   _getWizbangAimAngle() {
@@ -1055,26 +1295,41 @@ export class Game {
       return;
     }
 
+    this.beginTacticalGroundCast({
+      abilityId: 'deployK9',
+      title: 'Deploy K-9',
+      subtitle: 'Left-Click an open floor tile to deploy K-9 · Right-Click / Esc to Cancel',
+      range: 4.5,
+      radius: 0.72,
+      color: 'rgba(126, 232, 255, 0.94)',
+      fillColor: 'rgba(72, 194, 240, 0.22)',
+      requireOpenFloor: true,
+      onConfirm: (wx, wy) => this._executeDeployK9At(wx, wy),
+    });
+  }
+
+  _executeDeployK9At(wx, wy) {
+    const spec = this.player.hero.abilities.deployK9;
+    if (this.player.mp < spec.cost) return;
+
     this.player.mp -= spec.cost;
     this.player.k9DeployCooldown = spec.cooldown;
-    // If Wizbang was riding K-9, hop off so K-9 bounds forward into battle!
     if (this.player.mountedTimer > 0) {
       this.player.mountedTimer = 0;
     }
 
-    const spot = this._findOrrinStandSpot();
-    this.companion = new SteelDefender(spot.x, spot.y, this.player.level, spec.duration);
-    this.companion.facingAngle = this.player.facingAngle;
+    this.companion = new SteelDefender(wx, wy, this.player.level, spec.duration);
+    this.companion.facingAngle = Math.atan2(wy - this.player.y, wx - this.player.x);
 
     this.effects.push({
       kind: 'jolt_ring',
-      x: spot.x,
-      y: spot.y,
+      x: wx,
+      y: wy,
       maxRadius: 1.45,
       life: 0.45,
       maxLife: 0.45,
     });
-    this._spawnFloatingText(spot.x, spot.y - 0.68, 'K-9 DEPLOYED!', '#7ee8ff', true);
+    this._spawnFloatingText(wx, wy - 0.68, 'K-9 DEPLOYED!', '#7ee8ff', true);
     this.hud.log(
       'Wizbang blows his brass Attack Whistle — K-9 bounds into battle: “Right away, Master Wizbang!”',
       'system'
@@ -1506,6 +1761,102 @@ export class Game {
     );
   }
 
+  castWildShapePicker() {
+    if (!this.player || this.player.isIncapacitated || this.player.heroId !== 'solana') return;
+    const wsLeft = Math.floor(this.player.wildShapes || 0);
+    const mp = Math.floor(this.player.mp || 0);
+    const lvl = this.player.level || 1;
+    const ab = this.player.hero.abilities;
+
+    const options = [];
+    if (this.player.isWildShaped) {
+      options.push({
+        id: 'revert',
+        kind: 'revert',
+        hotkey: 'R',
+        title: 'Revert to Firbolg Form',
+        desc: 'Drop your current Wild Shape immediately (bonus action, no charges spent).',
+        cost: 'Free',
+        disabled: false,
+      });
+    }
+
+    const tinyHp = 7 + lvl;
+    options.push(
+      {
+        id: 'spider',
+        tone: 'nature',
+        hotkey: '1',
+        title: 'Tiny Spider',
+        tag: 'Stealth & Crack Crawler',
+        cost: '1 WS · 0 MP',
+        iconPath: './assets/sprites/Spider-Token.png',
+        desc: `${tinyHp} Form HP, +44% speed, 68% evasion, 1–3 dmg nibble. Scuttles under furniture & through Wall Cracks until broken or reverted.`,
+        disabled: wsLeft < 1 && !this.player.isTinySpider,
+      },
+      {
+        id: 'rat',
+        tone: 'nature',
+        hotkey: '2',
+        title: 'Tiny Rat',
+        tag: 'Stealth & Crack Crawler',
+        cost: '1 WS · 0 MP',
+        iconPath: './assets/sprites/Rat-Token.png',
+        desc: `${tinyHp} Form HP, +44% speed, 68% evasion, 1–3 dmg nibble. Scuttles under furniture & through Wall Cracks until broken or reverted.`,
+        disabled: wsLeft < 1 && !this.player.isTinyRat,
+      },
+      {
+        id: 'constrictor_snake',
+        tone: 'nature',
+        hotkey: '3',
+        title: 'Giant Constrictor Snake',
+        tag: 'CR 2 Beast · 50s',
+        cost: `1 WS · ${ab.wildShapeConstrictor.cost} MP`,
+        iconPath: './assets/sprites/Giant_Constrictor_Snake-Token.png',
+        desc: 'Slithering venomous mouth-bite (1.32x dmg + 0.55s stagger), +14% speed, 24% damage reduction & Grapple immunity.',
+        disabled: (wsLeft < 1 || mp < ab.wildShapeConstrictor.cost) && !this.player.isConstrictorSnake,
+      },
+      {
+        id: 'fire_elemental',
+        tone: 'nature',
+        hotkey: '4',
+        title: 'Fire Elemental',
+        tag: 'Elemental Wild Shape · 55s',
+        cost: `2 WS · ${ab.wildShapeFire.cost} MP`,
+        iconPath: './assets/sprites/Fire_Elemental-Token.png',
+        desc: 'Blazing melee cleaves (1.38x dmg + Burn DoT), passive Scorching Aura, +26% speed & 30% damage reduction.',
+        disabled: (wsLeft < 2 || mp < ab.wildShapeFire.cost) && !this.player.isFireElemental,
+      },
+      {
+        id: 'earth_elemental',
+        tone: 'nature',
+        hotkey: '5',
+        title: 'Earth Elemental',
+        tag: lvl < 4 ? 'Unlocks at Level 4' : 'Elemental Wild Shape · 52s',
+        cost: lvl < 4 ? 'Locked (Lvl 4)' : `2 WS · ${ab.wildShapeEarth.cost} MP`,
+        iconPath: './assets/sprites/Earth_Elemental-Token.png',
+        desc: 'Immediate Seismic Stomp shockwave, crushing Stone Slams (1.55x dmg, +50% vs Brood Nests) & 50% damage reduction.',
+        disabled: lvl < 4 || ((wsLeft < 2 || mp < ab.wildShapeEarth.cost) && !this.player.isEarthElemental),
+      }
+    );
+
+    this.beginTacticalPicker({
+      abilityId: 'wildShape',
+      kicker: `TACTICAL PAUSE · WILD SHAPE (${wsLeft}/${this.player.maxWildShapes} CHARGES)`,
+      title: 'Choose Wild Shape Form',
+      subtitle: 'Pick a form (1–5) · Short Rest (R) recharges Wild Shapes · Right-Click / Esc to cancel.',
+      options,
+      onSelect: (choice) => {
+        if (choice === 'revert') this._revertWildShape('REVERTED');
+        else if (choice === 'spider') this.castTinyWildShape('spider');
+        else if (choice === 'rat') this.castTinyWildShape('rat');
+        else if (choice === 'constrictor_snake') this.castWildShapeConstrictor();
+        else if (choice === 'fire_elemental') this.castWildShapeFire();
+        else if (choice === 'earth_elemental') this.castWildShapeEarth();
+      },
+    });
+  }
+
   castEntangle() {
     if (this.player.isIncapacitated) return;
     if (!this._checkSpellUnlocked('entangle')) return;
@@ -1517,27 +1868,26 @@ export class Game {
       return;
     }
 
-    const aim = this._getCursorAim();
-    const clampedDist = Math.min(spec.range, Math.max(0.6, aim.dist));
-    let tx = this.player.x + Math.cos(aim.angle) * clampedDist;
-    let ty = this.player.y + Math.sin(aim.angle) * clampedDist;
-    // Pull back slightly if aimed inside a solid wall
-    const steps = Math.max(4, Math.ceil(clampedDist * 4));
-    for (let i = steps; i >= 1; i--) {
-      const f = i / steps;
-      const sx = this.player.x + Math.cos(aim.angle) * clampedDist * f;
-      const sy = this.player.y + Math.sin(aim.angle) * clampedDist * f;
-      const tile = this.map.getTile(Math.floor(sx), Math.floor(sy));
-      if (!isSolidTile(tile)) {
-        tx = sx;
-        ty = sy;
-        break;
-      }
-    }
+    this.beginTacticalGroundCast({
+      abilityId: 'entangle',
+      title: 'Entangle',
+      subtitle: 'Left-Click to unleash Cloakwood vines · Right-Click / Esc to Cancel',
+      range: spec.range || 5.8,
+      radius: spec.radius || 2.45,
+      color: 'rgba(126, 232, 118, 0.94)',
+      fillColor: 'rgba(54, 152, 64, 0.24)',
+      requireOpenFloor: false,
+      onConfirm: (wx, wy) => this._executeEntangleAt(wx, wy),
+    });
+  }
+
+  _executeEntangleAt(tx, ty) {
+    const spec = this.player.hero.abilities.entangle;
+    if (this.player.mp < spec.cost) return;
 
     this.player.mp -= spec.cost;
     this.player.setCooldown('entangleCooldown', spec.cooldown);
-    this.player.facingAngle = aim.angle;
+    this.player.facingAngle = Math.atan2(ty - this.player.y, tx - this.player.x);
     this.player.castFlash = 0.2;
 
     this.groundZones.push({
@@ -1578,25 +1928,43 @@ export class Game {
       return;
     }
 
+    this.beginTacticalGroundCast({
+      abilityId: 'conjureRaptors',
+      title: 'Conjure Animals (Deinonychus)',
+      subtitle: 'Left-Click where to summon 3 Deinonychus · Right-Click / Esc to Cancel',
+      range: spec.range || 4.8,
+      radius: 1.05,
+      color: 'rgba(146, 236, 126, 0.94)',
+      fillColor: 'rgba(72, 168, 68, 0.22)',
+      requireOpenFloor: true,
+      onConfirm: (wx, wy) => this._executeConjureRaptorsAt(wx, wy),
+    });
+  }
+
+  _executeConjureRaptorsAt(wx, wy) {
+    const spec = this.player.hero.abilities.conjureRaptors;
+    if (this.player.mp < spec.cost) return;
+
     this.player.mp -= spec.cost;
     this.player.setCooldown('conjureRaptorsCooldown', spec.cooldown);
+    this.player.facingAngle = Math.atan2(wy - this.player.y, wx - this.player.x);
     this.player.castFlash = 0.22;
 
     // Replace any lingering pack with a fresh coordinated pack of 3 Deinonychus
     this.summons = [];
     const count = spec.count || 3;
     const offsets = [
-      [1, 0], [-1, 0], [0, 1], [0, -1],
-      [1, 1], [-1, 1], [1, -1], [-1, -1],
+      [0, 0], [0.75, 0], [-0.75, 0], [0, 0.75], [0, -0.75],
+      [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7],
     ];
     let spawned = 0;
     for (let i = 0; i < count; i++) {
-      let sx = this.player.x;
-      let sy = this.player.y;
+      let sx = wx;
+      let sy = wy;
       for (let attempt = 0; attempt < offsets.length; attempt++) {
         const [ox, oy] = offsets[(i * 2 + attempt) % offsets.length];
-        const cx = this.player.x + ox * 0.78;
-        const cy = this.player.y + oy * 0.78;
+        const cx = wx + ox;
+        const cy = wy + oy;
         if (!this.map.collidesWithSolid(cx, cy, 0.22)) {
           sx = cx;
           sy = cy;
@@ -1620,7 +1988,7 @@ export class Game {
     }
 
     this.camera.triggerShake(3.8, 0.12);
-    this._spawnFloatingText(this.player.x, this.player.y - 0.75, `${spawned} DEINONYCHUS!`, '#9ef084', true);
+    this._spawnFloatingText(wx, wy - 0.75, `${spawned} DEINONYCHUS!`, '#9ef084', true);
     this.hud.log(
       `Conjure Animals! Solana summons a pack of ${spawned} fierce Deinonychus (${spec.duration}s)!`,
       'combat'
@@ -1877,71 +2245,23 @@ export class Game {
       return;
     }
 
-    this.player.mp -= nova.cost;
-
     if (this.player.heroId === 'corval') {
       const spec = this.player.hero.abilities.witherBloom;
-      const meta = this.player.hasMetamagic;
-      this.player.novaCooldown = spec.cooldown * this._consumeCooldownScale();
-      this.player.castFlash = 0.22;
-
-      this.effects.push({
-        kind: 'wither_bloom',
-        x: this.player.x,
-        y: this.player.y,
-        maxRadius: spec.radius,
-        life: 0.9,
-        maxLife: 0.9,
+      this.beginTacticalGroundCast({
+        abilityId: 'witherBloom',
+        title: 'Wither and Bloom',
+        subtitle: 'Left-Click to erupt necrotic tendrils & siphon HP · Right-Click / Esc to Cancel',
+        range: spec.range || 5.4,
+        radius: spec.radius || 2.9,
+        color: 'rgba(186, 112, 255, 0.94)',
+        fillColor: 'rgba(92, 28, 156, 0.28)',
+        requireOpenFloor: false,
+        onConfirm: (wx, wy) => this._executeWitherBloomAt(wx, wy),
       });
-      this._spawnTenebrisSmoke(this.player.x, this.player.y, 16, {
-        speedMin: 1.0,
-        speedMax: 3.1,
-        sizeMin: 0.22,
-        sizeMax: 0.46,
-        embers: 8,
-      });
-      this.camera.triggerShake(5.5, 0.16);
-
-      let hits = 0;
-      for (const enemy of this._getCombatTargets()) {
-        if (enemy.dead) continue;
-        const d = Math.hypot(enemy.x - this.player.x, enemy.y - this.player.y);
-        if (d <= spec.radius) {
-          let mult = nova.multiplier;
-          if (enemy.isMindSlivered) mult *= 1.25;
-          if (meta) mult *= 1.25;
-          const dmg = Math.round(this.player.maxDamage * mult);
-          this._damageEnemy(enemy, dmg, true, 'necrotic');
-          this._spawnTenebrisSmoke(enemy.x, enemy.y, 5, { speedMax: 1.2, embers: 2 });
-          this.effects.push({
-            kind: 'siphon_orb',
-            x: enemy.x,
-            y: enemy.y,
-            fromX: enemy.x,
-            fromY: enemy.y,
-            life: 0.44,
-            maxLife: 0.44,
-          });
-          hits++;
-        }
-      }
-
-      const healed =
-        hits > 0
-          ? this.player.heal(Math.min(18, 4 + hits * 4 + (meta ? 3 : 0)))
-          : 0;
-      if (healed > 0) {
-        this._spawnFloatingText(this.player.x, this.player.y - 0.6, `+${healed} HP`, '#d59bff', true);
-      }
-
-      this.hud.log(
-        hits > 0
-          ? `Wither and Bloom erupts from The Tenebris Devoratem — ${hits} target${hits === 1 ? '' : 's'} withered${healed > 0 ? ` (+${healed} HP)` : ''}!`
-          : 'Dark purple smoke of Wither and Bloom unfurls — no foes nearby to siphon.',
-        'combat'
-      );
       return;
     }
+
+    this.player.mp -= nova.cost;
 
     // Wizbang's existing Clockwork Blast
     this.player.novaCooldown = CONFIG.PLAYER_NOVA_COOLDOWN;
@@ -2057,6 +2377,363 @@ export class Game {
     );
   }
 
+  _executeWitherBloomAt(wx, wy) {
+    const nova = this.player.hero.nova;
+    const spec = this.player.hero.abilities.witherBloom;
+    if (this.player.mp < nova.cost) return;
+
+    const meta = this.player.hasMetamagic;
+    const advBoost = this.player.consumeSilveryAdvantage() ? 1.2 : 1.0;
+    this.player.mp -= nova.cost;
+    this.player.novaCooldown = spec.cooldown * this._consumeCooldownScale();
+    this.player.facingAngle = Math.atan2(wy - this.player.y, wx - this.player.x);
+    this.player.castFlash = 0.22;
+
+    this.effects.push({
+      kind: 'wither_bloom',
+      x: wx,
+      y: wy,
+      maxRadius: spec.radius,
+      life: 0.9,
+      maxLife: 0.9,
+    });
+    this._spawnTenebrisSmoke(wx, wy, 16, {
+      speedMin: 1.0,
+      speedMax: 3.1,
+      sizeMin: 0.22,
+      sizeMax: 0.46,
+      embers: 8,
+    });
+    this.camera.triggerShake(5.5, 0.16);
+
+    let hits = 0;
+    for (const enemy of this._getCombatTargets()) {
+      if (enemy.dead) continue;
+      const d = Math.hypot(enemy.x - wx, enemy.y - wy);
+      if (d <= spec.radius + (enemy.radius || 0.25)) {
+        let mult = nova.multiplier * advBoost;
+        if (enemy.isMindSlivered) mult *= 1.25;
+        if (meta) mult *= 1.25;
+        const dmg = Math.round(this.player.maxDamage * mult);
+        this._damageEnemy(enemy, dmg, true, 'necrotic');
+        this._spawnTenebrisSmoke(enemy.x, enemy.y, 5, { speedMax: 1.2, embers: 2 });
+        this.effects.push({
+          kind: 'siphon_orb',
+          x: enemy.x,
+          y: enemy.y,
+          fromX: enemy.x,
+          fromY: enemy.y,
+          life: 0.44,
+          maxLife: 0.44,
+        });
+        hits++;
+      }
+    }
+
+    const healed =
+      hits > 0
+        ? this.player.heal(Math.min(18, 4 + hits * 4 + (meta ? 3 : 0)))
+        : 0;
+    if (healed > 0) {
+      this._spawnFloatingText(this.player.x, this.player.y - 0.6, `+${healed} HP`, '#d59bff', true);
+    }
+
+    this.hud.log(
+      hits > 0
+        ? `Wither and Bloom erupts from The Tenebris Devoratem — ${hits} target${hits === 1 ? '' : 's'} withered${healed > 0 ? ` (+${healed} HP)` : ''}!`
+        : 'Dark purple smoke of Wither and Bloom unfurls — no foes caught in the blast.',
+      'combat'
+    );
+  }
+
+  castDissonantWhispers() {
+    if (this.player.isIncapacitated || this.player.heroId !== 'corval') return;
+    if (!this._checkSpellUnlocked('dissonantWhispers')) return;
+    if (this.player.getCooldown('whispersCooldown') > 0) return;
+
+    const spec = this.player.hero.abilities.dissonantWhispers;
+    if (this.player.mp < spec.cost) {
+      this.hud.log(`Not enough mana for ${spec.name}.`, 'danger');
+      return;
+    }
+
+    this.beginTacticalTargetCast({
+      abilityId: 'dissonantWhispers',
+      title: 'Dissonant Whispers',
+      subtitle: 'Left-Click a Construct to blast & force it to flee · Right-Click / Esc to Cancel',
+      range: spec.range || 6.2,
+      color: 'rgba(210, 134, 255, 0.94)',
+      onConfirm: (target) => this._executeDissonantWhispers(target),
+    });
+  }
+
+  _executeDissonantWhispers(primary) {
+    if (!primary || primary.dead) return;
+    const spec = this.player.hero.abilities.dissonantWhispers;
+    if (this.player.mp < spec.cost) return;
+
+    const meta = this.player.hasMetamagic;
+    const advBoost = this.player.consumeSilveryAdvantage() ? 1.2 : 1.0;
+    this.player.mp -= spec.cost;
+    this.player.setCooldown('whispersCooldown', spec.cooldown * this._consumeCooldownScale());
+    this.player.facingAngle = Math.atan2(primary.y - this.player.y, primary.x - this.player.x);
+    this.player.castFlash = 0.24;
+
+    const targets = [primary];
+    if (meta) {
+      const second = this._findSecondVisibleEnemy(primary, spec.range || 6.2);
+      if (second) targets.push(second);
+    }
+
+    for (const foe of targets) {
+      let mult = 1.28 * advBoost;
+      if (foe.isMindSlivered) mult *= 1.25;
+      if (meta) mult *= 1.15;
+      const dmg = Math.round(this.player.maxDamage * mult);
+      this._damageEnemy(foe, dmg, advBoost > 1 || meta, 'psychic');
+      if (!foe.dead && foe.applyFear) {
+        foe.applyFear(spec.fearDuration || 2.6);
+        this._spawnFloatingText(foe.x, foe.y - 0.82, 'FRIGHTENED!', '#dfb0ff', true);
+      }
+      this.effects.push({
+        kind: 'dissonant_whispers',
+        fromX: this.player.x,
+        fromY: this.player.y,
+        x: foe.x,
+        y: foe.y,
+        life: 0.45,
+        maxLife: 0.45,
+      });
+      this._spawnTenebrisSmoke(foe.x, foe.y, 7, { speedMax: 1.5, embers: 3 });
+    }
+
+    this.camera.triggerShake(3.2, 0.1);
+    this.hud.log(
+      targets.length > 1
+        ? 'Twinned Dissonant Whispers! Discordant Tenebris voices send two constructs fleeing in panic!'
+        : `Dissonant Whispers pierces ${primary.name}’s mind — sending it fleeing in terror!`,
+      'combat'
+    );
+  }
+
+  castSilveryBarbs() {
+    if (this.player.isIncapacitated || this.player.heroId !== 'corval') return;
+    if (!this._checkSpellUnlocked('silveryBarbs')) return;
+    if (this.player.getCooldown('barbsCooldown') > 0) return;
+
+    const spec = this.player.hero.abilities.silveryBarbs;
+    if (this.player.mp < spec.cost) {
+      this.hud.log(`Not enough mana for ${spec.name}.`, 'danger');
+      return;
+    }
+
+    this.beginTacticalTargetCast({
+      abilityId: 'silveryBarbs',
+      title: 'Silvery Barbs',
+      subtitle: 'Left-Click a Construct to curse (-40% dmg) & gain Advantage · Right-Click / Esc to Cancel',
+      range: spec.range || 6.4,
+      color: 'rgba(228, 212, 255, 0.96)',
+      onConfirm: (target) => this._executeSilveryBarbs(target),
+    });
+  }
+
+  _executeSilveryBarbs(target) {
+    if (!target || target.dead) return;
+    const spec = this.player.hero.abilities.silveryBarbs;
+    if (this.player.mp < spec.cost) return;
+
+    this.player.mp -= spec.cost;
+    this.player.setCooldown('barbsCooldown', spec.cooldown * this._consumeCooldownScale());
+    this.player.facingAngle = Math.atan2(target.y - this.player.y, target.x - this.player.x);
+    this.player.castFlash = 0.22;
+    this.player.silveryAdvTimer = spec.advDuration || 8.0;
+
+    if (target.applySilveryBarbs) {
+      target.applySilveryBarbs(spec.debuffDuration || 5.5);
+    }
+    if (target.applyStagger) {
+      target.applyStagger(0.35);
+    }
+
+    this.effects.push({
+      kind: 'silvery_barbs',
+      fromX: this.player.x,
+      fromY: this.player.y,
+      x: target.x,
+      y: target.y,
+      life: 0.42,
+      maxLife: 0.42,
+    });
+    this._spawnFloatingText(target.x, target.y - 0.78, 'FUMBLED (-40% DMG)!', '#e6d8ff', true);
+    this._spawnFloatingText(this.player.x, this.player.y - 0.76, 'ADVANTAGE (CRIT)!', '#ffe596', true);
+    this.hud.log(
+      `Silvery Barbs distracts ${target.name} (-40% dmg & slower strikes for 5.5s) and grants Corval Advantage (guaranteed next Crit)!`,
+      'combat'
+    );
+  }
+
+  castHungerOfHadar() {
+    if (this.player.isIncapacitated || this.player.heroId !== 'corval') return;
+    if (!this._checkSpellUnlocked('hungerOfHadar')) return;
+    if (this.player.getCooldown('hadarCooldown') > 0) return;
+
+    const spec = this.player.hero.abilities.hungerOfHadar;
+    if (this.player.mp < spec.cost) {
+      this.hud.log(`Not enough mana for ${spec.name}.`, 'danger');
+      return;
+    }
+
+    this.beginTacticalGroundCast({
+      abilityId: 'hungerOfHadar',
+      title: 'Hunger of Hadar',
+      subtitle: 'Left-Click to tear open a pitch-black void sphere · Right-Click / Esc to Cancel',
+      range: spec.range || 5.8,
+      radius: spec.radius || 2.6,
+      color: 'rgba(176, 94, 255, 0.94)',
+      fillColor: 'rgba(26, 6, 48, 0.44)',
+      requireOpenFloor: false,
+      onConfirm: (wx, wy) => this._executeHungerOfHadarAt(wx, wy),
+    });
+  }
+
+  _executeHungerOfHadarAt(wx, wy) {
+    const spec = this.player.hero.abilities.hungerOfHadar;
+    if (this.player.mp < spec.cost) return;
+
+    const meta = this.player.hasMetamagic;
+    const advBoost = this.player.consumeSilveryAdvantage() ? 1.2 : 1.0;
+    this.player.mp -= spec.cost;
+    this.player.setCooldown('hadarCooldown', spec.cooldown * this._consumeCooldownScale());
+    this.player.facingAngle = Math.atan2(wy - this.player.y, wx - this.player.x);
+    this.player.castFlash = 0.28;
+
+    const baseTick = Math.round((7 + Math.floor(this.player.level * 1.9)) * (meta ? 1.2 : 1.0) * advBoost);
+    this.groundZones.push({
+      kind: 'hunger_hadar',
+      x: wx,
+      y: wy,
+      radius: spec.radius || 2.6,
+      life: spec.duration || 7.5,
+      maxLife: spec.duration || 7.5,
+      slowFactor: spec.slowFactor || 0.42,
+      tickTimer: 0.05,
+      tickInterval: 0.6,
+      tickDamage: baseTick,
+    });
+
+    this._spawnTenebrisSmoke(wx, wy, 18, {
+      speedMin: 0.8,
+      speedMax: 2.8,
+      sizeMin: 0.22,
+      sizeMax: 0.46,
+      embers: 8,
+    });
+    this.camera.triggerShake(4.8, 0.14);
+    this._spawnFloatingText(wx, wy - 0.55, 'HUNGER OF HADAR!', '#c87eff', true);
+    this.hud.log(
+      'Hunger of Hadar! A pitch-black sphere of writhing Tenebris tentacles opens — blinding, slowing, and searing constructs inside!',
+      'combat'
+    );
+  }
+
+  castSummonAberration() {
+    if (this.player.isIncapacitated || this.player.heroId !== 'corval') return;
+    if (!this._checkSpellUnlocked('summonAberration')) return;
+    if (this.player.getCooldown('aberrationCooldown') > 0) return;
+
+    const spec = this.player.hero.abilities.summonAberration;
+    if (this.player.mp < spec.cost) {
+      this.hud.log(`Not enough mana for ${spec.name}.`, 'danger');
+      return;
+    }
+
+    const lvl = this.player.level || 1;
+    this.beginTacticalPicker({
+      abilityId: 'summonAberration',
+      kicker: 'TACTICAL PAUSE · THE TENEBRIS DEVORATEM',
+      title: 'Summon Aberration — Choose Manifestation',
+      subtitle: 'Pick an inner fear (1–3), then Left-Click where it tears into Candlekeep · Right-Click / Esc to cancel.',
+      options: [
+        {
+          id: 'brute',
+          hotkey: '1',
+          title: 'The Brute (Slaad)',
+          tag: 'Regenerating Frontline Bruiser',
+          cost: `${spec.cost} MP · ${76 + (lvl - 1) * 16} HP`,
+          iconPath: './assets/sprites/Aberration_Brute-Token.png',
+          desc: `Manifestation of physical insecurity. High HP, pulls Skitterwidget aggro, regenerates ${5 + lvl} HP every 2s from its crimson heart, and delivers heavy staggering claw strikes.`,
+        },
+        {
+          id: 'chaos',
+          hotkey: '2',
+          title: 'The Chaos (Beholderkin)',
+          tag: 'Hovering Ranged Artillery',
+          cost: `${spec.cost} MP · ${52 + (lvl - 1) * 11} HP`,
+          iconPath: './assets/sprites/Aberration_Chaos-Token.png',
+          desc: 'Manifestation of volatile arcane turmoil. Floats freely over furniture and fires rapid crimson-violet Eye Rays from 6.2 tiles away.',
+        },
+        {
+          id: 'sadness',
+          hotkey: '3',
+          title: 'The Sadness (Star Spawn)',
+          tag: 'Whispering Aura Stalker',
+          cost: `${spec.cost} MP · ${62 + (lvl - 1) * 13} HP`,
+          iconPath: './assets/sprites/Aberration_Sadness-Token.png',
+          desc: `Manifestation of lifelong loneliness. Emits a 2.25-tile Whispering Aura dealing ${6 + Math.floor(lvl * 1.6)} psychic AoE dmg + dread slow every 0.75s, plus heavy Psychic Slams.`,
+        },
+      ],
+      onSelect: (form) => {
+        const names = { brute: 'The Brute (Slaad)', chaos: 'The Chaos (Beholderkin)', sadness: 'The Sadness (Star Spawn)' };
+        this.beginTacticalGroundCast({
+          abilityId: 'summonAberration',
+          title: `Manifest ${names[form] || 'Aberration'}`,
+          subtitle: 'Left-Click an open spot in range to summon · Right-Click / Esc to Cancel',
+          range: spec.range || 5.2,
+          radius: 0.9,
+          color: 'rgba(208, 126, 255, 0.95)',
+          fillColor: 'rgba(116, 36, 178, 0.28)',
+          requireOpenFloor: true,
+          allowOverFurniture: form === 'chaos',
+          onConfirm: (wx, wy) => this._executeSummonAberrationAt(form, wx, wy),
+        });
+      },
+    });
+  }
+
+  _executeSummonAberrationAt(form, wx, wy) {
+    const spec = this.player.hero.abilities.summonAberration;
+    if (this.player.mp < spec.cost) return;
+
+    this.player.mp -= spec.cost;
+    this.player.setCooldown('aberrationCooldown', spec.cooldown * this._consumeCooldownScale());
+    this.player.facingAngle = Math.atan2(wy - this.player.y, wx - this.player.x);
+    this.player.castFlash = 0.28;
+
+    this.aberration = new AberrationSummon(wx, wy, form, this.player.level, spec.duration || 42.0);
+    this.aberration.facingAngle = this.player.facingAngle;
+
+    this.effects.push({
+      kind: 'misty_vortex',
+      x: wx,
+      y: wy,
+      life: 0.85,
+      maxLife: 0.85,
+    });
+    this._spawnTenebrisSmoke(wx, wy, 18, {
+      speedMin: 1.0,
+      speedMax: 3.0,
+      sizeMin: 0.2,
+      sizeMax: 0.42,
+      embers: 8,
+    });
+    this.camera.triggerShake(4.8, 0.14);
+    this._spawnFloatingText(wx, wy - 0.78, `${this.aberration.name.toUpperCase()}!`, '#e09eff', true);
+    this.hud.log(
+      `Summon Aberration! Dark smoke pours from The Tenebris Devoratem — manifesting ${this.aberration.name} (${this.aberration.subtitle}, ${spec.duration || 42}s)!`,
+      'combat'
+    );
+  }
+
   castMistyStep() {
     if (this.player.isIncapacitated || this.player.heroId !== 'corval') return;
     if (!this._checkSpellUnlocked('mistyStep')) return;
@@ -2068,47 +2745,26 @@ export class Game {
       return;
     }
 
-    // Aim toward cursor if inside viewport, otherwise current facing angle
-    let angle = this.player.facingAngle;
-    let desiredDist = spec.range;
-    if (this.hoverTile && this.input.mouse.inside) {
-      const worldX = this.hoverTile.worldX / CONFIG.TILE_SIZE;
-      const worldY = this.hoverTile.worldY / CONFIG.TILE_SIZE;
-      const dx = worldX - this.player.x;
-      const dy = worldY - this.player.y;
-      const d = Math.hypot(dx, dy);
-      if (d > 0.35) {
-        angle = Math.atan2(dy, dx);
-        desiredDist = Math.min(spec.range, d);
-      }
-    }
+    this.beginTacticalGroundCast({
+      abilityId: 'mistyStep',
+      title: 'Misty Step',
+      subtitle: 'Left-Click any open floor tile in range to blink · Right-Click / Esc to Cancel',
+      range: spec.range || 4.6,
+      radius: 0.48,
+      color: 'rgba(186, 134, 255, 0.94)',
+      fillColor: 'rgba(104, 46, 188, 0.26)',
+      requireOpenFloor: true,
+      onConfirm: (wx, wy) => this._executeMistyStepAt(wx, wy),
+    });
+  }
 
-    // Step along ray stopping at walls/closed doors, picking farthest walkable open spot
-    const steps = Math.ceil(desiredDist * 5);
-    let destX = this.player.x;
-    let destY = this.player.y;
-    for (let i = 1; i <= steps; i++) {
-      const t = (i / steps) * desiredDist;
-      const cx = this.player.x + Math.cos(angle) * t;
-      const cy = this.player.y + Math.sin(angle) * t;
-      const tx = Math.floor(cx);
-      const ty = Math.floor(cy);
-      if (!this.map.inBounds(tx, ty)) break;
-      const tile = this.map.getTile(tx, ty);
-      if (blocksSightTile(tile)) break; // cannot blink through stone walls or closed doors
-      if (!isSolidTile(tile) && !this.player._collides(cx, cy, this.map)) {
-        destX = cx;
-        destY = cy;
-      }
-    }
-
-    if (Math.hypot(destX - this.player.x, destY - this.player.y) < 0.45) {
-      this.hud.log('No clear landing space for Misty Step.', 'default');
-      return;
-    }
+  _executeMistyStepAt(destX, destY) {
+    const spec = this.player.hero.abilities.mistyStep;
+    if (this.player.mp < spec.cost) return;
 
     const originX = this.player.x;
     const originY = this.player.y;
+    const angle = Math.atan2(destY - originY, destX - originX);
 
     this.player.mp -= spec.cost;
     this.player.mistyStepCooldown = spec.cooldown * this._consumeCooldownScale();
@@ -2175,35 +2831,23 @@ export class Game {
       return;
     }
 
-    // Pick visible construct in range closest to the mouse cursor (with clear LOS)
-    const aim = this._getCursorAim();
-    let primary = null;
-    if (aim.hasCursor) {
-      let bestCursorDist = Infinity;
-      for (const foe of this._getCombatTargets()) {
-        if (foe.dead) continue;
-        const fx = Math.floor(foe.x);
-        const fy = Math.floor(foe.y);
-        if (!this.map.inBounds(fx, fy) || !this.map.visible[this.map.idx(fx, fy)]) continue;
-        const dPlayer = Math.hypot(foe.x - this.player.x, foe.y - this.player.y);
-        if (dPlayer > spec.range || !this._hasClearShot(foe)) continue;
-        const dCursor = Math.hypot(foe.x - aim.worldX, foe.y - aim.worldY);
-        if (dCursor < bestCursorDist) {
-          bestCursorDist = dCursor;
-          primary = foe;
-        }
-      }
-    }
-    if (!primary) {
-      primary = this._findNearestVisibleEnemy(spec.range, true);
-    }
+    this.beginTacticalTargetCast({
+      abilityId: 'enervation',
+      title: 'Enervation',
+      subtitle: 'Left-Click a Construct to tether & siphon HP · Right-Click / Esc to Cancel',
+      range: spec.range || 6.2,
+      color: 'rgba(192, 92, 255, 0.96)',
+      onConfirm: (target) => this._executeEnervationOn(target),
+    });
+  }
 
-    if (!primary) {
-      this.hud.log('No visible construct in sight for Enervation.', 'default');
-      return;
-    }
+  _executeEnervationOn(primary) {
+    if (!primary || primary.dead) return;
+    const spec = this.player.hero.abilities.enervation;
+    if (this.player.mp < spec.cost) return;
 
     const meta = this.player.hasMetamagic;
+    const advBoost = this.player.consumeSilveryAdvantage() ? 1.2 : 1.0;
     this.player.mp -= spec.cost;
     this.player.enervationCooldown = spec.cooldown * this._consumeCooldownScale();
     this.player.facingAngle = Math.atan2(primary.y - this.player.y, primary.x - this.player.x);
@@ -2211,14 +2855,13 @@ export class Game {
 
     const targets = [primary];
     if (meta) {
-      // Twinned Spell: arc a second Enervation tendril to another visible construct!
-      const second = this._findSecondVisibleEnemy(primary, spec.range);
+      const second = this._findSecondVisibleEnemy(primary, spec.range || 6.2);
       if (second) targets.push(second);
     }
 
     let totalDamage = 0;
     for (const foe of targets) {
-      let mult = 1.95;
+      let mult = 1.95 * advBoost;
       if (foe.isMindSlivered) mult *= 1.25;
       if (meta) mult *= 1.2;
       const dmg = Math.round(this.player.maxDamage * mult);
@@ -3649,9 +4292,11 @@ export class Game {
         orrinNpc: this.orrinNpc,
         companion: this.companion,
         summons: this.summons,
+        aberration: this.aberration,
         groundZones: this.groundZones,
         familiar: this.familiar,
         restTransition: this.restTransition,
+        tacticalCast: this.tacticalCast,
       },
       now / 1000
     );
@@ -3698,7 +4343,38 @@ export class Game {
         this.companion,
         this.familiar,
         this.familiarCooldown,
-        this.summons
+        this.summons,
+        this.aberration
+      );
+      return;
+    }
+
+    // Tactical Pause Mode: freeze combat & timers while player chooses a form, target, or ground AoE placement
+    if (this.tacticalCast) {
+      if (this.input.mouse.inside && this.renderer) {
+        this.hoverTile = this.camera.screenToWorldTile(
+          this.input.mouse.x,
+          this.input.mouse.y,
+          this.renderer.width,
+          this.renderer.height
+        );
+      }
+      this._updateTacticalPreview();
+      const curZone =
+        (this.map && this.map.getZoneAt(this.player.tileX, this.player.tileY)) || this.currentZone;
+      this.hud.update(
+        this.player,
+        this.map.displayName,
+        this.depth,
+        '',
+        curZone,
+        this.map,
+        this._lastKillerName,
+        this.companion,
+        this.familiar,
+        this.familiarCooldown,
+        this.summons,
+        this.aberration
       );
       return;
     }
@@ -3931,21 +4607,35 @@ export class Game {
         }
       }
 
-      // Persistent ground spell zones (e.g., Solana's Entangle grasping vines)
+      // Persistent ground spell zones (e.g., Solana's Entangle vines, Corval's Hunger of Hadar)
       for (let i = this.groundZones.length - 1; i >= 0; i--) {
         const z = this.groundZones[i];
         z.life -= simDt;
         z.tickTimer -= simDt;
         if (z.tickTimer <= 0) {
-          z.tickTimer = 0.55;
+          z.tickTimer = z.tickInterval || 0.55;
+          const isHadar = z.kind === 'hunger_hadar';
           for (const foe of this._getCombatTargets()) {
             if (foe.dead) continue;
             if (Math.hypot(foe.x - z.x, foe.y - z.y) <= z.radius + (foe.radius || 0.2)) {
               if (foe.applyEntangle) {
-                foe.applyEntangle(0.95, z.slowFactor || 0.28);
+                foe.applyEntangle(0.95, z.slowFactor || (isHadar ? 0.42 : 0.28));
               }
               if (z.tickDamage > 0) {
-                this._damageEnemy(foe, z.tickDamage, false, 'nature');
+                const dmg =
+                  isHadar && foe.isMindSlivered
+                    ? Math.round(z.tickDamage * 1.25)
+                    : z.tickDamage;
+                this._damageEnemy(foe, dmg, false, isHadar ? 'necrotic' : 'nature');
+                if (isHadar) {
+                  this._spawnTenebrisSmoke(foe.x, foe.y, 2, {
+                    speedMin: 0.2,
+                    speedMax: 0.8,
+                    sizeMin: 0.14,
+                    sizeMax: 0.26,
+                    embers: 1,
+                  });
+                }
               }
             }
           }
@@ -3955,7 +4645,7 @@ export class Game {
         }
       }
 
-      // Multi-unit conjured summons (e.g., Solana's Velociraptor Pack)
+      // Multi-unit conjured summons (e.g., Solana's Deinonychus Pack)
       if (this.summons.length > 0 && !this.player.isIncapacitated) {
         const targets = this._getCombatTargets();
         for (let i = this.summons.length - 1; i >= 0; i--) {
@@ -3982,6 +4672,73 @@ export class Game {
           if (raptor.dead) {
             this.summons.splice(i, 1);
           }
+        }
+      }
+
+      // Corval's Summon Aberration manifestation (The Brute / The Chaos / The Sadness)
+      if (this.aberration && !this.aberration.dead && !this.player.isIncapacitated) {
+        this.aberration.update(simDt, this.player, this._getCombatTargets(), this.map, {
+          onRegen: (ab, gained) => {
+            this._spawnFloatingText(ab.x, ab.y - 0.65, `+${gained} HP`, '#f28898', false);
+          },
+          onWhisperAura: (ab, victims, dmg) => {
+            for (const foe of victims) {
+              if (foe.dead) continue;
+              const finalDmg = foe.isMindSlivered ? Math.round(dmg * 1.25) : dmg;
+              this._damageEnemy(foe, finalDmg, false, 'psychic');
+              if (!foe.dead && foe.applyEntangle) {
+                foe.applyEntangle(0.95, 0.62);
+              }
+            }
+          },
+          onAttack: (ab, target, dmg, crit, attackKind) => {
+            const finalDmg = target.isMindSlivered ? Math.round(dmg * 1.25) : dmg;
+            this._damageEnemy(target, finalDmg, crit, attackKind === 'psychic_slam' ? 'psychic' : 'necrotic');
+            if (!target.dead && ab.staggerDuration > 0 && target.applyStagger) {
+              target.applyStagger(ab.staggerDuration);
+            }
+            if (attackKind === 'eye_ray') {
+              this.effects.push({
+                kind: 'aberration_eye_ray',
+                fromX: ab.x,
+                fromY: ab.y,
+                x: target.x,
+                y: target.y,
+                life: 0.24,
+                maxLife: 0.24,
+              });
+            } else {
+              this.effects.push({
+                kind: 'impact',
+                x: target.x,
+                y: target.y,
+                color: ab.form === 'brute' ? '#e65a78' : '#c892ff',
+                smoky: true,
+                life: 0.22,
+                maxLife: 0.22,
+              });
+              this._spawnTenebrisSmoke(target.x, target.y, 4, {
+                speedMax: 1.4,
+                sizeMax: 0.24,
+                embers: 2,
+              });
+            }
+          },
+        });
+
+        if (this.aberration.dead) {
+          const abName = this.aberration.name;
+          this._spawnTenebrisSmoke(this.aberration.x, this.aberration.y, 12, {
+            speedMin: 0.4,
+            speedMax: 1.8,
+            sizeMin: 0.16,
+            sizeMax: 0.34,
+            embers: 4,
+          });
+          if (this.aberration.expired) {
+            this.hud.log(`${abName} dissolves back into the smoky pages of The Tenebris Devoratem.`, 'system');
+          }
+          this.aberration = null;
         }
       }
 
@@ -4152,6 +4909,8 @@ export class Game {
             if (result.fatal) {
               this.companion = null;
               this.summons = [];
+              this.aberration = null;
+              this.cancelTacticalCast();
               this._lastKillerName = attacker.name;
               this._spawnFloatingText(this.player.x, this.player.y - 0.9, 'FALLEN!', '#f04a44', true);
               this.hud.log(
@@ -4184,7 +4943,8 @@ export class Game {
           this.companion,
           (attacker, ally, hit) => {
             const defeated = ally.takeDamage(hit.damage);
-            const txtColor = ally.kind === 'k9' ? '#7ed6ff' : '#a8ee82';
+            const txtColor =
+              ally.kind === 'k9' ? '#7ed6ff' : ally === this.aberration ? '#d09eff' : '#a8ee82';
             this._spawnFloatingText(ally.x, ally.y - 0.5, `-${hit.damage}`, txtColor, false);
             if (defeated) {
               if (ally === this.companion) {
@@ -4194,12 +4954,22 @@ export class Game {
                   'system'
                 );
                 this.companion = null;
+              } else if (ally === this.aberration) {
+                this._spawnTenebrisSmoke(ally.x, ally.y, 12, { speedMax: 1.8, embers: 4 });
+                this._spawnFloatingText(ally.x, ally.y - 0.78, 'BANISHED!', '#d09eff', true);
+                this.hud.log(
+                  `${ally.name} is torn apart and dissolves back into smoky pages.`,
+                  'system'
+                );
+                this.aberration = null;
               } else {
                 this._spawnFloatingText(ally.x, ally.y - 0.72, 'DISPERSED', '#a4e898', false);
               }
             }
           },
-          this.summons
+          this.aberration && !this.aberration.dead
+            ? [...this.summons, this.aberration]
+            : this.summons
         );
       }
     }
@@ -4270,7 +5040,8 @@ export class Game {
       this.companion,
       this.familiar,
       this.familiarCooldown,
-      this.summons
+      this.summons,
+      this.aberration
     );
   }
 

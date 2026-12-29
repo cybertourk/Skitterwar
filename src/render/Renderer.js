@@ -503,6 +503,13 @@ export class Renderer {
         }
       }
     }
+    if (state.aberration && !state.aberration.dead) {
+      const ax = Math.floor(state.aberration.x);
+      const ay = Math.floor(state.aberration.y);
+      if (map.inBounds(ax, ay) && map.visible[map.idx(ax, ay)]) {
+        this._drawAberration(ctx, state.aberration, cam, tileSize, timeSec);
+      }
+    }
     if (state.familiar && !state.familiar.dead) {
       const fx = Math.floor(state.familiar.x);
       const fy = Math.floor(state.familiar.y);
@@ -564,6 +571,11 @@ export class Renderer {
 
     // Pass 11: Floating combat text
     this._drawFloatingTexts(ctx, floatingTexts, map, player, cam, tileSize);
+
+    // Pass 11b: Tactical Pause Targeting & Range Overlay (ground AoE / target lock)
+    if (state.tacticalCast && state.tacticalCast.mode !== 'picker') {
+      this._drawTacticalOverlay(ctx, state.tacticalCast, player, enemies, state.nests || [], map, cam, tileSize, timeSec);
+    }
 
     // Pass 12: Play-canvas fade-to-black curtain during Short Rest
     if (state.restTransition) {
@@ -1871,8 +1883,9 @@ export class Renderer {
 
   _drawGroundZones(ctx, groundZones, cam, tileSize, timeSec = 0) {
     const entSheet = this.assets.getVfx('entangle_vfx');
+    const hadarSheet = this.assets.getVfx('hunger_hadar');
     for (const z of groundZones) {
-      if (z.kind !== 'entangle') continue;
+      if (z.kind !== 'entangle' && z.kind !== 'hunger_hadar') continue;
       const px = z.x * tileSize - cam.x;
       const py = z.y * tileSize - cam.y;
       const rad = z.radius * tileSize;
@@ -1884,7 +1897,33 @@ export class Renderer {
       ctx.save();
       ctx.globalAlpha = alpha;
 
-      if (entSheet) {
+      if (z.kind === 'hunger_hadar') {
+        // Pitch-black Tenebris void pool beneath writhing dark-purple tentacles
+        const voidGrad = ctx.createRadialGradient(px, py, rad * 0.08, px, py, rad * 1.06);
+        voidGrad.addColorStop(0, 'rgba(6, 2, 12, 0.88)');
+        voidGrad.addColorStop(0.62, 'rgba(26, 6, 46, 0.68)');
+        voidGrad.addColorStop(0.88, 'rgba(84, 24, 148, 0.34)');
+        voidGrad.addColorStop(1, 'rgba(40, 8, 72, 0)');
+        ctx.fillStyle = voidGrad;
+        ctx.beginPath();
+        ctx.arc(px, py, rad * 1.06, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (hadarSheet) {
+          const size = rad * 2.3;
+          const frameIdx = Math.floor(timeSec * 12) % hadarSheet.frames;
+          this._drawVfxFrame(ctx, hadarSheet, frameIdx, px - size / 2, py - size / 2, size, size);
+        }
+
+        const pulse = 0.72 + Math.sin(timeSec * 5.2) * 0.24;
+        ctx.strokeStyle = `rgba(176, 98, 255, ${(0.62 * pulse).toFixed(2)})`;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        ctx.arc(px, py, rad * 0.96, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      } else if (entSheet) {
         const size = rad * 2.18;
         const frameIdx = Math.floor(timeSec * 10) % entSheet.frames;
         this._drawVfxFrame(ctx, entSheet, frameIdx, px - size / 2, py - size / 2, size, size);
@@ -1968,6 +2007,112 @@ export class Renderer {
     ctx.fillRect(bx, by, Math.max(0, (summon.hp / summon.maxHp) * bw), 2.5);
     ctx.fillStyle = '#e8c468';
     ctx.fillRect(bx, by + 3, Math.max(0, (summon.life / summon.maxLife) * bw), 1.5);
+
+    ctx.restore();
+  }
+
+  _drawAberration(ctx, ab, cam, tileSize, timeSec = 0) {
+    const px = ab.x * tileSize - cam.x;
+    const py = ab.y * tileSize - cam.y;
+    const isChaos = ab.form === 'chaos';
+    const isBrute = ab.form === 'brute';
+    const isSadness = ab.form === 'sadness';
+    const bob = isChaos
+      ? Math.sin(timeSec * 4.6) * 4.5 - 4
+      : Math.sin(ab.animPhase || timeSec * 8) * 1.6;
+    const fade = Math.min(1, ab.life / 1.0);
+    const spec = getNpcSpriteSpec(ab.spriteKind || 'aberration_brute');
+    const sprite = this.assets.getNpc(ab.spriteKind || 'aberration_brute');
+
+    ctx.save();
+    ctx.globalAlpha = fade;
+
+    // The Sadness (Star Spawn): visible pulsing psychic Whispering Aura field
+    if (isSadness && ab.auraRadius > 0) {
+      const ar = ab.auraRadius * tileSize;
+      const pulse = 0.72 + Math.sin(timeSec * 4.4) * 0.24;
+      const auraGrad = ctx.createRadialGradient(px, py, ar * 0.14, px, py, ar);
+      auraGrad.addColorStop(0, 'rgba(92, 24, 148, 0.24)');
+      auraGrad.addColorStop(0.75, 'rgba(64, 14, 108, 0.12)');
+      auraGrad.addColorStop(1, 'rgba(30, 6, 52, 0)');
+      ctx.fillStyle = auraGrad;
+      ctx.beginPath();
+      ctx.arc(px, py, ar, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = `rgba(186, 118, 255, ${(0.42 * pulse).toFixed(2)})`;
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([5, 5]);
+      ctx.beginPath();
+      ctx.arc(px, py, ar, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Smoky violet manifestation aura beneath the Aberration
+    const baseR = tileSize * (isBrute ? 0.56 : 0.44);
+    const glow = ctx.createRadialGradient(px, py, 3, px, py, baseR * 1.35);
+    if (isBrute) {
+      glow.addColorStop(0, 'rgba(220, 48, 76, 0.42)');
+      glow.addColorStop(0.55, 'rgba(116, 28, 168, 0.24)');
+      glow.addColorStop(1, 'rgba(28, 8, 48, 0)');
+    } else if (isChaos) {
+      glow.addColorStop(0, 'rgba(196, 86, 255, 0.46)');
+      glow.addColorStop(0.55, 'rgba(140, 26, 98, 0.22)');
+      glow.addColorStop(1, 'rgba(28, 8, 48, 0)');
+    } else {
+      glow.addColorStop(0, 'rgba(154, 72, 238, 0.4)');
+      glow.addColorStop(0.6, 'rgba(46, 12, 74, 0.24)');
+      glow.addColorStop(1, 'rgba(18, 4, 30, 0)');
+    }
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(px, py, baseR * 1.35, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Hover shadow for The Chaos
+    if (isChaos) {
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.46)';
+      ctx.beginPath();
+      ctx.ellipse(px, py + tileSize * 0.22, tileSize * 0.3, tileSize * 0.14, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    if (sprite) {
+      const lungePx = !isChaos && ab.attackFlash > 0 ? tileSize * 0.16 : 0;
+      const drawSize = tileSize * (spec.drawScale || 1.4);
+      ctx.save();
+      ctx.translate(
+        px + Math.cos(ab.facingAngle) * lungePx,
+        py + Math.sin(ab.facingAngle) * lungePx + bob
+      );
+      ctx.rotate(ab.facingAngle - (spec.facingOffset ?? HALF_PI));
+      ctx.drawImage(sprite, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
+      ctx.restore();
+
+      if (ab.hitFlash > 0) {
+        ctx.fillStyle = 'rgba(255, 224, 245, 0.5)';
+        ctx.beginPath();
+        ctx.arc(px, py + bob, tileSize * 0.32, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else {
+      ctx.fillStyle = '#9c4dff';
+      ctx.beginPath();
+      ctx.arc(px, py + bob, tileSize * 0.28, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Name tag + HP & remaining duration bar above the Aberration
+    const bw = 38;
+    const bx = px - bw / 2;
+    const by = py - tileSize * (isBrute ? 0.64 : 0.56);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
+    ctx.fillRect(bx - 1, by - 1, bw + 2, 6);
+    ctx.fillStyle = isBrute ? '#e25668' : isChaos ? '#c880ff' : '#a878f8';
+    ctx.fillRect(bx, by, Math.max(0, (ab.hp / ab.maxHp) * bw), 3);
+    ctx.fillStyle = '#e8c468';
+    ctx.fillRect(bx, by + 3.5, Math.max(0, (ab.life / ab.maxLife) * bw), 1.5);
 
     ctx.restore();
   }
@@ -2926,6 +3071,81 @@ export class Renderer {
           this._drawVfxFrame(ctx, sheet, frameIdx, -size / 2, -size / 2, size, size);
           ctx.restore();
         }
+      } else if (fx.kind === 'dissonant_whispers') {
+        const sx = (fx.fromX ?? player.x) * tileSize - cam.x;
+        const sy = (fx.fromY ?? player.y) * tileSize - cam.y;
+        const alpha = Math.max(0, 1 - t);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        // Rippling psychic sound-waves from caster to terrified foe
+        ctx.strokeStyle = 'rgba(210, 134, 255, 0.85)';
+        ctx.lineWidth = 2.6;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(px, py);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        for (let rIdx = 0; rIdx < 2; rIdx++) {
+          const prog = Math.min(1, t * 1.4 - rIdx * 0.22);
+          if (prog <= 0) continue;
+          const rad = tileSize * (0.2 + prog * 0.85);
+          ctx.strokeStyle = rIdx === 0 ? 'rgba(232, 180, 255, 0.92)' : 'rgba(136, 52, 224, 0.72)';
+          ctx.lineWidth = 2.4 * (1 - prog * 0.5);
+          ctx.beginPath();
+          ctx.arc(px, py, rad, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.restore();
+      } else if (fx.kind === 'silvery_barbs') {
+        const sx = (fx.fromX ?? player.x) * tileSize - cam.x;
+        const sy = (fx.fromY ?? player.y) * tileSize - cam.y;
+        const alpha = Math.max(0, 1 - t);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = '#e6d4ff';
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(px, py);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(168, 108, 255, 0.85)';
+        ctx.lineWidth = 6.5;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(px, py);
+        ctx.stroke();
+        // Glittering silver-violet barb burst on cursed foe
+        const rad = tileSize * (0.25 + t * 0.75);
+        ctx.strokeStyle = '#f2ebff';
+        ctx.lineWidth = 2;
+        for (let k = 0; k < 6; k++) {
+          const a = (k * Math.PI) / 3 + t * 2.2;
+          ctx.beginPath();
+          ctx.moveTo(px + Math.cos(a) * rad * 0.35, py + Math.sin(a) * rad * 0.35);
+          ctx.lineTo(px + Math.cos(a) * rad, py + Math.sin(a) * rad);
+          ctx.stroke();
+        }
+        ctx.restore();
+      } else if (fx.kind === 'aberration_eye_ray') {
+        const sx = fx.fromX * tileSize - cam.x;
+        const sy = fx.fromY * tileSize - cam.y;
+        const alpha = Math.max(0, 1 - t);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = 'rgba(216, 42, 92, 0.72)';
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(px, py);
+        ctx.stroke();
+        ctx.strokeStyle = '#f7c6ff';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(px, py);
+        ctx.stroke();
+        ctx.restore();
       } else if (fx.kind === 'enervation_beam') {
         const sx = player.x * tileSize - cam.x;
         const sy = player.y * tileSize - cam.y;
@@ -3159,6 +3379,141 @@ export class Renderer {
         ctx.restore();
       }
     }
+  }
+
+  _drawTacticalOverlay(ctx, tc, player, enemies, nests, map, cam, tileSize, timeSec = 0) {
+    if (!tc || !player) return;
+    const pulse = 0.72 + Math.sin(timeSec * 5.2) * 0.24;
+    const strokeCol = tc.color || 'rgba(196, 134, 255, 0.9)';
+    const fillCol = tc.fillColor || 'rgba(130, 62, 224, 0.2)';
+
+    ctx.save();
+
+    // Subtle dark-indigo tactical pause border vignette
+    const vGrad = ctx.createRadialGradient(
+      this.width / 2,
+      this.height / 2,
+      Math.min(this.width, this.height) * 0.34,
+      this.width / 2,
+      this.height / 2,
+      Math.max(this.width, this.height) * 0.72
+    );
+    vGrad.addColorStop(0, 'rgba(14, 10, 26, 0)');
+    vGrad.addColorStop(1, 'rgba(16, 10, 34, 0.42)');
+    ctx.fillStyle = vGrad;
+    ctx.fillRect(0, 0, this.width, this.height);
+
+    // Cast Range Circle around hero
+    const px = player.x * tileSize - cam.x;
+    const py = player.y * tileSize - cam.y;
+    const rangePx = (tc.range || 5.5) * tileSize;
+    ctx.strokeStyle = strokeCol;
+    ctx.globalAlpha = 0.42;
+    ctx.lineWidth = 1.8;
+    ctx.setLineDash([8, 6]);
+    ctx.beginPath();
+    ctx.arc(px, py, rangePx, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
+
+    const allTargets = [...(enemies || []), ...(nests || [])];
+
+    if (tc.mode === 'ground') {
+      const tx = tc.previewX ?? player.x;
+      const ty = tc.previewY ?? player.y;
+      const sx = tx * tileSize - cam.x;
+      const sy = ty * tileSize - cam.y;
+      const radPx = (tc.radius || 0.75) * tileSize;
+      const valid = tc.valid !== false;
+
+      // Dashed tether line from hero to placement center
+      ctx.strokeStyle = valid ? strokeCol : 'rgba(242, 86, 80, 0.75)';
+      ctx.globalAlpha = 0.45;
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      ctx.lineTo(sx, sy);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
+
+      // AoE / Landing Zone Circle
+      ctx.fillStyle = valid ? fillCol : 'rgba(220, 48, 48, 0.24)';
+      ctx.beginPath();
+      ctx.arc(sx, sy, radPx, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = valid ? strokeCol : 'rgba(255, 104, 96, 0.94)';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(sx, sy, radPx, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Center crosshair pip
+      ctx.beginPath();
+      ctx.arc(sx, sy, 4, 0, Math.PI * 2);
+      ctx.fillStyle = valid ? '#fff3d6' : '#ff8c86';
+      ctx.fill();
+
+      // Highlight every visible enemy/nest inside AoE preview!
+      if (valid && tc.radius && tc.radius >= 1.2) {
+        for (const foe of allTargets) {
+          if (!foe || foe.dead) continue;
+          const fx = Math.floor(foe.x);
+          const fy = Math.floor(foe.y);
+          if (!map.inBounds(fx, fy) || map.visible[map.idx(fx, fy)] !== 1) continue;
+          if (Math.hypot(foe.x - tx, foe.y - ty) <= tc.radius + (foe.radius || 0.25)) {
+            const ex = foe.x * tileSize - cam.x;
+            const ey = foe.y * tileSize - cam.y;
+            ctx.strokeStyle = `rgba(255, 224, 112, ${(0.82 * pulse).toFixed(2)})`;
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            ctx.arc(ex, ey, tileSize * ((foe.radius || 0.3) + 0.22), 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        }
+      }
+    } else if (tc.mode === 'target') {
+      const hovered = tc.hoveredTarget || null;
+      for (const foe of allTargets) {
+        if (!foe || foe.dead) continue;
+        const fx = Math.floor(foe.x);
+        const fy = Math.floor(foe.y);
+        if (!map.inBounds(fx, fy) || map.visible[map.idx(fx, fy)] !== 1) continue;
+        if (Math.hypot(foe.x - player.x, foe.y - player.y) > (tc.range || 6.2)) continue;
+
+        const ex = foe.x * tileSize - cam.x;
+        const ey = foe.y * tileSize - cam.y;
+        const isLocked = hovered === foe;
+        const ringR = tileSize * ((foe.radius || 0.3) + (isLocked ? 0.28 : 0.16));
+
+        ctx.strokeStyle = isLocked
+          ? `rgba(255, 226, 124, ${(0.95 * pulse).toFixed(2)})`
+          : 'rgba(196, 138, 255, 0.45)';
+        ctx.lineWidth = isLocked ? 2.8 : 1.5;
+        ctx.beginPath();
+        ctx.arc(ex, ey, ringR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        if (isLocked) {
+          // Aim line from hero to locked target + corner ticks
+          ctx.strokeStyle = strokeCol;
+          ctx.globalAlpha = 0.65;
+          ctx.lineWidth = 2;
+          ctx.setLineDash([5, 4]);
+          ctx.beginPath();
+          ctx.moveTo(px, py);
+          ctx.lineTo(ex, ey);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.globalAlpha = 1;
+        }
+      }
+    }
+
+    ctx.restore();
   }
 
   _drawFloatingTexts(ctx, floatingTexts, map, player, cam, tileSize) {

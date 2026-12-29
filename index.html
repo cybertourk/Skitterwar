@@ -169,6 +169,29 @@
       <!-- Subtle floating interaction prompt -->
       <div id="interact-hint" class="interact-hint hidden" aria-live="polite"></div>
 
+      <!-- Tactical Pause Cast Banner (shown while aiming/placing a paused tactical spell) -->
+      <div id="tactical-banner" class="tactical-banner hidden" role="status" aria-live="polite">
+        <span class="tactical-pause-pill">PAUSED</span>
+        <span id="tactical-banner-title" class="tactical-banner-title">Wither and Bloom</span>
+        <span id="tactical-banner-sub" class="tactical-banner-sub">Left-Click to Cast · Right-Click / Esc to Cancel</span>
+        <button id="btn-tactical-cancel" class="tactical-cancel-btn" type="button">Cancel</button>
+      </div>
+
+      <!-- Tactical Form Picker Overlay (Summon Aberration / Wild Shape) -->
+      <div id="tactical-picker" class="tactical-picker hidden" role="dialog" aria-modal="true" aria-labelledby="tactical-picker-title">
+        <div class="tactical-picker-card">
+          <div class="tactical-picker-header">
+            <div>
+              <div id="tactical-picker-kicker" class="tactical-picker-kicker">TACTICAL PAUSE · CHOOSE MANIFESTATION</div>
+              <h2 id="tactical-picker-title">Summon Aberration</h2>
+              <p id="tactical-picker-sub" class="tactical-picker-sub">Select a form (1–5) or press Esc / Right-Click to cancel.</p>
+            </div>
+            <button id="btn-close-picker" class="icon-close" type="button" aria-label="Cancel selection">&times;</button>
+          </div>
+          <div id="tactical-picker-grid" class="tactical-picker-grid"></div>
+        </div>
+      </div>
+
       <!-- Optional FPS / frame-time readout (toggle with F) -->
       <div id="perf-badge" class="perf-badge hidden" aria-live="off">60 FPS · 1.0 ms</div>
 
@@ -535,12 +558,40 @@
             <span id="belt-cd-7" class="slot-cd hidden"></span>
             <span id="belt-lock-7" class="slot-lock hidden">Lvl 4</span>
           </button>
-          <button id="belt-slot-8" class="belt-slot" type="button" data-slot-id="slot8" title="Enervation — Unlocks at Level 5 · 34 MP · 11s CD: Smoky purple necrotic tether that drains 35% damage as HP (8)">
-            <span id="belt-key-8" class="slot-key">8</span>
-            <span id="belt-slot8-icon" class="skill-icon skill-icon--drain"></span>
-            <span id="belt-slot8-tag" class="slot-tag">Drain</span>
+          <button id="belt-slot-8" class="belt-slot" type="button" data-slot-id="slot8" title="Ability Slot 8">
+            <span id="belt-key-8" class="slot-key">6</span>
+            <span id="belt-slot8-icon" class="skill-icon skill-icon--misty"></span>
+            <span id="belt-slot8-tag" class="slot-tag">Blink</span>
             <span id="belt-cd-8" class="slot-cd hidden"></span>
             <span id="belt-lock-8" class="slot-lock hidden">Lvl 5</span>
+          </button>
+          <button id="belt-slot-9" class="belt-slot hidden" type="button" data-slot-id="slot9" title="Ability Slot 9">
+            <span id="belt-key-9" class="slot-key">7</span>
+            <span id="belt-slot9-icon" class="skill-icon skill-icon--hadar"></span>
+            <span id="belt-slot9-tag" class="slot-tag">Hadar</span>
+            <span id="belt-cd-9" class="slot-cd hidden"></span>
+            <span id="belt-lock-9" class="slot-lock hidden">Lvl 6</span>
+          </button>
+          <button id="belt-slot-10" class="belt-slot hidden" type="button" data-slot-id="slot10" title="Ability Slot 10">
+            <span id="belt-key-10" class="slot-key">8</span>
+            <span id="belt-slot10-icon" class="skill-icon skill-icon--meta"></span>
+            <span id="belt-slot10-tag" class="slot-tag">Meta</span>
+            <span id="belt-cd-10" class="slot-cd hidden"></span>
+            <span id="belt-lock-10" class="slot-lock hidden">Lvl 7</span>
+          </button>
+          <button id="belt-slot-11" class="belt-slot hidden" type="button" data-slot-id="slot11" title="Ability Slot 11">
+            <span id="belt-key-11" class="slot-key">9</span>
+            <span id="belt-slot11-icon" class="skill-icon skill-icon--aberration"></span>
+            <span id="belt-slot11-tag" class="slot-tag">Summon</span>
+            <span id="belt-cd-11" class="slot-cd hidden"></span>
+            <span id="belt-lock-11" class="slot-lock hidden">Lvl 8</span>
+          </button>
+          <button id="belt-slot-12" class="belt-slot hidden" type="button" data-slot-id="slot12" title="Ability Slot 12">
+            <span id="belt-key-12" class="slot-key">0</span>
+            <span id="belt-slot12-icon" class="skill-icon skill-icon--drain"></span>
+            <span id="belt-slot12-tag" class="slot-tag">Drain</span>
+            <span id="belt-cd-12" class="slot-cd hidden"></span>
+            <span id="belt-lock-12" class="slot-lock hidden">Lvl 9</span>
           </button>
           <button id="belt-slot-e" class="belt-slot belt-slot--hard" type="button" title="Interact with Hovered Door, Chest, Stairs, or Merchant (Hard-mapped: E)">
             <span class="slot-key">E</span>

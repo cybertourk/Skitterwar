@@ -45,17 +45,25 @@ export const HOTBAR_SLOT_IDS = [
   'slot6',
   'slot7',
   'slot8',
+  'slot9',
+  'slot10',
+  'slot11',
+  'slot12',
 ];
 
 export const DEFAULT_HOTBAR_BINDS = {
   slot1: 'Digit1',
   slot2: 'Digit2',
-  slot3: 'Digit3',
-  slot4: 'Digit4',
-  slot5: 'Digit5',
-  slot6: 'Digit6',
-  slot7: 'Digit7',
-  slot8: 'Digit8',
+  slot3: 'MouseRight',
+  slot4: 'MouseMiddle',
+  slot5: 'Digit3',
+  slot6: 'Digit4',
+  slot7: 'Digit5',
+  slot8: 'Digit6',
+  slot9: 'Digit7',
+  slot10: 'Digit8',
+  slot11: 'Digit9',
+  slot12: 'Digit0',
 };
 
 export function formatBindingShort(code) {
@@ -95,7 +103,8 @@ export function formatBindingFull(code) {
  * Synchronizes the Diablo-inspired gothic DOM HUD, automap toggle,
  * combat log, Loaded Art Assets drawer, Hero Selection modal,
  * Avowed Riddle modal, Viewable Book Reader, Modron Shop modal,
- * Hotbar Keybinds modal, Orrin Glass Resurrection overlay, and Portrait Cutscene overlay.
+ * Hotbar Keybinds modal, Orrin Glass Resurrection overlay, Portrait Cutscene overlay,
+ * and Tactical Pause / Form Picker UI.
  */
 export class HUD {
   constructor(callbacks) {
@@ -135,6 +144,16 @@ export class HUD {
       tinyRevertSub: document.getElementById('tiny-revert-sub'),
       tinyBarTrack: document.getElementById('tiny-bar-track'),
       tinyBarFill: document.getElementById('tiny-bar-fill'),
+      tacticalBanner: document.getElementById('tactical-banner'),
+      tacticalBannerTitle: document.getElementById('tactical-banner-title'),
+      tacticalBannerSub: document.getElementById('tactical-banner-sub'),
+      tacticalCancelBtn: document.getElementById('btn-tactical-cancel'),
+      tacticalPicker: document.getElementById('tactical-picker'),
+      tacticalPickerKicker: document.getElementById('tactical-picker-kicker'),
+      tacticalPickerTitle: document.getElementById('tactical-picker-title'),
+      tacticalPickerSub: document.getElementById('tactical-picker-sub'),
+      tacticalPickerGrid: document.getElementById('tactical-picker-grid'),
+      closePickerBtn: document.getElementById('btn-close-picker'),
       tomeHp: document.getElementById('tome-hp'),
       hpCur: document.getElementById('hud-hp-cur'),
       hpMax: document.getElementById('hud-hp-max'),
@@ -144,6 +163,7 @@ export class HUD {
       mpMax: document.getElementById('hud-mp-max'),
       xpFill: document.getElementById('hud-xp-fill'),
       xpText: document.getElementById('hud-xp-text'),
+      belt: document.querySelector('.belt'),
       hpCount: document.getElementById('belt-hp-count'),
       mpCount: document.getElementById('belt-mp-count'),
       hpSlot: document.getElementById('belt-slot-1'),
@@ -156,6 +176,10 @@ export class HUD {
       key6: document.getElementById('belt-key-6'),
       key7: document.getElementById('belt-key-7'),
       key8: document.getElementById('belt-key-8'),
+      key9: document.getElementById('belt-key-9'),
+      key10: document.getElementById('belt-key-10'),
+      key11: document.getElementById('belt-key-11'),
+      key12: document.getElementById('belt-key-12'),
       slot3: document.getElementById('belt-slot-3'),
       slot3Icon: document.getElementById('belt-slot3-icon'),
       slot3Tag: document.getElementById('belt-slot3-tag'),
@@ -174,18 +198,38 @@ export class HUD {
       slot8: document.getElementById('belt-slot-8'),
       slot8Icon: document.getElementById('belt-slot8-icon'),
       slot8Tag: document.getElementById('belt-slot8-tag'),
+      slot9: document.getElementById('belt-slot-9'),
+      slot9Icon: document.getElementById('belt-slot9-icon'),
+      slot9Tag: document.getElementById('belt-slot9-tag'),
+      slot10: document.getElementById('belt-slot-10'),
+      slot10Icon: document.getElementById('belt-slot10-icon'),
+      slot10Tag: document.getElementById('belt-slot10-tag'),
+      slot11: document.getElementById('belt-slot-11'),
+      slot11Icon: document.getElementById('belt-slot11-icon'),
+      slot11Tag: document.getElementById('belt-slot11-tag'),
+      slot12: document.getElementById('belt-slot-12'),
+      slot12Icon: document.getElementById('belt-slot12-icon'),
+      slot12Tag: document.getElementById('belt-slot12-tag'),
       cd3: document.getElementById('belt-cd-3'),
       cd4: document.getElementById('belt-cd-4'),
       cd5: document.getElementById('belt-cd-5'),
       cd6: document.getElementById('belt-cd-6'),
       cd7: document.getElementById('belt-cd-7'),
       cd8: document.getElementById('belt-cd-8'),
+      cd9: document.getElementById('belt-cd-9'),
+      cd10: document.getElementById('belt-cd-10'),
+      cd11: document.getElementById('belt-cd-11'),
+      cd12: document.getElementById('belt-cd-12'),
       lock3: document.getElementById('belt-lock-3'),
       lock4: document.getElementById('belt-lock-4'),
       lock5: document.getElementById('belt-lock-5'),
       lock6: document.getElementById('belt-lock-6'),
       lock7: document.getElementById('belt-lock-7'),
       lock8: document.getElementById('belt-lock-8'),
+      lock9: document.getElementById('belt-lock-9'),
+      lock10: document.getElementById('belt-lock-10'),
+      lock11: document.getElementById('belt-lock-11'),
+      lock12: document.getElementById('belt-lock-12'),
       controlsStrip: document.getElementById('controls-strip'),
       logList: document.getElementById('combat-log'),
       roomPlaque: document.getElementById('room-plaque'),
@@ -389,7 +433,33 @@ export class HUD {
     document.getElementById('belt-slot-6').addEventListener('click', () => callbacks.onCastSlot6());
     document.getElementById('belt-slot-7').addEventListener('click', () => callbacks.onCastSlot7());
     document.getElementById('belt-slot-8').addEventListener('click', () => callbacks.onCastSlot8());
+    document.getElementById('belt-slot-9').addEventListener('click', () => callbacks.onCastSlot9 && callbacks.onCastSlot9());
+    document.getElementById('belt-slot-10').addEventListener('click', () => callbacks.onCastSlot10 && callbacks.onCastSlot10());
+    document.getElementById('belt-slot-11').addEventListener('click', () => callbacks.onCastSlot11 && callbacks.onCastSlot11());
+    document.getElementById('belt-slot-12').addEventListener('click', () => callbacks.onCastSlot12 && callbacks.onCastSlot12());
     document.getElementById('belt-slot-e').addEventListener('click', () => callbacks.onInteract());
+
+    if (this.el.tacticalCancelBtn) {
+      this.el.tacticalCancelBtn.addEventListener('click', () => {
+        if (this.callbacks.onCancelTactical) this.callbacks.onCancelTactical();
+      });
+    }
+    if (this.el.closePickerBtn) {
+      this.el.closePickerBtn.addEventListener('click', () => {
+        if (this._tacticalPickerCancel) this._tacticalPickerCancel();
+      });
+    }
+    if (this.el.tacticalPicker) {
+      this.el.tacticalPicker.addEventListener('click', (e) => {
+        if (e.target === this.el.tacticalPicker && this._tacticalPickerCancel) {
+          this._tacticalPickerCancel();
+        }
+      });
+      this.el.tacticalPicker.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        if (this._tacticalPickerCancel) this._tacticalPickerCancel();
+      });
+    }
   }
 
   renderHeroOptions(heroes, assets, activeHeroId) {
@@ -546,12 +616,16 @@ export class HUD {
       '6': { slot: this.el.slot6, icon: this.el.slot6Icon, tag: this.el.slot6Tag },
       '7': { slot: this.el.slot7, icon: this.el.slot7Icon, tag: this.el.slot7Tag },
       '8': { slot: this.el.slot8, icon: this.el.slot8Icon, tag: this.el.slot8Tag },
+      '9': { slot: this.el.slot9, icon: this.el.slot9Icon, tag: this.el.slot9Tag },
+      '10': { slot: this.el.slot10, icon: this.el.slot10Icon, tag: this.el.slot10Tag },
+      '11': { slot: this.el.slot11, icon: this.el.slot11Icon, tag: this.el.slot11Tag },
+      '12': { slot: this.el.slot12, icon: this.el.slot12Icon, tag: this.el.slot12Tag },
     };
 
     const configuredNums = new Set();
     for (const cfg of hero.hotbarSlots || []) {
       const dom = slotDomMap[cfg.slotNum];
-      if (!dom) continue;
+      if (!dom || !dom.slot) continue;
       configuredNums.add(cfg.slotNum);
       dom.slot.classList.remove('hidden');
       dom.slot.dataset.baseTitle = cfg.title.replace(/\s*\(\d+\)\s*$/, '');
@@ -559,9 +633,12 @@ export class HUD {
       dom.tag.textContent = cfg.label;
     }
     for (const [num, dom] of Object.entries(slotDomMap)) {
-      if (!configuredNums.has(num)) {
+      if (!configuredNums.has(num) && dom.slot) {
         dom.slot.classList.add('hidden');
       }
+    }
+    if (this.el.belt) {
+      this.el.belt.classList.toggle('belt--expanded', configuredNums.size > 6);
     }
 
     this.el.hpSlot.dataset.baseTitle = 'Drink Health Potion';
@@ -685,8 +762,10 @@ export class HUD {
     companion = null,
     familiar = null,
     familiarCooldown = 0,
-    summons = null
+    summons = null,
+    aberration = null
   ) {
+    this._lastAberration = aberration;
     if (!this._prev) this._prev = {};
     const prev = this._prev;
 
@@ -954,8 +1033,11 @@ export class HUD {
       const slotEl = this.el[`slot${key}`];
       const cdEl = this.el[`cd${key}`];
       const lockEl = this.el[`lock${key}`];
+      if (!slotEl || !cdEl) continue;
       const cdVal = cfg.cooldownKey ? player.getCooldown(cfg.cooldownKey) : 0;
-      const active = cfg.activeKey ? player.isStateActive(cfg.activeKey, companion, summons) : false;
+      const active = cfg.activeKey
+        ? player.isStateActive(cfg.activeKey, companion, summons, this._lastAberration || null)
+        : false;
       this._syncCooldown(key, slotEl, cdEl, cdVal, active);
       const unlocked = cfg.abilityId ? player.isAbilityUnlocked(cfg.abilityId) : true;
       const reqLvl = cfg.abilityId ? player.getAbilityUnlockLevel(cfg.abilityId) : 1;
@@ -1538,6 +1620,10 @@ export class HUD {
       { id: 'slot6', slot: this.el.slot6, keyEl: this.el.key6 },
       { id: 'slot7', slot: this.el.slot7, keyEl: this.el.key7 },
       { id: 'slot8', slot: this.el.slot8, keyEl: this.el.key8 },
+      { id: 'slot9', slot: this.el.slot9, keyEl: this.el.key9 },
+      { id: 'slot10', slot: this.el.slot10, keyEl: this.el.key10 },
+      { id: 'slot11', slot: this.el.slot11, keyEl: this.el.key11 },
+      { id: 'slot12', slot: this.el.slot12, keyEl: this.el.key12 },
     ];
     for (const item of slotEls) {
       const code = this._hotbarBinds[item.id];
@@ -1841,6 +1927,117 @@ export class HUD {
     return Boolean(this.el.restModal && !this.el.restModal.classList.contains('hidden'));
   }
 
+  showTacticalBanner(title, subtitle = 'Left-Click to Cast · Right-Click / Esc to Cancel') {
+    if (!this.el.tacticalBanner) return;
+    if (this.el.tacticalBannerTitle) this.el.tacticalBannerTitle.textContent = title || 'Tactical Cast';
+    if (this.el.tacticalBannerSub) this.el.tacticalBannerSub.textContent = subtitle;
+    this.el.tacticalBanner.classList.remove('hidden');
+  }
+
+  hideTacticalBanner() {
+    if (this.el.tacticalBanner) {
+      this.el.tacticalBanner.classList.add('hidden');
+    }
+  }
+
+  openTacticalPicker({ kicker, title, subtitle, options = [], onSelect, onCancel }) {
+    if (!this.el.tacticalPicker || !this.el.tacticalPickerGrid) return;
+    this._tacticalPickerOptions = options;
+    this._tacticalPickerSelect = onSelect || null;
+    this._tacticalPickerCancel = onCancel || null;
+
+    if (this.el.tacticalPickerKicker) {
+      this.el.tacticalPickerKicker.textContent = kicker || 'TACTICAL PAUSE · CHOOSE FORM';
+    }
+    if (this.el.tacticalPickerTitle) {
+      this.el.tacticalPickerTitle.textContent = title || 'Choose Form';
+    }
+    if (this.el.tacticalPickerSub) {
+      this.el.tacticalPickerSub.textContent =
+        subtitle || 'Click a card or press its number key · Right-Click or Esc to cancel.';
+    }
+
+    this.el.tacticalPickerGrid.innerHTML = '';
+    options.forEach((opt, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      const toneClass =
+        opt.kind === 'revert'
+          ? 'tactical-option-card--revert'
+          : opt.tone === 'nature'
+            ? 'tactical-option-card--nature'
+            : '';
+      btn.className = `tactical-option-card ${toneClass}`.trim();
+      btn.disabled = Boolean(opt.disabled);
+
+      const keyNum = opt.hotkey || String(idx + 1);
+      if (opt.kind === 'revert') {
+        btn.innerHTML = `
+          <div>
+            <div class="tactical-option-title">${opt.title}</div>
+            <div class="tactical-option-desc">${opt.desc || ''}</div>
+          </div>
+          <span class="tactical-option-cost">${opt.cost || 'Free'} · [${keyNum}]</span>
+        `;
+      } else {
+        const imgHtml = opt.iconPath
+          ? `<img class="tactical-option-token" src="${opt.iconPath}" alt="${opt.title}" />`
+          : '';
+        btn.innerHTML = `
+          <span class="tactical-option-key">${keyNum}</span>
+          <div class="tactical-option-top">
+            ${imgHtml}
+            <div>
+              <div class="tactical-option-title">${opt.title}</div>
+              ${opt.tag ? `<div class="tactical-option-tag">${opt.tag}</div>` : ''}
+              ${opt.cost ? `<span class="tactical-option-cost">${opt.cost}</span>` : ''}
+            </div>
+          </div>
+          <p class="tactical-option-desc">${opt.desc || ''}</p>
+        `;
+      }
+
+      btn.addEventListener('click', () => {
+        if (btn.disabled) return;
+        const cb = this._tacticalPickerSelect;
+        this.closeTacticalPicker();
+        if (cb) cb(opt.id);
+      });
+      this.el.tacticalPickerGrid.appendChild(btn);
+    });
+
+    this.toggleHeroModal(false);
+    this.toggleSheetModal(false);
+    this.closeBookModal();
+    this.closeShopModal();
+    this.closeKeybindsModal();
+    this.closeRestModal();
+    this.el.tacticalPicker.classList.remove('hidden');
+  }
+
+  selectTacticalPickerIndex(index) {
+    if (!this.isTacticalPickerOpen() || !this._tacticalPickerOptions) return false;
+    const opt = this._tacticalPickerOptions[index];
+    if (!opt || opt.disabled) return false;
+    const cb = this._tacticalPickerSelect;
+    this.closeTacticalPicker();
+    if (cb) cb(opt.id);
+    return true;
+  }
+
+  closeTacticalPicker() {
+    if (this.el.tacticalPicker) {
+      this.el.tacticalPicker.classList.add('hidden');
+    }
+    this._tacticalPickerOptions = null;
+    this._tacticalPickerSelect = null;
+    this._tacticalPickerCancel = null;
+  }
+
+  isTacticalPickerOpen() {
+    return Boolean(this.el.tacticalPicker && !this.el.tacticalPicker.classList.contains('hidden'));
+  }
+
   isAnyModalOpen() {
     return (
       this.isHeroModalOpen() ||
@@ -1850,7 +2047,8 @@ export class HUD {
       this.isShopModalOpen() ||
       this.isKeybindsModalOpen() ||
       this.isRestModalOpen() ||
-      this.isCutsceneOpen()
+      this.isCutsceneOpen() ||
+      this.isTacticalPickerOpen()
     );
   }
 }

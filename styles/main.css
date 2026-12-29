@@ -553,10 +553,10 @@ kbd {
    -------------------------------------------------------------------------- */
 .hud-bar {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.24fr) auto minmax(0, 0.86fr);
   align-items: center;
-  gap: 14px;
-  padding: 6px 14px;
+  gap: 12px;
+  padding: 6px 12px;
   background:
     linear-gradient(180deg, #241e1a 0%, #151210 38%, #100d0b 100%);
   border-top: 2px solid var(--border-iron);
@@ -4493,6 +4493,298 @@ kbd {
   font-size: 0.98rem;
   line-height: 1.42;
 }
+
+/* ==========================================================================
+   Expanded 12-Slot Programmable Belt, New Spell Icons & Tactical Pause UI
+   ========================================================================== */
+.belt--expanded {
+  gap: 2px;
+}
+
+.belt--expanded .belt-slot {
+  width: 36px;
+  height: 46px;
+}
+
+.belt--expanded .slot-tag {
+  font-size: 0.5rem;
+}
+
+.belt--expanded .slot-key {
+  font-size: 0.54rem;
+  top: 3px;
+  left: 4px;
+}
+
+.belt--expanded .slot-lock {
+  font-size: 0.54rem;
+}
+
+/* Corval's 4 New Dark-Purple Tenebris Spell Icons */
+.skill-icon--whispers {
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='8' fill='%23160a22'/><path d='M12 32 C18 22, 26 22, 32 32 C38 42, 46 42, 52 32' stroke='%23d49bff' stroke-width='3.5' fill='none' stroke-linecap='round'/><path d='M14 22 C24 14, 40 14, 50 22' stroke='%239b4dff' stroke-width='2.6' fill='none' stroke-linecap='round' opacity='0.82'/><path d='M14 42 C24 50, 40 50, 50 42' stroke='%239b4dff' stroke-width='2.6' fill='none' stroke-linecap='round' opacity='0.82'/><circle cx='32' cy='32' r='6.5' fill='%233d1266' stroke='%23f2dcff' stroke-width='2.2'/><circle cx='32' cy='32' r='2.4' fill='%23ffffff'/></svg>");
+  background-size: cover;
+}
+
+.skill-icon--barbs {
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='8' fill='%23170d24'/><path d='M13 51 L31 33 L24 26 L51 13 L38 40 L31 33 Z' fill='%23c8d4f2' stroke='%23e8b8ff' stroke-width='2.2' stroke-linejoin='round'/><path d='M17 18 L27 28 M46 46 L36 36' stroke='%23a65dff' stroke-width='2.8' stroke-linecap='round'/><circle cx='49' cy='15' r='3.6' fill='%23ffffff'/></svg>");
+  background-size: cover;
+}
+
+.skill-icon--hadar {
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='8' fill='%230d0614'/><circle cx='32' cy='32' r='17' fill='%2306020a' stroke='%239a42f5' stroke-width='3'/><path d='M32 10 C37 18, 28 22, 32 32 M54 32 C46 37, 42 28, 32 32 M32 54 C27 46, 36 42, 32 32 M10 32 C18 27, 22 36, 32 32 M16 16 C24 20, 24 26, 32 32 M48 48 C40 44, 40 38, 32 32 M48 16 C40 22, 38 26, 32 32 M16 48 C24 42, 26 38, 32 32' stroke='%23b568ff' stroke-width='2.6' fill='none' stroke-linecap='round'/><circle cx='27' cy='29' r='2.3' fill='%23ff5277'/><circle cx='37' cy='34' r='2.3' fill='%23ff5277'/></svg>");
+  background-size: cover;
+}
+
+.skill-icon--aberration {
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='8' fill='%2316071c'/><path d='M10 32 Q32 12 54 32 Q32 52 10 32 Z' fill='%232c0d3d' stroke='%23d078ff' stroke-width='2.8'/><circle cx='32' cy='32' r='9' fill='%23a61e3e' stroke='%23ffd0dc' stroke-width='2'/><ellipse cx='32' cy='32' rx='2.8' ry='7.5' fill='%230b020c'/><path d='M18 15 L23 22 M46 15 L41 22 M18 49 L23 42 M46 49 L41 42' stroke='%239b4cff' stroke-width='2.4' stroke-linecap='round'/></svg>");
+  background-size: cover;
+}
+
+/* Solana's Unified Tactical Wild Shape Icon */
+.skill-icon--wildshape {
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='8' fill='%23102015'/><circle cx='32' cy='32' r='21' fill='none' stroke='%2388e67e' stroke-width='2.5' stroke-dasharray='6 3'/><path d='M32 14 C38 22, 43 28, 42 38 C41 45, 37 50, 32 50 C27 50, 23 45, 22 38 C21 28, 26 22, 32 14 Z' fill='%23ff8828' fill-opacity='0.72'/><path d='M18 44 C18 32, 27 25, 34 25 C41 25, 46 31, 46 39' stroke='%238ef588' stroke-width='4' fill='none' stroke-linecap='round'/><circle cx='25' cy='23' r='4.2' fill='%23e8f8b8'/><circle cx='39' cy='23' r='4.2' fill='%23e8f8b8'/><circle cx='32' cy='36' r='6.5' fill='%232e7d42' stroke='%23d4ffc8' stroke-width='2'/></svg>");
+  background-size: cover;
+}
+
+/* Tactical Pause Cast Banner */
+.tactical-banner {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 26;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 14px;
+  border: 1px solid rgba(196, 138, 255, 0.72);
+  border-radius: 6px;
+  background: linear-gradient(180deg, rgba(28, 18, 42, 0.94), rgba(14, 10, 22, 0.95));
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.78), 0 0 18px rgba(154, 82, 240, 0.35);
+  pointer-events: auto;
+  white-space: nowrap;
+}
+
+.tactical-pause-pill {
+  padding: 2px 7px;
+  border-radius: 3px;
+  background: rgba(168, 88, 248, 0.28);
+  border: 1px solid rgba(214, 166, 255, 0.65);
+  font-family: var(--font-display);
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #f0dcff;
+}
+
+.tactical-banner-title {
+  font-family: var(--font-display);
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #f4e2b8;
+  letter-spacing: 0.04em;
+}
+
+.tactical-banner-sub {
+  font-size: 0.76rem;
+  color: #c8bdd8;
+}
+
+.tactical-cancel-btn {
+  padding: 3px 9px;
+  border: 1px solid rgba(235, 130, 120, 0.55);
+  border-radius: 4px;
+  background: rgba(84, 24, 24, 0.78);
+  color: #ffd6d0;
+  font-family: var(--font-display);
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.tactical-cancel-btn:hover {
+  background: rgba(124, 34, 34, 0.9);
+  border-color: rgba(255, 168, 158, 0.85);
+}
+
+/* Tactical Form Picker Modal (Summon Aberration / Wild Shape) */
+.tactical-picker {
+  position: absolute;
+  inset: 0;
+  z-index: 28;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(8, 6, 14, 0.64);
+  backdrop-filter: blur(2px);
+  padding: 18px;
+}
+
+.tactical-picker-card {
+  width: min(760px, 94%);
+  max-height: 82vh;
+  overflow-y: auto;
+  padding: 18px 20px 20px;
+  border: 1px solid rgba(206, 162, 92, 0.62);
+  border-radius: 8px;
+  background: linear-gradient(180deg, rgba(28, 22, 34, 0.97), rgba(14, 11, 18, 0.98));
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.86), 0 0 28px rgba(138, 72, 220, 0.24);
+}
+
+.tactical-picker-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid rgba(196, 156, 88, 0.24);
+  padding-bottom: 10px;
+}
+
+.tactical-picker-kicker {
+  font-family: var(--font-display);
+  font-size: 0.68rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #c89eff;
+  margin-bottom: 3px;
+}
+
+.tactical-picker-header h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  color: #f4dc9e;
+}
+
+.tactical-picker-sub {
+  margin: 3px 0 0;
+  font-size: 0.8rem;
+  color: #b8b0c4;
+}
+
+.tactical-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 10px;
+}
+
+.tactical-option-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  text-align: left;
+  border: 1px solid rgba(188, 150, 92, 0.36);
+  border-radius: 6px;
+  background: linear-gradient(180deg, rgba(38, 30, 48, 0.9), rgba(20, 16, 26, 0.95));
+  color: #e8e0d2;
+  cursor: pointer;
+  transition: transform 0.1s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.tactical-option-card:hover:not(:disabled) {
+  transform: translateY(-2px);
+  border-color: rgba(216, 168, 255, 0.85);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.62), 0 0 14px rgba(154, 86, 240, 0.32);
+}
+
+.tactical-option-card--nature:hover:not(:disabled) {
+  border-color: rgba(146, 240, 140, 0.88);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.62), 0 0 14px rgba(96, 212, 102, 0.32);
+}
+
+.tactical-option-card--revert {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  border-color: rgba(140, 224, 152, 0.62);
+  background: linear-gradient(90deg, rgba(24, 52, 32, 0.92), rgba(16, 30, 22, 0.94));
+  padding: 10px 14px;
+}
+
+.tactical-option-card:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+  filter: grayscale(0.45);
+}
+
+.tactical-option-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tactical-option-token {
+  width: 50px;
+  height: 50px;
+  object-fit: contain;
+  border-radius: 6px;
+  background: radial-gradient(circle, rgba(120, 74, 184, 0.28), rgba(10, 8, 16, 0.72));
+  border: 1px solid rgba(206, 168, 104, 0.32);
+  padding: 3px;
+  flex-shrink: 0;
+}
+
+.tactical-option-title {
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #f6e2b4;
+  line-height: 1.15;
+  padding-right: 26px;
+}
+
+.tactical-option-tag {
+  font-size: 0.72rem;
+  color: #caa6ff;
+  margin-top: 2px;
+}
+
+.tactical-option-card--nature .tactical-option-tag {
+  color: #9bf2a4;
+}
+
+.tactical-option-cost {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: rgba(16, 12, 24, 0.8);
+  border: 1px solid rgba(206, 168, 104, 0.34);
+  font-size: 0.68rem;
+  color: #f2cf82;
+}
+
+.tactical-option-desc {
+  margin: 0;
+  font-size: 0.76rem;
+  line-height: 1.38;
+  color: #cfc6da;
+}
+
+.tactical-option-key {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  min-width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 3px;
+  border: 1px solid rgba(214, 178, 118, 0.45);
+  background: rgba(12, 10, 18, 0.85);
+  font-family: var(--font-display);
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #f2d590;
+}
+
 
 
 

@@ -28,6 +28,19 @@ export class Input {
     return this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
   }
 
+  clearMoveKeys() {
+    this.keys.delete('KeyW');
+    this.keys.delete('KeyA');
+    this.keys.delete('KeyS');
+    this.keys.delete('KeyD');
+    this.keys.delete('ArrowUp');
+    this.keys.delete('ArrowDown');
+    this.keys.delete('ArrowLeft');
+    this.keys.delete('ArrowRight');
+    this.mouse.down = false;
+    this.panDragging = false;
+  }
+
   _bindEvents() {
     window.addEventListener('keydown', (e) => {
       const code = e.code;

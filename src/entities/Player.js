@@ -192,6 +192,10 @@ export class Player {
     return this.hiddenStepTimer > 0 && !this.isIncapacitated;
   }
 
+  get hasSilveryAdvantage() {
+    return (this.silveryAdvTimer || 0) > 0 && !this.isIncapacitated;
+  }
+
   get isStealthed() {
     return this.isHiddenStep;
   }
@@ -219,9 +223,10 @@ export class Player {
     }
   }
 
-  isStateActive(activeKey, companion = null, summons = null) {
+  isStateActive(activeKey, companion = null, summons = null, aberration = null) {
     if (!activeKey) return false;
     if (activeKey === 'k9Active') return Boolean(companion && !companion.dead);
+    if (activeKey === 'aberrationActive') return Boolean(aberration && !aberration.dead);
     if (activeKey === 'raptorsActive') {
       return Boolean(Array.isArray(summons) && summons.some((s) => !s.dead));
     }
@@ -320,6 +325,7 @@ export class Player {
       if (this.wellFedTimer === 0) this.wellFedMaxDuration = 0;
     }
     if (this.metamagicTimer > 0) this.metamagicTimer = Math.max(0, this.metamagicTimer - dt);
+    if (this.silveryAdvTimer > 0) this.silveryAdvTimer = Math.max(0, this.silveryAdvTimer - dt);
     if (this.mountedTimer > 0) this.mountedTimer = Math.max(0, this.mountedTimer - dt);
     if (this.castFlash > 0) this.castFlash = Math.max(0, this.castFlash - dt);
     if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt);
@@ -462,15 +468,31 @@ export class Player {
     return this._collides(cx, cy, map);
   }
 
+  consumeSilveryAdvantage() {
+    if ((this.silveryAdvTimer || 0) > 0) {
+      this.silveryAdvTimer = 0;
+      return true;
+    }
+    return false;
+  }
+
   rollDamage() {
     const base =
       this.minDamage + Math.floor(Math.random() * (this.maxDamage - this.minDamage + 1));
+    if (this.consumeSilveryAdvantage()) {
+      return {
+        amount: Math.round(base * 1.92),
+        crit: true,
+        silveryAdv: true,
+      };
+    }
     const baseCrit = this.hero.stats.baseCrit ?? 0.18;
     const critChance = Math.min(0.45, baseCrit + (this.level - 1) * 0.02);
     const crit = Math.random() < critChance;
     return {
       amount: crit ? Math.round(base * 1.6) : base,
       crit,
+      silveryAdv: false,
     };
   }
 

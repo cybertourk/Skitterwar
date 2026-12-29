@@ -85,6 +85,8 @@ export class Enemy {
     this.burnTickTimer = 0;
     this.burnDamage = 0;
     this.staggerTimer = 0; // Brief stagger from Telekinetic Shove / Protective Wings / Double Tap / Seismic Stomp
+    this.fleeTimer = 0; // Forced terror flee from Corval's Dissonant Whispers
+    this.silveryBarbsTimer = 0; // Fumbled curse from Silvery Barbs (-40% dmg & slower attacks)
     this.alerted = false;
     this.dead = false;
     this.animPhase = Math.random() * Math.PI * 2;
@@ -119,6 +121,14 @@ export class Enemy {
     return this.burnTimer > 0;
   }
 
+  get isFeared() {
+    return this.fleeTimer > 0;
+  }
+
+  get isSilveryBarbed() {
+    return this.silveryBarbsTimer > 0;
+  }
+
   applyMindSliver(duration = 4.5) {
     if (this.dead) return;
     this.mindSliverTimer = Math.max(this.mindSliverTimer, duration);
@@ -140,6 +150,18 @@ export class Enemy {
     this.burnTimer = Math.max(this.burnTimer, duration);
     this.burnDamage = Math.max(this.burnDamage, tickDamage);
     if (this.burnTickTimer <= 0) this.burnTickTimer = 0.65;
+  }
+
+  applyFear(duration = 2.6) {
+    if (this.dead) return;
+    this.fleeTimer = Math.max(this.fleeTimer, duration);
+    this.path = [];
+    this.alerted = true;
+  }
+
+  applySilveryBarbs(duration = 5.5) {
+    if (this.dead) return;
+    this.silveryBarbsTimer = Math.max(this.silveryBarbsTimer, duration);
   }
 
   applyStagger(duration = 0.55) {
@@ -347,6 +369,8 @@ export class Enemy {
       this.burnTimer = Math.max(0, this.burnTimer - dt);
       if (this.burnTimer === 0) this.burnDamage = 0;
     }
+    if (this.fleeTimer > 0) this.fleeTimer = Math.max(0, this.fleeTimer - dt);
+    if (this.silveryBarbsTimer > 0) this.silveryBarbsTimer = Math.max(0, this.silveryBarbsTimer - dt);
     if (this.staggerTimer > 0) {
       this.staggerTimer = Math.max(0, this.staggerTimer - dt);
       return;
@@ -358,6 +382,21 @@ export class Enemy {
 
     if (player.dead || player.dying) return;
 
+    // Dissonant Whispers Fear: flee away from the caster in panic
+    if (this.fleeTimer > 0) {
+      const fdx = this.x - player.x;
+      const fdy = this.y - player.y;
+      const fdist = Math.hypot(fdx, fdy) || 1;
+      const awayX = fdx / fdist;
+      const awayY = fdy / fdist;
+      const moved = this._moveToward(this.x + awayX * 2.2, this.y + awayY * 2.2, dt * 1.08, map);
+      if (!moved) {
+        // Slide perpendicular along wall if cornered
+        this._moveToward(this.x - awayY * 1.6, this.y + awayX * 1.6, dt, map);
+      }
+      return;
+    }
+
     const tileVisible =
       map.inBounds(Math.floor(this.x), Math.floor(this.y)) &&
       map.visible[map.idx(Math.floor(this.x), Math.floor(this.y))] === 1;
@@ -365,7 +404,7 @@ export class Enemy {
     const playerStealthed = Boolean(player.isStealthed);
     const dPlayer = playerStealthed ? Infinity : Math.hypot(player.x - this.x, player.y - this.y);
 
-    // Find closest active friendly combat ally (K-9 or Solana's conjured Velociraptors)
+    // Find closest active friendly combat ally (K-9, Aberration, or Solana's conjured Deinonychus)
     let bestAlly = null;
     let dAlly = Infinity;
     if (companion && !companion.dead) {
@@ -402,15 +441,15 @@ export class Enemy {
       this._navigateAroundObstacles(target.x, target.y, dt, map);
     } else if (this.attackCooldown <= 0) {
       this.facingAngle = Math.atan2(dy, dx);
-      this.attackCooldown = this.isEnraged
-        ? this.attackCooldownMax * 0.85
-        : this.attackCooldownMax;
+      const baseCd = this.isEnraged ? this.attackCooldownMax * 0.85 : this.attackCooldownMax;
+      this.attackCooldown = this.isSilveryBarbed ? baseCd * 1.35 : baseCd;
 
       const attackType = this.nextAttackType;
       this.nextAttackType = attackType === 'bite' ? 'tail' : 'bite';
 
       const range = attackType === 'bite' ? this.biteDamage : this.tailDamage;
-      const dmg = range[0] + Math.floor(Math.random() * (range[1] - range[0] + 1));
+      const rawDmg = range[0] + Math.floor(Math.random() * (range[1] - range[0] + 1));
+      const dmg = this.isSilveryBarbed ? Math.max(1, Math.round(rawDmg * 0.6)) : rawDmg;
 
       if (focusAlly && onAttackCompanion) {
         onAttackCompanion(this, bestAlly, { damage: dmg, attackType });
