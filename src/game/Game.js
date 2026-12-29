@@ -88,6 +88,8 @@ export class Game {
 
     this.hotbarBinds = this._loadHotbarBinds();
 
+    this.restTransition = null;
+
     this.hud = new HUD({
       onNewRun: () => this.startNewRun(this.selectedHeroId, false),
       onResurrect: () => this.resurrectWithOrrin(),
@@ -97,6 +99,7 @@ export class Game {
       onOpenKeybinds: () => this.openKeybindsModal(),
       onToggleFamiliar: () => this.toggleFamiliar(),
       onRest: () => this.restAtCamp(),
+      onConfirmRest: () => this.confirmRest(),
       onUseHpPotion: () => this.useHealthPotion(),
       onUseMpPotion: () => this.useManaPotion(),
       onCastSlot3: () => this.castSlot3(),
@@ -195,6 +198,7 @@ export class Game {
     this.nests = [];
     this.loot = [];
     this.orrinNpc = null;
+    this.restTransition = null;
     this._lastKillerName = '';
     this.usedRoomNames = new Set();
     this.usedTomeIds = new Set();
@@ -204,6 +208,7 @@ export class Game {
     this.hud.closeBookModal();
     this.hud.closeRiddleModal();
     this.hud.closeShopModal();
+    this.hud.closeRestModal();
     this.hud.toggleSheetModal(false);
     this.hud.clearLog();
     this.hud.setActiveHero(this.player.hero, this.assets);
@@ -370,6 +375,19 @@ export class Game {
       return;
     }
 
+    if (this.restTransition) {
+      return;
+    }
+
+    if (this.hud.isRestModalOpen()) {
+      if (code === 'Enter' || code === 'NumpadEnter') {
+        this.confirmRest();
+      } else if (code === 'Escape' || code === 'KeyR') {
+        this.hud.closeRestModal();
+      }
+      return;
+    }
+
     if (code === 'Escape') {
       this.hud.toggleHeroModal(false);
       this.hud.toggleSheetModal(false);
@@ -378,6 +396,7 @@ export class Game {
       this.hud.closeRiddleModal();
       this.hud.closeShopModal();
       this.hud.closeKeybindsModal();
+      this.hud.closeRestModal();
       return;
     }
 
@@ -782,8 +801,30 @@ export class Game {
     }
   }
 
+  _hasNearbyRestThreat() {
+    return this.enemies.some((e) => {
+      if (e.dead) return false;
+      const ex = Math.floor(e.x);
+      const ey = Math.floor(e.y);
+      if (this.map.inBounds(ex, ey) && this.map.visible[this.map.idx(ex, ey)]) return true;
+      const dist = Math.hypot(e.x - this.player.x, e.y - this.player.y);
+      return e.alerted && dist <= 8.5;
+    });
+  }
+
+  _needsShortRest() {
+    if (!this.player) return false;
+    const needsHp = this.player.hp < this.player.maxHp;
+    const needsMp = this.player.mp < this.player.maxMp;
+    const needsSp = this.player.maxSp > 0 && this.player.sp < this.player.maxSp;
+    const util = this.player.hero && this.player.hero.utility;
+    const isChef = Boolean(util && util.kind === 'chef_treat');
+    const needsChefMeal = isChef && this.player.tempHp <= 0;
+    return needsHp || needsMp || needsSp || needsChefMeal;
+  }
+
   restAtCamp() {
-    if (this.player.isIncapacitated) return;
+    if (this.player.isIncapacitated || this.restTransition || this.hud.isAnyModalOpen()) return;
     if (this.player.rations <= 0) {
       this.hud.log(
         'No rations left! Search provision rooms or defeat constructs to find Travel Rations.',
@@ -793,16 +834,7 @@ export class Game {
       return;
     }
 
-    const nearbyThreat = this.enemies.some((e) => {
-      if (e.dead) return false;
-      const ex = Math.floor(e.x);
-      const ey = Math.floor(e.y);
-      if (this.map.inBounds(ex, ey) && this.map.visible[this.map.idx(ex, ey)]) return true;
-      const dist = Math.hypot(e.x - this.player.x, e.y - this.player.y);
-      return e.alerted && dist <= 8.5;
-    });
-
-    if (nearbyThreat) {
+    if (this._hasNearbyRestThreat()) {
       this.hud.log(
         'Cannot rest while constructs are nearby! Clear the room or shut a door first.',
         'danger'
@@ -811,12 +843,45 @@ export class Game {
       return;
     }
 
-    const res = this.player.restWithRation();
-    if (!res) return;
-    if (res.alreadyFull) {
+    if (!this._needsShortRest()) {
       this.hud.log('You are already fully rested.', 'default');
+      this._spawnFloatingText(this.player.x, this.player.y - 0.65, 'FULLY RESTED', '#d8cba8', false);
       return;
     }
+
+    const zone =
+      (this.map && this.map.getZoneAt(this.player.tileX, this.player.tileY)) || this.currentZone;
+    const roomName = (zone && zone.name) || 'this chamber';
+    this.hud.openRestModal(roomName, this.player);
+  }
+
+  confirmRest() {
+    this.hud.closeRestModal();
+    if (!this.player || this.player.isIncapacitated || this.restTransition) return;
+    if (this.player.rations <= 0 || this._hasNearbyRestThreat() || !this._needsShortRest()) return;
+
+    const zone =
+      (this.map && this.map.getZoneAt(this.player.tileX, this.player.tileY)) || this.currentZone;
+    const roomName = (zone && zone.name) || 'Candlekeep';
+    const util = this.player.hero && this.player.hero.utility;
+    this.input.mouse.down = false;
+    this.player.path = [];
+    this.restTransition = {
+      elapsed: 0,
+      fadeOut: 0.52,
+      hold: 0.48,
+      fadeIn: 0.62,
+      applied: false,
+      result: null,
+      roomName,
+      chefMeal: Boolean(util && util.kind === 'chef_treat'),
+    };
+  }
+
+  _finishRestTransition(rt) {
+    const res = rt && rt.result;
+    this.restTransition = null;
+    if (!res || res.alreadyFull) return;
 
     this.effects.push({
       kind: 'rest_glow',
@@ -835,13 +900,13 @@ export class Game {
         true
       );
       this.hud.log(
-        `Chef Feat — Replenishing Meal: ${this.player.hero.name} cooks 1 Travel Ration with her Cook’s Utensils — HP & MP restored, plus +${res.chefMealTempHp} Temp HP and Well-Fed (60s)!`,
+        `Chef Feat — Replenishing Meal: ${this.player.hero.name} cooks 1 Travel Ration in ${rt.roomName} — HP & MP restored, plus +${res.chefMealTempHp} Temp HP and Well-Fed (60s)!`,
         'system'
       );
     } else {
       this._spawnFloatingText(this.player.x, this.player.y - 0.72, 'RESTED!', '#f4d37c', true);
       this.hud.log(
-        `You eat 1 Travel Ration and take a short rest — Health, Mana${this.player.maxSp > 0 ? ', and Sorcery Points' : ''} fully restored!`,
+        `You eat 1 Travel Ration and rest briefly in ${rt.roomName} — Health, Mana${this.player.maxSp > 0 ? ', and Sorcery Points' : ''} fully restored!`,
         'system'
       );
     }
@@ -3260,6 +3325,7 @@ export class Game {
         summons: this.summons,
         groundZones: this.groundZones,
         familiar: this.familiar,
+        restTransition: this.restTransition,
       },
       now / 1000
     );
@@ -3282,6 +3348,35 @@ export class Game {
   }
 
   _update(dt) {
+    // Play-canvas fade-to-black Short Rest transition (pauses world simulation while resting)
+    if (this.restTransition) {
+      const rt = this.restTransition;
+      rt.elapsed += dt;
+      if (!rt.applied && rt.elapsed >= rt.fadeOut) {
+        rt.applied = true;
+        rt.result = this.player.restWithRation();
+      }
+      if (rt.elapsed >= rt.fadeOut + rt.hold + rt.fadeIn) {
+        this._finishRestTransition(rt);
+      }
+      const curZone =
+        (this.map && this.map.getZoneAt(this.player.tileX, this.player.tileY)) || this.currentZone;
+      this.hud.update(
+        this.player,
+        this.map.displayName,
+        this.depth,
+        '',
+        curZone,
+        this.map,
+        this._lastKillerName,
+        this.companion,
+        this.familiar,
+        this.familiarCooldown,
+        this.summons
+      );
+      return;
+    }
+
     // Slow-death phase: play out a dramatic slow-motion collapse before presenting the Fallen/Resurrect screen
     if (this.player.dying) {
       this.player.deathTimer = Math.max(0, this.player.deathTimer - dt);

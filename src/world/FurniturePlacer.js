@@ -157,14 +157,63 @@ function canPlaceSolid(map, room, x, y, w, h, blockedCoords) {
   return keepsRoomConnected(map, room, x, y, w, h);
 }
 
-function computeFurnitureHitbox(key, x, y, w, h, offsetX, offsetY) {
+function rotateLocalBox(localBox, cx, cy, rot) {
+  const cos = Math.cos(rot || 0);
+  const sin = Math.sin(rot || 0);
+  const corners = [
+    [localBox.minX, localBox.minY],
+    [localBox.maxX, localBox.minY],
+    [localBox.minX, localBox.maxY],
+    [localBox.maxX, localBox.maxY],
+  ];
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const [lx, ly] of corners) {
+    const wx = cx + lx * cos - ly * sin;
+    const wy = cy + lx * sin + ly * cos;
+    if (wx < minX) minX = wx;
+    if (wx > maxX) maxX = wx;
+    if (wy < minY) minY = wy;
+    if (wy > maxY) maxY = wy;
+  }
+  return { minX, maxX, minY, maxY };
+}
+
+function computeFurnitureHitboxes(key, x, y, w, h, rot, offsetX, offsetY) {
+  // Curved 3x2 scribe desk: decompose into 3 tight wood segments matching the U-shaped art
+  // so characters walk cleanly around the wings, outside margins, and inside the front alcove.
+  if (key === 'desk_curved_3x2') {
+    const cx = x + w / 2 + offsetX;
+    const cy = y + h / 2 + offsetY;
+    // Local coordinates centered on the 3x2 desk (width -1.5..+1.5, height -1.0..+1.0)
+    const localSegments = [
+      { minX: -1.08, maxX: -0.60, minY: -0.48, maxY: 0.12 }, // Left wing
+      { minX: 0.60, maxX: 1.08, minY: -0.48, maxY: 0.12 },  // Right wing
+      { minX: -0.78, maxX: 0.78, minY: 0.04, maxY: 0.46 },  // Curved center bridge
+    ];
+    return localSegments.map((seg) => rotateLocalBox(seg, cx, cy, rot));
+  }
+
   let padX = 0.18;
   let padY = 0.18;
-  if (
+  if (key === 'desk_rect_2x1') {
+    // Tight inset matching the actual wooden desk top (44..351 of 400px, 19..181 of 200px)
+    if (w >= h) {
+      padX = 0.30;
+      padY = 0.24;
+    } else {
+      padX = 0.24;
+      padY = 0.30;
+    }
+  } else if (key.startsWith('chair_')) {
+    padX = 0.28;
+    padY = 0.28;
+  } else if (
     key.startsWith('barrel_') ||
     key.startsWith('crate_') ||
     key.startsWith('chest_') ||
-    key.startsWith('chair_') ||
     key.startsWith('sack_') ||
     key === 'washtub_1x1' ||
     key === 'rubble_1x1' ||
@@ -190,20 +239,36 @@ function computeFurnitureHitbox(key, x, y, w, h, offsetX, offsetY) {
       padY = 0.12;
     }
   } else if (key.startsWith('table_') || key === 'bed_base' || key === 'rubble_2x2') {
-    padX = 0.18;
-    padY = 0.18;
+    padX = 0.20;
+    padY = 0.20;
   }
 
   const minX = x + offsetX + padX;
   const maxX = x + w + offsetX - padX;
   const minY = y + offsetY + padY;
   const maxY = y + h + offsetY - padY;
-  return {
-    minX: Math.min(minX, (minX + maxX) / 2 - 0.12),
-    maxX: Math.max(maxX, (minX + maxX) / 2 + 0.12),
-    minY: Math.min(minY, (minY + maxY) / 2 - 0.12),
-    maxY: Math.max(maxY, (minY + maxY) / 2 + 0.12),
-  };
+  return [
+    {
+      minX: Math.min(minX, (minX + maxX) / 2 - 0.12),
+      maxX: Math.max(maxX, (minX + maxX) / 2 + 0.12),
+      minY: Math.min(minY, (minY + maxY) / 2 - 0.12),
+      maxY: Math.max(maxY, (minY + maxY) / 2 + 0.12),
+    },
+  ];
+}
+
+function unionHitboxes(boxes) {
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const b of boxes) {
+    if (b.minX < minX) minX = b.minX;
+    if (b.maxX > maxX) maxX = b.maxX;
+    if (b.minY < minY) minY = b.minY;
+    if (b.maxY > maxY) maxY = b.maxY;
+  }
+  return { minX, maxX, minY, maxY };
 }
 
 function placeSolid(map, room, key, x, y, w, h, rot, blockedCoords, extra = {}) {
@@ -215,6 +280,7 @@ function placeSolid(map, room, key, x, y, w, h, rot, blockedCoords, extra = {}) 
   }
   const offsetX = extra.offsetX || 0;
   const offsetY = extra.offsetY || 0;
+  const hitboxes = computeFurnitureHitboxes(key, x, y, w, h, rot, offsetX, offsetY);
   map.furniture.push({
     key,
     x,
@@ -224,7 +290,8 @@ function placeSolid(map, room, key, x, y, w, h, rot, blockedCoords, extra = {}) 
     rot,
     offsetX,
     offsetY,
-    hitbox: computeFurnitureHitbox(key, x, y, w, h, offsetX, offsetY),
+    hitbox: unionHitboxes(hitboxes),
+    hitboxes,
     layer: extra.layer || 'prop',
     solid: true,
     bedSpec: extra.bedSpec || null,

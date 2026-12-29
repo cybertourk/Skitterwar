@@ -96,12 +96,6 @@
         </div>
       </div>
 
-      <!-- Live Current Room / Hallway Plaque -->
-      <div id="room-plaque" class="room-plaque" aria-live="polite">
-        <span id="hud-room-name" class="room-plaque-name">Inner Ward Stairwell</span>
-        <span id="hud-room-note" class="room-plaque-note">Flagstone landing beneath the Emerald Door</span>
-      </div>
-
       <!-- Avowed Renown & Lost Volumes Floor Tracker -->
       <aside id="avowed-tracker" class="avowed-tracker" aria-label="Avowed mission progress">
         <div class="tracker-row">
@@ -149,13 +143,20 @@
       <!-- Optional FPS / frame-time readout (toggle with F) -->
       <div id="perf-badge" class="perf-badge hidden" aria-live="off">60 FPS · 1.0 ms</div>
 
-      <!-- Optional minimap canvas in top-right corner of viewport -->
-      <aside id="minimap-panel" class="minimap-panel" aria-label="Dungeon minimap">
-        <div class="minimap-header">
-          <span id="minimap-level-label" class="minimap-level-label">Level -1 · Lower Stacks</span>
+      <!-- Top-right stack: Automap + Current Room / Hallway Plaque tucked cleanly below -->
+      <div id="top-right-hud" class="top-right-hud">
+        <aside id="minimap-panel" class="minimap-panel" aria-label="Dungeon minimap">
+          <div class="minimap-header">
+            <span id="minimap-level-label" class="minimap-level-label">Level -1 · Lower Stacks</span>
+          </div>
+          <canvas id="minimap-canvas" width="168" height="168"></canvas>
+        </aside>
+
+        <div id="room-plaque" class="room-plaque" aria-live="polite">
+          <span id="hud-room-name" class="room-plaque-name">Inner Ward Stairwell</span>
+          <span id="hud-room-note" class="room-plaque-note">Flagstone landing beneath the Emerald Door</span>
         </div>
-        <canvas id="minimap-canvas" width="168" height="168"></canvas>
-      </aside>
+      </div>
 
       <!-- Asset / Tile Slot Inspector Drawer (toggle with G) -->
       <aside id="asset-drawer" class="asset-drawer hidden" aria-label="Loaded art assets inspector">
@@ -417,6 +418,31 @@
           <div class="keybinds-footer">
             <button id="btn-reset-keybinds" class="stone-btn" type="button">Reset Defaults (1–8)</button>
             <button id="btn-done-keybinds" class="stone-btn stone-btn--accent" type="button">Done</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Short Rest Confirmation Modal -->
+      <div id="rest-modal" class="hero-modal hidden" role="dialog" aria-modal="true" aria-labelledby="rest-modal-title">
+        <div class="hero-card-panel rest-panel">
+          <div class="hero-modal-header">
+            <div>
+              <div class="hero-kicker">SHORT REST · TRAVEL RATIONS</div>
+              <h2 id="rest-modal-title">Make Camp</h2>
+            </div>
+            <button id="btn-close-rest" class="icon-btn" type="button" aria-label="Cancel rest">✕</button>
+          </div>
+
+          <p id="rest-modal-question" class="rest-modal-question">
+            Would you like to rest in “Inner Ward Stairwell”?
+          </p>
+          <p id="rest-modal-details" class="rest-modal-details">
+            Consumes 1 Travel Ration to restore full Health, Mana, and ability cooldowns.
+          </p>
+
+          <div class="rest-modal-actions">
+            <button id="btn-cancel-rest" class="stone-btn" type="button">Cancel <kbd>Esc</kbd></button>
+            <button id="btn-confirm-rest" class="stone-btn stone-btn--accent" type="button">Rest (1 Ration) <kbd>Enter</kbd></button>
           </div>
         </div>
       </div>

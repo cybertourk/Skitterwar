@@ -523,12 +523,74 @@ export class Renderer {
     // Pass 11: Floating combat text
     this._drawFloatingTexts(ctx, floatingTexts, map, player, cam, tileSize);
 
+    // Pass 12: Play-canvas fade-to-black curtain during Short Rest
+    if (state.restTransition) {
+      this._drawRestFadeOverlay(ctx, state.restTransition, timeSec);
+    }
+
     ctx.restore();
 
     // Cached automap (only rebuilds tile grid when visibility/doors change)
     if (this.minimapCtx) {
       this._drawMinimap(map, player, enemies, visibilityVersion, companion);
     }
+  }
+
+  _drawRestFadeOverlay(ctx, rt, timeSec = 0) {
+    const fadeOut = rt.fadeOut || 0.52;
+    const hold = rt.hold || 0.48;
+    const fadeIn = rt.fadeIn || 0.62;
+    const t = rt.elapsed || 0;
+    let alpha = 0;
+    if (t < fadeOut) {
+      const p = Math.max(0, Math.min(1, t / fadeOut));
+      alpha = p * p * (3 - 2 * p);
+    } else if (t < fadeOut + hold) {
+      alpha = 1;
+    } else {
+      const p = Math.max(0, Math.min(1, (t - fadeOut - hold) / fadeIn));
+      alpha = 1 - p * p * (3 - 2 * p);
+    }
+    if (alpha <= 0.005) return;
+
+    const w = this.width;
+    const h = this.height;
+    ctx.save();
+    ctx.fillStyle = `rgba(5, 4, 6, ${(alpha * 0.96).toFixed(3)})`;
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle warm candlelight glow + restful caption at peak fade
+    if (alpha > 0.35) {
+      const textAlpha = Math.max(0, Math.min(1, (alpha - 0.35) / 0.55));
+      const flicker = 0.94 + Math.sin(timeSec * 8) * 0.06;
+      const rad = Math.min(w, h) * 0.32;
+      const glow = ctx.createRadialGradient(w / 2, h / 2, 12, w / 2, h / 2, rad);
+      glow.addColorStop(0, `rgba(244, 190, 96, ${(0.12 * textAlpha * flicker).toFixed(3)})`);
+      glow.addColorStop(1, 'rgba(244, 190, 96, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(w / 2, h / 2, rad, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.globalAlpha = textAlpha;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#f2dfb8';
+      ctx.font = '600 20px Cinzel, Georgia, serif';
+      const title = rt.chefMeal
+        ? `Preparing a Replenishing Meal…`
+        : `Resting in ${rt.roomName || 'Candlekeep'}…`;
+      ctx.fillText(title, w / 2, h / 2 - 8);
+
+      ctx.fillStyle = '#bda98a';
+      ctx.font = 'italic 14px "Crimson Text", Georgia, serif';
+      ctx.fillText(
+        rt.applied ? 'Health & Mana restored' : 'Taking a brief respite in the quiet stacks',
+        w / 2,
+        h / 2 + 18
+      );
+    }
+    ctx.restore();
   }
 
   _drawLightingAndFog(ctx, map, startX, endX, startY, endY, cam, tileSize, flicker) {

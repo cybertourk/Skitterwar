@@ -149,20 +149,33 @@ export class DungeonMap {
 
   /**
    * Checks whether an entity bounding box [cx-r, cx+r] x [cy-r, cy+r] hits
-   * structural walls, void, pillars, or closed doors (ignoring furniture so
-   * nimble familiars like Ash can hop onto desks, beds, and tables).
+   * structural walls, void, pillars (tight visual 0.42×0.42 core), or closed doors
+   * (ignoring furniture so nimble familiars like Ash can hop onto desks, beds, and tables).
    */
   collidesWithStructure(cx, cy, r) {
-    const corners = [
-      [cx - r, cy - r],
-      [cx + r, cy - r],
-      [cx - r, cy + r],
-      [cx + r, cy + r],
-    ];
-    for (const [px, py] of corners) {
-      const tile = this.getTile(Math.floor(px), Math.floor(py));
-      if (tile !== TILE.FURNITURE && isSolidTile(tile)) {
-        return true;
+    const minTx = Math.floor(cx - r);
+    const maxTx = Math.floor(cx + r);
+    const minTy = Math.floor(cy - r);
+    const maxTy = Math.floor(cy + r);
+
+    for (let ty = minTy; ty <= maxTy; ty++) {
+      for (let tx = minTx; tx <= maxTx; tx++) {
+        const tile = this.getTile(tx, ty);
+        if (tile === TILE.PILLAR) {
+          // Stone pillars visually occupy ~0.29..0.71 inside their 1x1 tile
+          if (
+            cx + r > tx + 0.29 &&
+            cx - r < tx + 0.71 &&
+            cy + r > ty + 0.29 &&
+            cy - r < ty + 0.71
+          ) {
+            return true;
+          }
+          continue;
+        }
+        if (tile !== TILE.FURNITURE && isSolidTile(tile)) {
+          return true;
+        }
       }
     }
     return false;
@@ -170,17 +183,25 @@ export class DungeonMap {
 
   /**
    * Checks whether an entity bounding box [cx-r, cx+r] x [cy-r, cy+r] hits
-   * structural walls/pillars/closed doors OR a furniture prop's tight visual hitbox.
+   * structural walls/pillars/closed doors OR a furniture prop's tight visual hitbox(es).
    */
   collidesWithSolid(cx, cy, r) {
     if (this.collidesWithStructure(cx, cy, r)) {
       return true;
     }
     for (const f of this.furniture) {
-      if (!f.solid || !f.hitbox) continue;
-      const hb = f.hitbox;
-      if (cx + r > hb.minX && cx - r < hb.maxX && cy + r > hb.minY && cy - r < hb.maxY) {
-        return true;
+      if (!f.solid) continue;
+      if (f.hitboxes && f.hitboxes.length > 0) {
+        for (const hb of f.hitboxes) {
+          if (cx + r > hb.minX && cx - r < hb.maxX && cy + r > hb.minY && cy - r < hb.maxY) {
+            return true;
+          }
+        }
+      } else if (f.hitbox) {
+        const hb = f.hitbox;
+        if (cx + r > hb.minX && cx - r < hb.maxX && cy + r > hb.minY && cy - r < hb.maxY) {
+          return true;
+        }
       }
     }
     return false;

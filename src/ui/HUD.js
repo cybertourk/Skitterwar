@@ -225,6 +225,10 @@ export class HUD {
       keybindsModal: document.getElementById('keybinds-modal'),
       keybindsList: document.getElementById('keybinds-list'),
       keybindsStatus: document.getElementById('keybinds-status'),
+      restModal: document.getElementById('rest-modal'),
+      restQuestion: document.getElementById('rest-modal-question'),
+      restDetails: document.getElementById('rest-modal-details'),
+      restConfirmBtn: document.getElementById('btn-confirm-rest'),
       cutsceneOverlay: document.getElementById('cutscene-overlay'),
       cutsceneNpcWrap: document.getElementById('cutscene-npc-wrap'),
       cutsceneNpcImg: document.getElementById('cutscene-npc-img'),
@@ -249,6 +253,20 @@ export class HUD {
     this._hotbarBinds = { ...DEFAULT_HOTBAR_BINDS };
 
     this.el.restBtn.addEventListener('click', () => callbacks.onRest());
+    if (this.el.restConfirmBtn) {
+      this.el.restConfirmBtn.addEventListener('click', () => {
+        if (callbacks.onConfirmRest) callbacks.onConfirmRest();
+      });
+    }
+    const closeRestBtn = document.getElementById('btn-close-rest');
+    if (closeRestBtn) closeRestBtn.addEventListener('click', () => this.closeRestModal());
+    const cancelRestBtn = document.getElementById('btn-cancel-rest');
+    if (cancelRestBtn) cancelRestBtn.addEventListener('click', () => this.closeRestModal());
+    if (this.el.restModal) {
+      this.el.restModal.addEventListener('click', (e) => {
+        if (e.target === this.el.restModal) this.closeRestModal();
+      });
+    }
     this.el.openBooksBtn.addEventListener('click', () => {
       if (callbacks.onOpenBooks) callbacks.onOpenBooks();
     });
@@ -1674,6 +1692,40 @@ export class HUD {
     return !this.el.heroModal.classList.contains('hidden');
   }
 
+  openRestModal(roomName, player) {
+    if (!this.el.restModal) return;
+    const place = roomName || 'this chamber';
+    if (this.el.restQuestion) {
+      this.el.restQuestion.textContent = `Would you like to rest in “${place}”?`;
+    }
+    if (this.el.restDetails && player) {
+      const util = player.hero && player.hero.utility;
+      const isChef = Boolean(util && util.kind === 'chef_treat');
+      const spText = player.maxSp > 0 ? ', Sorcery Points,' : '';
+      const chefText = isChef
+        ? ` Also cooks a Replenishing Meal for +${(util.restTempHpBase || 24) + (player.level - 1) * (util.restTempHpPerLevel || 5)} Temp HP & Well-Fed (60s).`
+        : '';
+      this.el.restDetails.textContent =
+        `Consumes 1 Travel Ration (${player.rations} remaining) to restore full Health, Mana${spText} and ability cooldowns.${chefText}`;
+    }
+    this.toggleHeroModal(false);
+    this.toggleSheetModal(false);
+    this.closeBookModal();
+    this.closeShopModal();
+    this.closeKeybindsModal();
+    this.el.restModal.classList.remove('hidden');
+  }
+
+  closeRestModal() {
+    if (this.el.restModal) {
+      this.el.restModal.classList.add('hidden');
+    }
+  }
+
+  isRestModalOpen() {
+    return Boolean(this.el.restModal && !this.el.restModal.classList.contains('hidden'));
+  }
+
   isAnyModalOpen() {
     return (
       this.isHeroModalOpen() ||
@@ -1682,6 +1734,7 @@ export class HUD {
       this.isRiddleModalOpen() ||
       this.isShopModalOpen() ||
       this.isKeybindsModalOpen() ||
+      this.isRestModalOpen() ||
       this.isCutsceneOpen()
     );
   }
