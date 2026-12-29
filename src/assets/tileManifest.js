@@ -733,19 +733,24 @@ export const HERO_MANIFEST = [
       strokeColor: 'rgba(246, 178, 86, 0.92)',
       fillColor: 'rgba(194, 128, 56, 0.24)',
     },
-    familiar: {
-      kind: 'bramble',
-      sitKind: 'bramble',
-      name: 'Bramble',
-      spellName: 'Wild Companion',
-      duration: 120.0,
-      cooldown: 5.0,
-      fetchSpeed: 5.4,
-      followSpeed: 4.8,
-      wanderSpeed: 2.5,
-      iconPath: './assets/sprites/Rat-Token.png',
+    utility: {
+      kind: 'chef_treat',
+      name: 'Bolstering Treat',
+      buttonLabel: 'Cook Treat',
+      chipLabel: 'Chef: Bolstering Treats',
+      spellName: 'Chef Feat',
+      cooldown: 60.0,
+      buffDuration: 45.0,
+      tempHpBase: 20,
+      tempHpPerLevel: 4,
+      healPct: 0.15,
+      restTempHpBase: 24,
+      restTempHpPerLevel: 5,
+      restBuffDuration: 60.0,
+      iconPath:
+        "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3CradialGradient id='g' cx='50%25' cy='45%25' r='55%25'%3E%3Cstop offset='0%25' stop-color='%234b341c'/%3E%3Cstop offset='100%25' stop-color='%2316100a'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='32' cy='32' r='31' fill='url(%23g)'/%3E%3Cpath d='M22 19c0-4 3-5 3-9M32 18c0-5 3-6 3-10M42 20c0-4 3-5 3-8' fill='none' stroke='%23ffe39e' stroke-width='2.6' stroke-linecap='round' opacity='0.88'/%3E%3Cpath d='M16 30h32v5c0 9-6.5 16-16 16s-16-7-16-16v-5z' fill='%232c2420' stroke='%23e8b95c' stroke-width='2.6'/%3E%3Cellipse cx='32' cy='30' rx='16' ry='4.2' fill='%23d9822b' stroke='%23f7d179' stroke-width='2'/%3E%3Cpath d='M12 31h5M47 31h5' stroke='%23e8b95c' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M26 29c2-4 7-5 11-3-2 4-7 5-11 3z' fill='%2378d66b'/%3E%3Ccircle cx='38' cy='30' r='2.1' fill='%23ffe79e'/%3E%3C/svg%3E",
       description:
-        'Non-combat Wild Companion (2 min). Immune to attacks and ignored by constructs. Darts across furniture to gather nearby gold, potions, and rations (leaves Solana’s hated books untouched).',
+        'Non-combat Chef Feat (0 MP, 60s CD): Cooks spiced Cloakwood treats out of combat for Temporary HP, a 15% heal, and Well-Fed (+65% MP regen for 45s). Resting with Rations also cooks a Replenishing Meal for bonus Temp HP.',
     },
     abilities: {
       wildShapeFire: {
@@ -961,8 +966,8 @@ export const HERO_MANIFEST = [
           desc: 'Solana cannot read and hates books. At any Ancient Avowed Riddle Door, she can Wild Shape into a tiny Spider or Rat, squeeze through a mortar crack in the wall, and trip the inner latch without ever reading a word.',
         },
         {
-          name: 'Wild Companion — Bramble (Q)',
-          desc: 'Non-combat ritual (2 min, 0 MP): Calls a fey Cloakwood rat who darts across furniture to gather nearby gold, potions, and rations (never touching Solana’s hated books).',
+          name: 'Chef — Bolstering Treats & Replenishing Meal (Q)',
+          desc: 'Non-combat utility (0 MP, 60s CD): Out of combat, Solana uses her Cook’s Utensils to prepare spiced Cloakwood treats that grant Temporary HP (20 + 4/lvl), heal 15% Max HP, and bestow Well-Fed (+65% MP regen for 45s). Resting with a Travel Ration also prepares a Replenishing Meal for extra Temp HP.',
         },
         {
           name: 'Moon Sickle +2, Barrier Tattoo & War Caster',
@@ -1065,7 +1070,7 @@ export const VFX_MANIFEST = [
   { key: 'enervation_beam', label: 'Spell VFX: Enervation Tether (Dark Purple Bolt)', path: './assets/vfx/enervation_beam_sheet.png', cols: 3, rows: 4, frames: 12 },
   { key: 'skitter_lightning', label: 'Enemy VFX: Skitterwidget Lightning Tail', path: './assets/vfx/skitter_lightning_sheet.png', cols: 2, rows: 4, frames: 8 },
   { key: 'entangle_vfx', label: 'Spell VFX: Entangle (Animated Cloakwood Vines)', path: './assets/vfx/entangle_sheet.png', cols: 4, rows: 4, frames: 16 },
-  { key: 'thorn_whip_vfx', label: 'Spell VFX: Thorn Whip (Green Briar Lash)', path: './assets/vfx/thorn_whip_sheet.png', cols: 4, rows: 3, frames: 12 },
+  { key: 'thorn_whip_vfx', label: 'Spell VFX: Thorn Whip (Animated Vine Lash)', path: './assets/vfx/thorn_whip_sheet.png', cols: 4, rows: 4, frames: 16 },
 ];
 
 export const ITEM_MANIFEST = [
@@ -1150,8 +1155,8 @@ export const NPC_MANIFEST = [
     drawScale: 1.62,
   },
   {
-    kind: 'bramble',
-    label: 'Wild Companion / Wild Shape: Rat (Solana)',
+    kind: 'rat',
+    label: 'Wild Shape: Tiny Rat (Solana Crack Bypass)',
     path: './assets/sprites/Rat-Token.png',
     crop: { x: 100, y: 100, w: 200, h: 200 },
     facingOffset: Math.PI / 2,

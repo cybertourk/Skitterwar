@@ -88,6 +88,10 @@ export class Player {
 
     this.shieldTimer = 0;
     this.shieldCharges = 0;
+    this.tempHp = 0;
+    this.maxTempHp = 0;
+    this.wellFedTimer = 0;
+    this.wellFedMaxDuration = 0;
     this.metamagicTimer = 0;
     this.mountedTimer = 0;
     this.disengageCooldown = 0;
@@ -274,6 +278,10 @@ export class Player {
       this.shieldTimer = Math.max(0, this.shieldTimer - dt);
       if (this.shieldTimer === 0) this.shieldCharges = 0;
     }
+    if (this.wellFedTimer > 0) {
+      this.wellFedTimer = Math.max(0, this.wellFedTimer - dt);
+      if (this.wellFedTimer === 0) this.wellFedMaxDuration = 0;
+    }
     if (this.metamagicTimer > 0) this.metamagicTimer = Math.max(0, this.metamagicTimer - dt);
     if (this.mountedTimer > 0) this.mountedTimer = Math.max(0, this.mountedTimer - dt);
     if (this.castFlash > 0) this.castFlash = Math.max(0, this.castFlash - dt);
@@ -284,8 +292,9 @@ export class Player {
 
     // Slow ambient mana trickle so Mana Vials & Resting with Rations genuinely matter
     if (!this.isIncapacitated && this.mp < this.maxMp) {
-      const regen = this.hero.stats.mpRegen ?? 0.34;
-      this.mp = Math.min(this.maxMp, this.mp + regen * dt);
+      const baseRegen = this.hero.stats.mpRegen ?? 0.34;
+      const wellFedMult = this.wellFedTimer > 0 ? 1.65 : 1.0;
+      this.mp = Math.min(this.maxMp, this.mp + baseRegen * wellFedMult * dt);
     }
 
     // Very slow Sorcery Point trickle via Bloodwell Vial +2 (main gains come from kills & Mana Vials)
@@ -410,10 +419,22 @@ export class Player {
     return Math.round(this.hp - before);
   }
 
+  grantTempHp(amount) {
+    if (this.isIncapacitated || amount <= 0) return this.tempHp;
+    const amt = Math.round(amount);
+    if (amt > this.tempHp) {
+      this.tempHp = amt;
+      this.maxTempHp = Math.max(this.maxTempHp, amt);
+    }
+    return this.tempHp;
+  }
+
   takeDamage(amount) {
-    if (this.isIncapacitated) return { taken: 0, blocked: false, deflected: false, fatal: false, invulnerable: false };
+    if (this.isIncapacitated) {
+      return { taken: 0, tempAbsorbed: 0, blocked: false, deflected: false, fatal: false, invulnerable: false };
+    }
     if (this.invulnTimer > 0) {
-      return { taken: 0, blocked: false, deflected: false, fatal: false, invulnerable: true };
+      return { taken: 0, tempAbsorbed: 0, blocked: false, deflected: false, fatal: false, invulnerable: true };
     }
 
     // Shield / Barrier Tattoo deflects incoming construct strikes
@@ -422,7 +443,7 @@ export class Player {
       if (this.shieldCharges <= 0) this.shieldTimer = 0;
       const chip = Math.max(1, Math.round(amount * 0.2));
       this.hp = Math.max(1, this.hp - chip);
-      return { taken: chip, blocked: true, deflected: false, fatal: false, invulnerable: false };
+      return { taken: chip, tempAbsorbed: 0, blocked: true, deflected: false, fatal: false, invulnerable: false };
     }
 
     // Mounted K-9 Deflect Attack or Elemental Wild Shape natural resilience mitigates incoming strikes
@@ -439,8 +460,22 @@ export class Player {
       deflected = true;
     }
 
-    this.hp = Math.max(0, this.hp - finalAmount);
-    this.hitFlash = 0.2;
+    // Temporary HP (e.g. Solana's Chef Bolstering Treats / Replenishing Meal) absorbs damage first
+    let tempAbsorbed = 0;
+    if (this.tempHp > 0 && finalAmount > 0) {
+      tempAbsorbed = Math.min(this.tempHp, finalAmount);
+      this.tempHp -= tempAbsorbed;
+      finalAmount -= tempAbsorbed;
+      if (this.tempHp <= 0) {
+        this.tempHp = 0;
+        this.maxTempHp = 0;
+      }
+    }
+
+    if (finalAmount > 0) {
+      this.hp = Math.max(0, this.hp - finalAmount);
+      this.hitFlash = 0.2;
+    }
     let fatal = false;
     if (this.hp <= 0) {
       // Begin dramatic slow-death phase instead of an abrupt instant Game Over
@@ -451,13 +486,17 @@ export class Player {
       this.wildShapeForm = null;
       this.hiddenStepTimer = 0;
       this.hiddenStepCritReady = false;
+      this.tempHp = 0;
+      this.maxTempHp = 0;
+      this.wellFedTimer = 0;
+      this.wellFedMaxDuration = 0;
       this.path = [];
       this.targetEnemy = null;
       this.grappleTimer = 0;
       this.stunTimer = 0;
       fatal = true;
     }
-    return { taken: finalAmount, blocked: false, deflected, fatal, invulnerable: false };
+    return { taken: finalAmount, tempAbsorbed, blocked: false, deflected, fatal, invulnerable: false };
   }
 
   reviveInPlace() {
@@ -469,6 +508,10 @@ export class Player {
     this.wildShapeForm = null;
     this.hiddenStepTimer = 0;
     this.hiddenStepCritReady = false;
+    this.tempHp = 0;
+    this.maxTempHp = 0;
+    this.wellFedTimer = 0;
+    this.wellFedMaxDuration = 0;
     this.crackCrawlAnim = null;
     this.hp = Math.max(1, Math.round(this.maxHp * 0.5));
     this.mp = Math.round(this.maxMp * 0.5);
@@ -509,7 +552,10 @@ export class Player {
     const needsHp = this.hp < this.maxHp;
     const needsMp = this.mp < this.maxMp;
     const needsSp = this.maxSp > 0 && this.sp < this.maxSp;
-    if (!needsHp && !needsMp && !needsSp) return { alreadyFull: true };
+    const util = this.hero && this.hero.utility;
+    const isChef = Boolean(util && util.kind === 'chef_treat');
+    const needsChefMeal = isChef && this.tempHp <= 0;
+    if (!needsHp && !needsMp && !needsSp && !needsChefMeal) return { alreadyFull: true };
 
     this.rations -= 1;
     const hpGain = Math.round(this.maxHp - this.hp);
@@ -517,6 +563,16 @@ export class Player {
     this.hp = this.maxHp;
     this.mp = this.maxMp;
     if (this.maxSp > 0) this.sp = this.maxSp;
+
+    let chefMealTempHp = 0;
+    if (isChef) {
+      chefMealTempHp =
+        (util.restTempHpBase || 24) + (this.level - 1) * (util.restTempHpPerLevel || 5);
+      this.grantTempHp(chefMealTempHp);
+      const dur = util.restBuffDuration || 60;
+      this.wellFedTimer = Math.max(this.wellFedTimer, dur);
+      this.wellFedMaxDuration = Math.max(this.wellFedMaxDuration, dur);
+    }
 
     this.grappleTimer = 0;
     this.stunTimer = 0;
@@ -536,7 +592,7 @@ export class Player {
       this.cooldowns[k] = 0;
     }
 
-    return { alreadyFull: false, hpGain, mpGain };
+    return { alreadyFull: false, hpGain, mpGain, chefMealTempHp };
   }
 
   gainXp(amount) {

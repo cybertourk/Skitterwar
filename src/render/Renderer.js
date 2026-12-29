@@ -1895,48 +1895,6 @@ export class Renderer {
       ctx.rotate(familiar.facingAngle - (spec.facingOffset ?? HALF_PI) + sway);
       ctx.drawImage(sprite, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
       ctx.restore();
-    } else if (familiar.kind === 'bramble') {
-      // Animated top-down Fey Cloakwood Rat (Bramble)
-      ctx.save();
-      ctx.translate(px, py + bob);
-      ctx.rotate(familiar.facingAngle + sway);
-      const s = tileSize * 0.017;
-      // Curling pink-silver tail
-      const wag = Math.sin(timeSec * 8.5) * 2.5 * s;
-      ctx.strokeStyle = '#d9a9aa';
-      ctx.lineWidth = 1.8 * s;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(-6 * s, 0);
-      ctx.quadraticCurveTo(-12 * s, wag, -17 * s, -wag * 0.6);
-      ctx.stroke();
-      // Plump silvery-brown body
-      ctx.fillStyle = '#8b7b6e';
-      ctx.beginPath();
-      ctx.ellipse(-0.5 * s, 0, 7.2 * s, 4.6 * s, 0, 0, Math.PI * 2);
-      ctx.fill();
-      // Rounded ears
-      ctx.fillStyle = '#d8a6a8';
-      ctx.beginPath();
-      ctx.arc(3.5 * s, -3.6 * s, 2.2 * s, 0, Math.PI * 2);
-      ctx.arc(3.5 * s, 3.6 * s, 2.2 * s, 0, Math.PI * 2);
-      ctx.fill();
-      // Pointed snout & pink nose
-      ctx.fillStyle = '#a29284';
-      ctx.beginPath();
-      ctx.ellipse(6.5 * s, 0, 3.6 * s, 2.4 * s, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#f2a4b0';
-      ctx.beginPath();
-      ctx.arc(9.6 * s, 0, 1.3 * s, 0, Math.PI * 2);
-      ctx.fill();
-      // Bright fey-emerald eyes
-      ctx.fillStyle = '#a4f5b0';
-      ctx.beginPath();
-      ctx.arc(6.6 * s, -1.5 * s, 0.9 * s, 0, Math.PI * 2);
-      ctx.arc(6.6 * s, 1.5 * s, 0.9 * s, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
     } else {
       ctx.fillStyle = '#7e7688';
       ctx.beginPath();
@@ -2179,7 +2137,7 @@ export class Renderer {
       const cx = (crawl.startX + (crawl.crackX - crawl.startX) * moveFrac) * tileSize - cam.x;
       const cy = (crawl.startY + (crawl.crackY - crawl.startY) * moveFrac) * tileSize - cam.y;
       const dir = Math.atan2(crawl.crackY - crawl.startY, crawl.crackX - crawl.startX) + (t > 0.5 ? Math.PI : 0);
-      const kind = crawl.beastKind === 'rat' ? 'bramble' : 'spider';
+      const kind = crawl.beastKind === 'rat' ? 'rat' : 'spider';
       const spec = getNpcSpriteSpec(kind);
       const sprite = this.assets.getNpc(kind);
       const scurrySway = Math.sin(timeSec * 28) * 0.14;
@@ -2201,6 +2159,27 @@ export class Renderer {
     }
 
     const stealthAlpha = player.isHiddenStep ? 0.42 : 1.0;
+
+    // Warm golden Bolstering Treat / Temp HP hearth-ward ring beneath feet
+    if (player.tempHp > 0 && deathProgress === 0) {
+      const pulse = 0.55 + 0.2 * Math.sin(timeSec * 4.2);
+      const wardR = tileSize * (player.isElementalWildShaped ? 0.72 : 0.48);
+      ctx.save();
+      ctx.globalAlpha = stealthAlpha * pulse;
+      ctx.strokeStyle = '#f6cf6e';
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.arc(px, py + 2, wardR, 0, Math.PI * 2);
+      ctx.stroke();
+      const glow = ctx.createRadialGradient(px, py + 2, wardR * 0.4, px, py + 2, wardR * 1.25);
+      glow.addColorStop(0, 'rgba(248, 212, 112, 0.18)');
+      glow.addColorStop(1, 'rgba(248, 212, 112, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(px, py + 2, wardR * 1.25, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
 
     // Elemental Wild Shape: Fire Elemental or Earth Elemental using uploaded Forgotten Adventures tokens!
     if (player.isElementalWildShaped && deathProgress === 0) {
@@ -2624,21 +2603,21 @@ export class Renderer {
         const ty = (fx.target && !fx.target.dead ? fx.target.y : fx.y) * tileSize - cam.y;
         const dx = tx - sx;
         const dy = ty - sy;
-        const distPx = Math.max(tileSize * 0.75, Math.hypot(dx, dy));
+        const distPx = Math.max(tileSize * 0.9, Math.hypot(dx, dy));
         const angle = Math.atan2(dy, dx);
-        const alpha = t < 0.72 ? 0.95 : Math.max(0, (1 - t) / 0.28) * 0.95;
+        const alpha = 0.96;
 
         if (sheet) {
-          // Combined EnergyWall + EnergyStrand lash spans ~0.12..0.88 of frame width
-          const drawW = distPx / 0.76;
-          const drawH = Math.min(tileSize * 1.85, Math.max(tileSize * 1.05, drawW * 0.52));
-          const frameIdx = Math.floor(t * sheet.frames);
+          // 1600x400 (4:1) Nature Vine Whip: root sits near x=0.09, lash tip reaches x=0.89 (active span 0.80)
+          const drawW = distPx / 0.8;
+          const drawH = Math.max(tileSize * 0.85, drawW * 0.25);
+          const frameIdx = Math.min(sheet.frames - 1, Math.floor(t * sheet.frames));
 
           ctx.save();
           ctx.translate(sx, sy);
           ctx.rotate(angle);
           ctx.globalAlpha = alpha;
-          this._drawVfxFrame(ctx, sheet, frameIdx, -drawW * 0.12, -drawH / 2, drawW, drawH);
+          this._drawVfxFrame(ctx, sheet, frameIdx, -drawW * 0.09, -drawH / 2, drawW, drawH);
           ctx.restore();
         } else {
           ctx.save();

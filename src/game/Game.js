@@ -59,8 +59,8 @@ export class Game {
     this.companion = null; // Active combat companion (Steel Defender K-9 for Wizbang)
     this.summons = []; // Multi-unit conjured allies (e.g., Solana's Conjure Animals Velociraptor pack)
     this.groundZones = []; // Persistent ground spells (e.g., Solana's Entangle vine zones)
-    this.familiar = null; // Active non-combat familiar (e.g., Corval's cat Ash, Solana's rat Bramble)
-    this.familiarCooldown = 0;
+    this.familiar = null; // Active non-combat familiar (e.g., Corval's cat Ash)
+    this.familiarCooldown = 0; // Shared cooldown for Q non-combat familiar / hero utility
     this.enemies = [];
     this.nests = [];
     this.loot = [];
@@ -642,7 +642,13 @@ export class Game {
   toggleFamiliar() {
     if (!this.player || this.player.isIncapacitated || this.hud.isAnyModalOpen()) return;
     const spec = this.player.hero && this.player.hero.familiar;
-    if (!spec) return;
+    if (!spec) {
+      const utilSpec = this.player.hero && this.player.hero.utility;
+      if (utilSpec) {
+        this._useHeroUtility(utilSpec);
+      }
+      return;
+    }
 
     // Clicking or pressing Q while active gently dismisses the familiar to its pocket dimension
     if (this.familiar && !this.familiar.dead) {
@@ -695,6 +701,87 @@ export class Game {
     );
   }
 
+  _useHeroUtility(spec) {
+    if (!spec || !this.player || this.player.isIncapacitated) return;
+
+    if (spec.kind === 'chef_treat') {
+      if (this.familiarCooldown > 0.05) {
+        this._spawnFloatingText(
+          this.player.x,
+          this.player.y - 0.58,
+          `${spec.name} (${Math.ceil(this.familiarCooldown)}s)`,
+          '#f2c978',
+          false
+        );
+        return;
+      }
+
+      // Non-combat utility: require no active visible/alerted constructs bearing down
+      const inCombat = this.enemies.some((e) => {
+        if (e.dead) return false;
+        const ex = Math.floor(e.x);
+        const ey = Math.floor(e.y);
+        const dist = Math.hypot(e.x - this.player.x, e.y - this.player.y);
+        if (dist <= 5.0 && this.map.inBounds(ex, ey) && this.map.visible[this.map.idx(ex, ey)]) {
+          return true;
+        }
+        return e.alerted && dist <= 5.5;
+      });
+      if (inCombat) {
+        this._spawnFloatingText(this.player.x, this.player.y - 0.65, 'IN COMBAT!', '#eb6660', true);
+        this.hud.log(
+          'Cannot cook Bolstering Treats while constructs are nearby! Clear the room or shut a door first.',
+          'danger'
+        );
+        return;
+      }
+
+      const tempHpAmt = (spec.tempHpBase || 20) + (this.player.level - 1) * (spec.tempHpPerLevel || 4);
+      const healAmt = Math.round(this.player.maxHp * (spec.healPct || 0.15));
+      const healed = this.player.heal(healAmt);
+      const activeTemp = this.player.grantTempHp(tempHpAmt);
+      const buffDur = spec.buffDuration || 45;
+      this.player.wellFedTimer = Math.max(this.player.wellFedTimer, buffDur);
+      this.player.wellFedMaxDuration = Math.max(this.player.wellFedMaxDuration, buffDur);
+      this.familiarCooldown = spec.cooldown || 60;
+
+      // Warm golden hearth glow & rising steam/spice sparkles
+      this.effects.push({
+        kind: 'rest_glow',
+        x: this.player.x,
+        y: this.player.y,
+        maxRadius: 1.55,
+        life: 0.68,
+        maxLife: 0.68,
+      });
+      for (let i = 0; i < 12; i++) {
+        const ang = (Math.PI * 2 * i) / 12 + (Math.random() - 0.5) * 0.3;
+        const spd = 0.45 + Math.random() * 1.05;
+        this.effects.push({
+          kind: 'smoke_wisp',
+          x: this.player.x + Math.cos(ang) * 0.22,
+          y: this.player.y + Math.sin(ang) * 0.22,
+          vx: Math.cos(ang) * spd * 0.55,
+          vy: Math.sin(ang) * spd * 0.55 - 0.9,
+          radius: 0.1 + Math.random() * 0.12,
+          color: i % 3 === 0 ? '#a4f09a' : '#f7d47c',
+          life: 0.45 + Math.random() * 0.3,
+          maxLife: 0.75,
+        });
+      }
+
+      const label =
+        healed > 0
+          ? `BOLSTERING TREAT! +${activeTemp} TEMP · +${healed} HP`
+          : `BOLSTERING TREAT! +${activeTemp} TEMP HP`;
+      this._spawnFloatingText(this.player.x, this.player.y - 0.72, label, '#f8d878', true);
+      this.hud.log(
+        `Chef Feat — Bolstering Treat: ${this.player.hero.name} prepares spiced Cloakwood hearth treats (+${activeTemp} Temp HP${healed > 0 ? `, +${healed} HP` : ''}, Well-Fed +65% MP regen for ${Math.round(buffDur)}s).`,
+        'system'
+      );
+    }
+  }
+
   restAtCamp() {
     if (this.player.isIncapacitated) return;
     if (this.player.rations <= 0) {
@@ -739,11 +826,25 @@ export class Game {
       life: 0.72,
       maxLife: 0.72,
     });
-    this._spawnFloatingText(this.player.x, this.player.y - 0.72, 'RESTED!', '#f4d37c', true);
-    this.hud.log(
-      `You eat 1 Travel Ration and take a short rest — Health, Mana${this.player.maxSp > 0 ? ', and Sorcery Points' : ''} fully restored!`,
-      'system'
-    );
+    if (res.chefMealTempHp > 0) {
+      this._spawnFloatingText(
+        this.player.x,
+        this.player.y - 0.74,
+        `REPLENISHING MEAL! +${res.chefMealTempHp} TEMP`,
+        '#f8d878',
+        true
+      );
+      this.hud.log(
+        `Chef Feat — Replenishing Meal: ${this.player.hero.name} cooks 1 Travel Ration with her Cook’s Utensils — HP & MP restored, plus +${res.chefMealTempHp} Temp HP and Well-Fed (60s)!`,
+        'system'
+      );
+    } else {
+      this._spawnFloatingText(this.player.x, this.player.y - 0.72, 'RESTED!', '#f4d37c', true);
+      this.hud.log(
+        `You eat 1 Travel Ration and take a short rest — Health, Mana${this.player.maxSp > 0 ? ', and Sorcery Points' : ''} fully restored!`,
+        'system'
+      );
+    }
   }
 
   _castHotbarSlot(slotNum) {
@@ -2765,7 +2866,7 @@ export class Game {
         maxLife: 0.11,
       });
     } else if (spec.thornWhip) {
-      // Combined green Thorn Whip lash stretching toward cursor / target
+      // Animated green Vine Whip lash stretching toward cursor / target
       const ray = this._traceRayEndpoint(angle, this.player.attackRange);
       this.effects.push({
         kind: 'thorn_whip_arc',
@@ -2774,8 +2875,8 @@ export class Game {
         x: ray.x,
         y: ray.y,
         target: ray.target,
-        life: 0.34,
-        maxLife: 0.34,
+        life: 0.42,
+        maxLife: 0.42,
       });
     }
   }
@@ -3562,7 +3663,28 @@ export class Game {
               }
             }
 
+            if (result.tempAbsorbed > 0 && result.taken === 0) {
+              this.camera.triggerShake(2.2, 0.08);
+              this._spawnFloatingText(
+                this.player.x,
+                this.player.y - 0.56,
+                `-${result.tempAbsorbed} TEMP HP`,
+                '#f8d878',
+                true
+              );
+              return;
+            }
+
             this.camera.triggerShake(result.fatal ? 9.5 : 4.5, result.fatal ? 0.34 : 0.12);
+            if (result.tempAbsorbed > 0) {
+              this._spawnFloatingText(
+                this.player.x,
+                this.player.y - 0.82,
+                `-${result.tempAbsorbed} TEMP`,
+                '#f8d878',
+                false
+              );
+            }
             this._spawnFloatingText(
               this.player.x,
               this.player.y - 0.5,

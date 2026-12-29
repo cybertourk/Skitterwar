@@ -126,6 +126,7 @@ export class HUD {
       tomeHp: document.getElementById('tome-hp'),
       hpCur: document.getElementById('hud-hp-cur'),
       hpMax: document.getElementById('hud-hp-max'),
+      tempHp: document.getElementById('hud-temp-hp'),
       tomeMp: document.getElementById('tome-mp'),
       mpCur: document.getElementById('hud-mp-cur'),
       mpMax: document.getElementById('hud-mp-max'),
@@ -440,7 +441,9 @@ export class HUD {
 
     const familiarChip = hero.familiar
       ? `<span class="hero-stat hero-stat--familiar">Familiar: ${hero.familiar.name}</span>`
-      : '';
+      : hero.utility
+        ? `<span class="hero-stat hero-stat--utility">${hero.utility.chipLabel || hero.utility.name}</span>`
+        : '';
 
     this._heroPreviewPane.innerHTML = `
       <div class="hero-preview-top">
@@ -523,7 +526,11 @@ export class HUD {
 
     if (this.el.familiarPanel) {
       const famSpec = hero.familiar || null;
-      this.el.familiarPanel.classList.toggle('hidden', !famSpec);
+      const utilSpec = !famSpec && hero.utility ? hero.utility : null;
+      const qSpec = famSpec || utilSpec;
+      this.el.familiarPanel.classList.toggle('hidden', !qSpec);
+      this.el.familiarBtn.classList.toggle('familiar-btn--utility', Boolean(utilSpec));
+      this.el.familiarBtn.classList.remove('familiar-btn--active', 'familiar-btn--utility-active', 'familiar-btn--cooling');
       if (famSpec) {
         this.el.familiarIcon.style.backgroundImage = famSpec.iconPath
           ? `url("${famSpec.iconPath}")`
@@ -532,6 +539,14 @@ export class HUD {
         this.el.familiarSub.textContent = `${famSpec.spellName || 'Familiar'} · 2m`;
         const desc = famSpec.description || famSpec.desc || 'Non-combat familiar companion.';
         this.el.familiarBtn.title = `${famSpec.spellName || 'Familiar'}: ${famSpec.name} — ${desc} (Q)`;
+      } else if (utilSpec) {
+        this.el.familiarIcon.style.backgroundImage = utilSpec.iconPath
+          ? `url("${utilSpec.iconPath}")`
+          : '';
+        this.el.familiarLabel.textContent = utilSpec.buttonLabel || utilSpec.name;
+        this.el.familiarSub.textContent = `${utilSpec.spellName || 'Utility'} · Safe`;
+        const desc = utilSpec.description || utilSpec.desc || 'Non-combat hero utility.';
+        this.el.familiarBtn.title = `${utilSpec.spellName || 'Utility'}: ${utilSpec.name} — ${desc} (Q)`;
       }
       if (this._prev) {
         this._prev.famKey = '';
@@ -674,7 +689,7 @@ export class HUD {
       this.el.avowedTracker.classList.toggle('hidden', !showTracker);
     }
 
-    // Non-combat Familiar countdown / summon button state
+    // Non-combat Familiar OR Hero Utility (Q) countdown / active buff state
     if (this.el.familiarPanel && player.hero && player.hero.familiar) {
       const famSpec = player.hero.familiar;
       const active = Boolean(familiar && !familiar.dead);
@@ -684,6 +699,7 @@ export class HUD {
       if (prev.famKey !== famKey) {
         prev.famKey = famKey;
         this.el.familiarBtn.classList.toggle('familiar-btn--active', active);
+        this.el.familiarBtn.classList.remove('familiar-btn--utility-active');
         this.el.familiarBtn.classList.toggle('familiar-btn--cooling', cdSec > 0);
         if (active) {
           const mins = Math.floor(secLeft / 60);
@@ -700,6 +716,37 @@ export class HUD {
         } else {
           this.el.familiarLabel.textContent = `Summon ${famSpec.name}`;
           this.el.familiarSub.textContent = `${famSpec.spellName} · 2m`;
+          this.el.familiarBarTrack.classList.add('hidden');
+        }
+      }
+    } else if (this.el.familiarPanel && player.hero && player.hero.utility) {
+      const utilSpec = player.hero.utility;
+      const buffSec = player.wellFedTimer > 0.05 ? Math.ceil(player.wellFedTimer) : 0;
+      const cdSec = familiarCooldown > 0.05 ? Math.ceil(familiarCooldown) : 0;
+      const tempVal = Math.ceil(player.tempHp || 0);
+      const famKey = `util:${utilSpec.kind}|${buffSec}|${cdSec}|${tempVal}`;
+      if (prev.famKey !== famKey) {
+        prev.famKey = famKey;
+        const isBuffed = buffSec > 0;
+        this.el.familiarBtn.classList.remove('familiar-btn--active');
+        this.el.familiarBtn.classList.toggle('familiar-btn--utility-active', isBuffed);
+        this.el.familiarBtn.classList.toggle('familiar-btn--cooling', !isBuffed && cdSec > 0);
+        if (isBuffed) {
+          this.el.familiarLabel.textContent =
+            tempVal > 0 ? `Well-Fed · +${tempVal}` : `Well-Fed · ${buffSec}s`;
+          this.el.familiarSub.textContent =
+            cdSec > 0 ? `+65% MP · CD ${cdSec}s` : `+65% MP · ${buffSec}s`;
+          this.el.familiarBarTrack.classList.remove('hidden');
+          const maxDur = Math.max(1, player.wellFedMaxDuration || utilSpec.buffDuration || 45);
+          const pct = Math.max(0, Math.min(100, (player.wellFedTimer / maxDur) * 100));
+          this.el.familiarBarFill.style.width = `${pct.toFixed(1)}%`;
+        } else if (cdSec > 0) {
+          this.el.familiarLabel.textContent = `${utilSpec.buttonLabel || utilSpec.name} (${cdSec}s)`;
+          this.el.familiarSub.textContent = 'Simmering…';
+          this.el.familiarBarTrack.classList.add('hidden');
+        } else {
+          this.el.familiarLabel.textContent = utilSpec.buttonLabel || utilSpec.name;
+          this.el.familiarSub.textContent = `${utilSpec.spellName || 'Chef Feat'} · Safe`;
           this.el.familiarBarTrack.classList.add('hidden');
         }
       }
@@ -751,6 +798,14 @@ export class HUD {
     if (prev.hpMax !== hpMax) {
       prev.hpMax = hpMax;
       this.el.hpMax.textContent = hpMax;
+    }
+    if (this.el.tempHp) {
+      const tempHpVal = Math.ceil(player.tempHp || 0);
+      if (prev.tempHpVal !== tempHpVal) {
+        prev.tempHpVal = tempHpVal;
+        this.el.tempHp.textContent = `+${tempHpVal}`;
+        this.el.tempHp.classList.toggle('hidden', tempHpVal <= 0);
+      }
     }
     const lowHp = player.hp / player.maxHp <= 0.3 && !player.isIncapacitated;
     if (prev.lowHp !== lowHp) {
