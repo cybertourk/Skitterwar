@@ -1350,7 +1350,7 @@ export class Game {
     if (this.player.maxWildShapes > 0) {
       this.player.wildShapes = Math.max(0, this.player.wildShapes - wsCost);
     }
-    const formHp = 24 + this.player.level * 4;
+    const formHp = 7 + this.player.level;
     this.player.wildShapeForm = form;
     this.player.wildShapeTimer = 0;
     this.player.wildShapeMaxDuration = 0;
@@ -3254,12 +3254,22 @@ export class Game {
       while (diff < -Math.PI) diff += Math.PI * 2;
       if (Math.abs(diff) > halfArc && dist > 0.65) continue;
 
-      const roll = this.player.rollDamage();
-      const crit = ambushCrit || roll.crit;
-      const isNest = Boolean(foe.kind && foe.kind.startsWith('nest'));
-      const siegeMult = spec.siegeBonus && isNest ? spec.siegeBonus : 1.0;
-      const ambushMult = ambushCrit && !roll.crit ? 1.6 : 1.0;
-      const finalDmg = Math.round(roll.amount * dmgMult * siegeMult * ambushMult);
+      let finalDmg;
+      let crit = ambushCrit;
+      if (spec.fixedMinDamage !== undefined && spec.fixedMaxDamage !== undefined) {
+        const span = Math.max(0, spec.fixedMaxDamage - spec.fixedMinDamage);
+        const base = spec.fixedMinDamage + Math.floor(Math.random() * (span + 1));
+        const rolledCrit = ambushCrit || Math.random() < 0.08;
+        crit = rolledCrit;
+        finalDmg = rolledCrit ? Math.min(4, base + 1) : base;
+      } else {
+        const roll = this.player.rollDamage();
+        crit = ambushCrit || roll.crit;
+        const isNest = Boolean(foe.kind && foe.kind.startsWith('nest'));
+        const siegeMult = spec.siegeBonus && isNest ? spec.siegeBonus : 1.0;
+        const ambushMult = ambushCrit && !roll.crit ? 1.6 : 1.0;
+        finalDmg = Math.round(roll.amount * dmgMult * siegeMult * ambushMult);
+      }
       this._damageEnemy(foe, finalDmg, crit, spec.damageType || 'default');
 
       if (!foe.dead && spec.ignite && foe.applyBurn) {
@@ -3325,14 +3335,15 @@ export class Game {
       this._performMeleeAttackAtAngle(
         angle,
         {
-          reach: 1.15,
-          arc: 1.1,
-          knockback: 0.08,
-          damageMult: 0.42,
+          reach: 1.1,
+          arc: 1.05,
+          knockback: 0.04,
+          fixedMinDamage: 1,
+          fixedMaxDamage: 3,
           damageType: 'poison',
           glowColor: '#9bf5a8',
           noWave: true,
-          shake: 1.4,
+          shake: 1.0,
         },
         ambushCrit
       );
@@ -4591,7 +4602,7 @@ export class Game {
     // 3b. Masonry Wall Crack beside a warded riddle door (walkable in Tiny Rat/Spider form)
     if (tile === TILE.WALL) {
       const crack = this.map.getWallCrack(tx, ty);
-      if (crack && this.map.isVisible(tx, ty)) {
+      if (crack && this.map.visible[this.map.idx(tx, ty)] === 1) {
         const crackDist = Math.hypot(tx + 0.5 - this.player.x, ty + 0.5 - this.player.y);
         if (crackDist <= 1.85) {
           let prompt = 'Narrow Wall Crack — Too small for a full-sized adventurer';

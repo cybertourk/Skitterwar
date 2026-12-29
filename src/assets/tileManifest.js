@@ -971,7 +971,7 @@ export const HERO_MANIFEST = [
         },
         {
           name: 'Illiterate Hermit — Tiny Rat / Spider Wild Shape (T · 1 Wild Shape)',
-          desc: 'Solana cannot read and hates books. She can spend 1 Wild Shape charge anytime (or at a highlighted Wall Crack beside a riddle door) to stay in Tiny Rat or Spider form until its Form HP is depleted or she reverts (T): +44% speed, 68% evasion, scuttles underneath furniture, and walks straight through Wall Cracks.',
+          desc: 'Solana cannot read and hates books. Spend 1 Wild Shape anytime (or at a highlighted Wall Crack beside a riddle door) to stay in Tiny Rat or Spider form (7 + Level Form HP, 1–3 dmg nibble) until Form HP breaks or you revert (T): +44% speed, 68% evasion, scuttles underneath furniture, and walks straight through Wall Cracks.',
         },
         {
           name: 'Chef — Bolstering Treats & Replenishing Meal (Q)',

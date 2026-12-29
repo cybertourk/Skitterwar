@@ -2487,8 +2487,8 @@ export class Renderer {
       if (sprite) {
         const pulseScale = isFire ? 1 + Math.sin(timeSec * 10) * 0.035 : 1;
         const drawSize = tileSize * (spec.drawScale || 1.5) * pulseScale;
-        // Horizontal mirror flip while moving gives the S-curve snake a realistic slither!
-        const slitherFlip = isSnake && Math.sin(player.walkCycle * 0.95) < 0 ? -1 : 1;
+        // Horizontal mirror flip while moving gives the S-curve snake a snappy slither!
+        const slitherFlip = isSnake && Math.sin(player.walkCycle * 1.85) < 0 ? -1 : 1;
         ctx.save();
         ctx.translate(px + lungeX, py + (isSnake ? 0 : bob) + lungeY);
         ctx.rotate(player.facingAngle - (spec.facingOffset ?? HALF_PI));

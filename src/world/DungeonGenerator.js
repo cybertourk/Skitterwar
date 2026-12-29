@@ -102,6 +102,11 @@ export class DungeonMap {
     return this.damagedMask[this.idx(x, y)] === 1;
   }
 
+  isVisible(x, y) {
+    if (!this.inBounds(x, y)) return false;
+    return this.visible[this.idx(x, y)] === 1;
+  }
+
   getZoneAt(x, y) {
     if (!this.inBounds(x, y)) return null;
     const zId = this.zoneIds[this.idx(x, y)];

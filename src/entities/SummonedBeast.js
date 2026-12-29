@@ -221,7 +221,7 @@ export class SummonedBeast {
       const etx = Math.floor(enemy.x);
       const ety = Math.floor(enemy.y);
       const visibleOrClose =
-        (map.inBounds(etx, ety) && map.visible[ety][etx]) || distPlayer <= 4.5;
+        (map.inBounds(etx, ety) && map.visible[map.idx(etx, ety)] === 1) || distPlayer <= 4.5;
       if (!visibleOrClose) continue;
 
       const distMe = Math.hypot(enemy.x - this.x, enemy.y - this.y);
