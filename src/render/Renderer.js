@@ -425,12 +425,20 @@ export class Renderer {
         ? 'rgba(255, 142, 56, 0.3)'
         : player.isEarthElemental
           ? 'rgba(226, 182, 102, 0.3)'
-          : reticle.line || 'rgba(244, 188, 86, 0.24)';
+          : player.isWaterElemental
+            ? 'rgba(92, 224, 255, 0.32)'
+            : player.isAirElemental
+              ? 'rgba(214, 244, 255, 0.34)'
+              : reticle.line || 'rgba(244, 188, 86, 0.24)';
       const ringStroke = player.isFireElemental
         ? 'rgba(255, 168, 72, 0.78)'
         : player.isEarthElemental
           ? 'rgba(234, 196, 114, 0.76)'
-          : reticle.ring || 'rgba(255, 210, 114, 0.65)';
+          : player.isWaterElemental
+            ? 'rgba(116, 234, 255, 0.8)'
+            : player.isAirElemental
+              ? 'rgba(228, 248, 255, 0.82)'
+              : reticle.ring || 'rgba(255, 210, 114, 0.65)';
 
       ctx.save();
       if (aimDistPx > tileSize * 0.45) {
@@ -1374,7 +1382,7 @@ export class Renderer {
       if (spec.holderKey) {
         const holderImg = this.assets.getFurniture(spec.holderKey);
         if (holderImg) {
-          const hs = tileSize * 0.64;
+          const hs = tileSize * 0.84;
           ctx.drawImage(holderImg, -hs / 2, -hs / 2, hs, hs);
         }
       }
@@ -1383,7 +1391,7 @@ export class Renderer {
       if (spec.bookKey) {
         const bookImg = this.assets.getFurniture(spec.bookKey);
         if (bookImg) {
-          const bs = tileSize * (spec.holderKey ? 0.60 : 0.56);
+          const bs = tileSize * (spec.holderKey ? 0.82 : 0.86);
           ctx.drawImage(bookImg, -bs / 2, -bs / 2, bs, bs);
         }
       }
@@ -1396,11 +1404,11 @@ export class Renderer {
       const candleOffsets = [-drawW * 0.33, drawW * 0.33];
       for (const ox of candleOffsets) {
         if (holderCandleImg) {
-          const cs = tileSize * 0.48;
+          const cs = tileSize * 0.82;
           ctx.drawImage(holderCandleImg, ox - cs / 2, -cs / 2 - drawH * 0.04, cs, cs);
         }
         if (candleImg) {
-          const ws = tileSize * 0.42;
+          const ws = tileSize * 0.78;
           ctx.drawImage(candleImg, ox - ws / 2, -ws / 2 - drawH * 0.04, ws, ws);
         }
       }
@@ -2246,8 +2254,16 @@ export class Renderer {
   _drawGroundZones(ctx, groundZones, cam, tileSize, timeSec = 0) {
     const entSheet = this.assets.getVfx('entangle_vfx');
     const hadarSheet = this.assets.getVfx('hunger_hadar');
+    const iceSheet = this.assets.getVfx('ice_storm_vfx');
     for (const z of groundZones) {
-      if (z.kind !== 'entangle' && z.kind !== 'hunger_hadar') continue;
+      if (
+        z.kind !== 'entangle' &&
+        z.kind !== 'hunger_hadar' &&
+        z.kind !== 'moonbeam' &&
+        z.kind !== 'ice_storm'
+      ) {
+        continue;
+      }
       const px = z.x * tileSize - cam.x;
       const py = z.y * tileSize - cam.y;
       const rad = z.radius * tileSize;
@@ -2281,6 +2297,68 @@ export class Renderer {
         ctx.strokeStyle = `rgba(176, 98, 255, ${(0.62 * pulse).toFixed(2)})`;
         ctx.lineWidth = 2;
         ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        ctx.arc(px, py, rad * 0.96, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      } else if (z.kind === 'moonbeam') {
+        // Silvery lunar radiance pool + descending vertical shaft of moonlight
+        const pulse = 0.82 + Math.sin(timeSec * 6.0) * 0.16;
+        const poolGrad = ctx.createRadialGradient(px, py, rad * 0.08, px, py, rad * 1.05);
+        poolGrad.addColorStop(0, 'rgba(246, 252, 255, 0.56)');
+        poolGrad.addColorStop(0.5, 'rgba(190, 224, 255, 0.34)');
+        poolGrad.addColorStop(0.85, 'rgba(136, 186, 248, 0.16)');
+        poolGrad.addColorStop(1, 'rgba(110, 160, 238, 0)');
+        ctx.fillStyle = poolGrad;
+        ctx.beginPath();
+        ctx.arc(px, py, rad * 1.05, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Translucent vertical beam descending from above
+        const beamH = rad * 2.6;
+        const beamGrad = ctx.createLinearGradient(px, py - beamH, px, py + rad * 0.4);
+        beamGrad.addColorStop(0, 'rgba(218, 238, 255, 0)');
+        beamGrad.addColorStop(0.35, `rgba(220, 240, 255, ${(0.22 * pulse).toFixed(2)})`);
+        beamGrad.addColorStop(0.88, `rgba(242, 250, 255, ${(0.34 * pulse).toFixed(2)})`);
+        beamGrad.addColorStop(1, 'rgba(220, 240, 255, 0)');
+        ctx.fillStyle = beamGrad;
+        ctx.fillRect(px - rad * 0.62, py - beamH, rad * 1.24, beamH + rad * 0.4);
+
+        // Crisp shimmering lunar ring
+        ctx.strokeStyle = `rgba(232, 246, 255, ${(0.78 * pulse).toFixed(2)})`;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(px, py, rad * 0.94, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = `rgba(176, 214, 255, ${(0.45 * pulse).toFixed(2)})`;
+        ctx.lineWidth = 1.4;
+        ctx.setLineDash([8, 6]);
+        ctx.beginPath();
+        ctx.arc(px, py, rad * 0.64, timeSec * 0.8, timeSec * 0.8 + Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      } else if (z.kind === 'ice_storm') {
+        // Frosty sleet underlay + animated 16-frame Sleet Storm vortex
+        const frostGrad = ctx.createRadialGradient(px, py, rad * 0.1, px, py, rad * 1.04);
+        frostGrad.addColorStop(0, 'rgba(136, 224, 255, 0.34)');
+        frostGrad.addColorStop(0.65, 'rgba(62, 148, 212, 0.24)');
+        frostGrad.addColorStop(1, 'rgba(32, 92, 152, 0)');
+        ctx.fillStyle = frostGrad;
+        ctx.beginPath();
+        ctx.arc(px, py, rad * 1.04, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (iceSheet) {
+          const size = rad * 2.25;
+          const frameIdx = Math.floor(timeSec * 14) % iceSheet.frames;
+          this._drawVfxFrame(ctx, iceSheet, frameIdx, px - size / 2, py - size / 2, size, size);
+        }
+
+        const pulse = 0.76 + Math.sin(timeSec * 5.8) * 0.2;
+        ctx.strokeStyle = `rgba(154, 232, 255, ${(0.68 * pulse).toFixed(2)})`;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([7, 5]);
         ctx.beginPath();
         ctx.arc(px, py, rad * 0.96, 0, Math.PI * 2);
         ctx.stroke();
@@ -2933,12 +3011,18 @@ export class Renderer {
       }
 
       const isFire = player.isFireElemental;
+      const isWater = player.isWaterElemental;
+      const isAir = player.isAirElemental;
       const isSnake = player.isConstrictorSnake;
       const formKind = isSnake
         ? 'constrictor_snake'
         : isFire
           ? 'fire_elemental'
-          : 'earth_elemental';
+          : isWater
+            ? 'water_elemental'
+            : isAir
+              ? 'air_elemental'
+              : 'earth_elemental';
       const spec = getNpcSpriteSpec(formKind);
       const sprite = this.assets.getNpc(formKind);
       const frac =
@@ -2960,12 +3044,20 @@ export class Renderer {
       ctx.globalAlpha = stealthAlpha;
 
       // Ground Wild Shape aura glow
-      const auraR = tileSize * (isFire ? 1.18 : isSnake ? 0.96 : 1.05);
+      const auraR = tileSize * (isFire ? 1.18 : isWater || isAir ? 1.12 : isSnake ? 0.96 : 1.05);
       const auraGrad = ctx.createRadialGradient(px + lungeX, py + lungeY, 6, px + lungeX, py + lungeY, auraR);
       if (isFire) {
         auraGrad.addColorStop(0, 'rgba(255, 168, 48, 0.44)');
         auraGrad.addColorStop(0.55, 'rgba(232, 74, 18, 0.22)');
         auraGrad.addColorStop(1, 'rgba(180, 32, 0, 0)');
+      } else if (isWater) {
+        auraGrad.addColorStop(0, 'rgba(84, 218, 255, 0.42)');
+        auraGrad.addColorStop(0.58, 'rgba(28, 134, 198, 0.22)');
+        auraGrad.addColorStop(1, 'rgba(14, 72, 128, 0)');
+      } else if (isAir) {
+        auraGrad.addColorStop(0, 'rgba(222, 246, 255, 0.4)');
+        auraGrad.addColorStop(0.58, 'rgba(148, 206, 240, 0.2)');
+        auraGrad.addColorStop(1, 'rgba(92, 152, 204, 0)');
       } else if (isSnake) {
         auraGrad.addColorStop(0, 'rgba(120, 224, 108, 0.26)');
         auraGrad.addColorStop(0.6, 'rgba(58, 134, 62, 0.12)');
@@ -2983,21 +3075,26 @@ export class Renderer {
       // Remaining Wild Shape duration ring
       ctx.strokeStyle = isFire
         ? 'rgba(255, 178, 74, 0.78)'
-        : isSnake
-          ? 'rgba(136, 232, 118, 0.74)'
-          : 'rgba(222, 184, 108, 0.78)';
+        : isWater
+          ? 'rgba(98, 226, 255, 0.8)'
+          : isAir
+            ? 'rgba(222, 246, 255, 0.82)'
+            : isSnake
+              ? 'rgba(136, 232, 118, 0.74)'
+              : 'rgba(222, 184, 108, 0.78)';
       ctx.lineWidth = 2.4;
       ctx.beginPath();
       ctx.arc(px + lungeX, py + lungeY, tileSize * (isSnake ? 0.58 : 0.64), -HALF_PI, -HALF_PI + Math.PI * 2 * frac);
       ctx.stroke();
 
+      const hoverOffset = isAir ? Math.sin(timeSec * 5.2) * 4.5 - 3.5 : isSnake ? 0 : bob;
       if (sprite) {
-        const pulseScale = isFire ? 1 + Math.sin(timeSec * 10) * 0.035 : 1;
+        const pulseScale = isFire || isWater || isAir ? 1 + Math.sin(timeSec * 9) * 0.035 : 1;
         const drawSize = tileSize * (spec.drawScale || 1.5) * pulseScale;
         // Horizontal mirror flip while moving gives the S-curve snake a snappy slither!
         const slitherFlip = isSnake && Math.sin(player.walkCycle * 1.85) < 0 ? -1 : 1;
         ctx.save();
-        ctx.translate(px + lungeX, py + (isSnake ? 0 : bob) + lungeY);
+        ctx.translate(px + lungeX, py + hoverOffset + lungeY);
         ctx.rotate(player.facingAngle - (spec.facingOffset ?? HALF_PI));
         if (isSnake) {
           ctx.scale(slitherFlip, 1);
@@ -3008,14 +3105,26 @@ export class Renderer {
         if (player.hitFlash > 0) {
           ctx.fillStyle = 'rgba(255, 240, 210, 0.42)';
           ctx.beginPath();
-          ctx.arc(px + lungeX, py + lungeY, tileSize * 0.42, 0, Math.PI * 2);
+          ctx.arc(px + lungeX, py + hoverOffset + lungeY, tileSize * 0.42, 0, Math.PI * 2);
           ctx.fill();
         }
       } else {
-        ctx.fillStyle = isFire ? '#ff841f' : isSnake ? '#8a3228' : '#7e7668';
+        ctx.fillStyle = isFire
+          ? '#ff841f'
+          : isWater
+            ? '#38b8e6'
+            : isAir
+              ? '#cfefff'
+              : isSnake
+                ? '#8a3228'
+                : '#7e7668';
         ctx.beginPath();
-        ctx.arc(px + lungeX, py + lungeY, tileSize * 0.36, 0, Math.PI * 2);
+        ctx.arc(px + lungeX, py + hoverOffset + lungeY, tileSize * 0.36, 0, Math.PI * 2);
         ctx.fill();
+      }
+
+      if (player.hasFireShield) {
+        this._drawFireShieldOverlay(ctx, px + lungeX, py + hoverOffset + lungeY, tileSize, timeSec, 1.18);
       }
 
       ctx.restore();
@@ -3080,6 +3189,30 @@ export class Renderer {
       ctx.fill();
       ctx.restore();
     }
+
+    if (player.hasFireShield && !player.isIncapacitated) {
+      this._drawFireShieldOverlay(ctx, px, py + bob, tileSize, timeSec, 1.0);
+    }
+  }
+
+  _drawFireShieldOverlay(ctx, px, py, tileSize, timeSec = 0, scale = 1.0) {
+    const sheet = this.assets.getVfx('fire_shield_vfx');
+    ctx.save();
+    if (sheet) {
+      const size = tileSize * 2.15 * scale;
+      const frameIdx = Math.floor(timeSec * 16) % sheet.frames;
+      ctx.globalAlpha = 0.88;
+      this._drawVfxFrame(ctx, sheet, frameIdx, px - size / 2, py - size / 2, size, size);
+    } else {
+      const pulse = 0.78 + Math.sin(timeSec * 11) * 0.18;
+      const rad = tileSize * 0.68 * scale;
+      ctx.strokeStyle = `rgba(255, 148, 42, ${(0.85 * pulse).toFixed(2)})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(px, py, rad, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   _drawProjectiles(ctx, projectiles, cam, tileSize) {
@@ -3209,7 +3342,11 @@ export class Renderer {
 
   _drawEffects(ctx, effects, player, cam, tileSize, timeSec = 0, layer = 'all') {
     for (const fx of effects) {
-      const isGround = fx.kind === 'wither_bloom' || fx.kind === 'shove_wave' || fx.kind === 'nova';
+      const isGround =
+        fx.kind === 'wither_bloom' ||
+        fx.kind === 'shove_wave' ||
+        fx.kind === 'nova' ||
+        fx.kind === 'thunderwave';
       if (layer === 'ground' && !isGround) continue;
       if (layer === 'over' && isGround) continue;
 
@@ -3217,7 +3354,29 @@ export class Renderer {
       const py = fx.y * tileSize - cam.y;
       const t = Math.max(0, Math.min(1, 1 - fx.life / fx.maxLife));
 
-      if (fx.kind === 'smoke') {
+      if (fx.kind === 'thunderwave') {
+        const sheet = this.assets.getVfx('thunderwave_vfx');
+        if (sheet) {
+          const frameIdx = Math.min(sheet.frames - 1, Math.floor(t * sheet.frames));
+          const grow = 0.78 + Math.min(1, t * 2.2) * 0.28;
+          const size = (fx.maxRadius || 2.8) * 2.15 * tileSize * grow;
+          const alpha = t < 0.78 ? 0.96 : Math.max(0, (1 - t) / 0.22) * 0.96;
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          this._drawVfxFrame(ctx, sheet, frameIdx, px - size / 2, py - size / 2, size, size);
+          ctx.restore();
+        } else {
+          const radius = (fx.maxRadius || 2.8) * tileSize * Math.pow(t, 0.72);
+          ctx.save();
+          ctx.globalAlpha = 1 - t;
+          ctx.strokeStyle = 'rgba(116, 218, 255, 0.94)';
+          ctx.lineWidth = 4.5 * (1 - t) + 1.2;
+          ctx.beginPath();
+          ctx.arc(px, py, radius, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+      } else if (fx.kind === 'smoke') {
         const radius = fx.size * tileSize * (0.75 + t * 1.15);
         const alpha = (1 - t) * 0.62;
         const grad = ctx.createRadialGradient(px, py, 1, px, py, radius);

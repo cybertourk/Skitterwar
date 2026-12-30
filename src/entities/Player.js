@@ -82,7 +82,7 @@ export class Player {
     this.buffs = {};
 
     // Druid Wild Shape & Firbolg Hidden Step state (used by Solana & future druids/shifters)
-    this.wildShapeForm = null; // 'constrictor_snake' | 'fire_elemental' | 'earth_elemental' | 'spider' | 'rat' | null
+    this.wildShapeForm = null; // 'constrictor_snake' | 'fire_elemental' | 'earth_elemental' | 'water_elemental' | 'air_elemental' | 'spider' | 'rat' | null
     this.wildShapeTimer = 0;
     this.wildShapeMaxDuration = 0;
     this.wildShapeHp = 0;
@@ -93,6 +93,7 @@ export class Player {
     this.biteLungeAngle = 0;
     this.hiddenStepTimer = 0;
     this.hiddenStepCritReady = false;
+    this.fireShieldTimer = 0;
     this.crackCrawlAnim = null;
 
     this.shieldTimer = 0;
@@ -147,6 +148,10 @@ export class Player {
     return this.shieldTimer > 0 && this.shieldCharges > 0;
   }
 
+  get hasFireShield() {
+    return this.fireShieldTimer > 0 && !this.isIncapacitated;
+  }
+
   get isMounted() {
     return this.mountedTimer > 0 && !this.isIncapacitated;
   }
@@ -163,6 +168,14 @@ export class Player {
     return this.wildShapeForm === 'earth_elemental' && this.wildShapeTimer > 0 && !this.isIncapacitated;
   }
 
+  get isWaterElemental() {
+    return this.wildShapeForm === 'water_elemental' && this.wildShapeTimer > 0 && !this.isIncapacitated;
+  }
+
+  get isAirElemental() {
+    return this.wildShapeForm === 'air_elemental' && this.wildShapeTimer > 0 && !this.isIncapacitated;
+  }
+
   get isTinyRat() {
     return this.wildShapeForm === 'rat' && !this.isIncapacitated;
   }
@@ -176,14 +189,18 @@ export class Player {
   }
 
   get isElementalWildShaped() {
-    return this.isFireElemental || this.isEarthElemental;
+    return (
+      this.isFireElemental ||
+      this.isEarthElemental ||
+      this.isWaterElemental ||
+      this.isAirElemental
+    );
   }
 
   get isWildShaped() {
     return (
       this.isConstrictorSnake ||
-      this.isFireElemental ||
-      this.isEarthElemental ||
+      this.isElementalWildShaped ||
       this.isTinyWildShaped
     );
   }
@@ -266,6 +283,7 @@ export class Player {
     this.mountedTimer = 0;
     this.hiddenStepTimer = 0;
     this.hiddenStepCritReady = false;
+    this.fireShieldTimer = 0;
     this.crackCrawlAnim = null;
     this.dashTimer = 0;
     this.disengageCooldown = 0;
@@ -300,12 +318,19 @@ export class Player {
     }
 
     if (this.wildShapeTimer > 0 && !this.isTinyWildShaped) {
+      const wasAir = this.wildShapeForm === 'air_elemental';
       this.wildShapeTimer = Math.max(0, this.wildShapeTimer - dt);
       if (this.wildShapeTimer === 0) {
         this.wildShapeForm = null;
         this.wildShapeMaxDuration = 0;
         this.wildShapeAuraTimer = 0;
+        if (wasAir) {
+          this._needsRelocateAfterHover = true;
+        }
       }
+    }
+    if (this.fireShieldTimer > 0) {
+      this.fireShieldTimer = Math.max(0, this.fireShieldTimer - dt);
     }
     if (this.biteLungeTimer > 0) {
       this.biteLungeTimer = Math.max(0, this.biteLungeTimer - dt);
@@ -367,7 +392,7 @@ export class Player {
     const stepDt = Math.min(dt, this.dashTimer);
     this.dashTimer = Math.max(0, this.dashTimer - dt);
 
-    const mountBonus = this.isMounted ? 1.18 : this.isTinyWildShaped ? 1.12 : 1.0;
+    const mountBonus = this.isMounted ? 1.18 : this.isAirElemental ? 1.16 : this.isTinyWildShaped ? 1.12 : 1.0;
     const totalStep = this.dashSpeed * mountBonus * stepDt;
     const subSteps = 2;
     const subX = (this.dashVx * totalStep) / subSteps;
@@ -402,6 +427,10 @@ export class Player {
       speedMult *= this.hero.abilities.wildShapeFire.speedMult || 1.26;
     } else if (this.isEarthElemental && this.hero.abilities && this.hero.abilities.wildShapeEarth) {
       speedMult *= this.hero.abilities.wildShapeEarth.speedMult || 0.94;
+    } else if (this.isWaterElemental && this.hero.abilities && this.hero.abilities.wildShapeWater) {
+      speedMult *= this.hero.abilities.wildShapeWater.speedMult || 1.18;
+    } else if (this.isAirElemental && this.hero.abilities && this.hero.abilities.wildShapeAir) {
+      speedMult *= this.hero.abilities.wildShapeAir.speedMult || 1.38;
     }
     if (this.isHiddenStep && this.hero.abilities && this.hero.abilities.hiddenStep) {
       speedMult *= this.hero.abilities.hiddenStep.speedMult || 1.35;
@@ -417,7 +446,7 @@ export class Player {
       ? 20
       : this.isConstrictorSnake
         ? 11
-        : this.isMounted || this.isFireElemental
+        : this.isMounted || this.isFireElemental || this.isAirElemental
           ? 14
           : 10;
     this.walkCycle += dt * cycleRate;
@@ -442,6 +471,13 @@ export class Player {
       return map.collidesWithSolid(cx, cy, 0.2, {
         ignoreFurniture: true,
         canUseWallCracks: true,
+      });
+    }
+    if (this.isAirElemental && map.collidesWithSolid) {
+      // Air Elemental hovers cleanly over desks, tables, and chairs (still blocked by walls & closed doors)
+      return map.collidesWithSolid(cx, cy, this.radius, {
+        ignoreFurniture: true,
+        canUseWallCracks: false,
       });
     }
     if (map.collidesWithSolid) {
@@ -582,18 +618,30 @@ export class Player {
     // Mounted K-9 Deflect Attack or Wild Shape natural resilience mitigates incoming strikes
     let finalAmount = amount;
     let deflected = false;
+    let fireShielded = false;
     if (this.isMounted) {
       finalAmount = Math.max(1, Math.round(amount * 0.7));
       deflected = true;
     } else if (this.isEarthElemental) {
       finalAmount = Math.max(1, Math.round(amount * 0.5));
       deflected = true;
+    } else if (this.isWaterElemental) {
+      finalAmount = Math.max(1, Math.round(amount * 0.62));
+      deflected = true;
     } else if (this.isFireElemental) {
       finalAmount = Math.max(1, Math.round(amount * 0.7));
+      deflected = true;
+    } else if (this.isAirElemental) {
+      finalAmount = Math.max(1, Math.round(amount * 0.72));
       deflected = true;
     } else if (this.isConstrictorSnake) {
       finalAmount = Math.max(1, Math.round(amount * 0.76));
       deflected = true;
+    }
+
+    if (this.hasFireShield) {
+      finalAmount = Math.max(1, Math.round(finalAmount * 0.65));
+      fireShielded = true;
     }
 
     // Temporary HP (e.g. Solana's Chef Bolstering Treats / Replenishing Meal) absorbs damage first
@@ -624,6 +672,7 @@ export class Player {
       this.wildShapeMaxHp = 0;
       this.hiddenStepTimer = 0;
       this.hiddenStepCritReady = false;
+      this.fireShieldTimer = 0;
       this.tempHp = 0;
       this.maxTempHp = 0;
       this.wellFedTimer = 0;
@@ -634,7 +683,17 @@ export class Player {
       this.stunTimer = 0;
       fatal = true;
     }
-    return { taken: finalAmount, tempAbsorbed, evaded: false, formReverted: false, blocked: false, deflected, fatal, invulnerable: false };
+    return {
+      taken: finalAmount,
+      tempAbsorbed,
+      evaded: false,
+      formReverted: false,
+      blocked: false,
+      deflected,
+      fireShielded,
+      fatal,
+      invulnerable: false,
+    };
   }
 
   reviveInPlace() {
@@ -648,6 +707,7 @@ export class Player {
     this.wildShapeMaxHp = 0;
     this.hiddenStepTimer = 0;
     this.hiddenStepCritReady = false;
+    this.fireShieldTimer = 0;
     this.tempHp = 0;
     this.maxTempHp = 0;
     this.wellFedTimer = 0;

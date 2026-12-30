@@ -1297,6 +1297,13 @@ export class Game {
       hiddenStep: () => this.castHiddenStep(),
       wildMend: () => this.castWildMend(),
       wildShapeEarth: () => this.castWildShapeEarth(),
+      wildShapeWater: () => this.castWildShapeWater(),
+      wildShapeAir: () => this.castWildShapeAir(),
+      thunderwave: () => this.castThunderwave(),
+      heatMetal: () => this.castHeatMetal(),
+      moonbeam: () => this.castMoonbeam(),
+      fireShield: () => this.castFireShield(),
+      iceStorm: () => this.castIceStorm(),
     };
     const fn = handlers[abilityId];
     if (fn) fn();
@@ -1642,14 +1649,14 @@ export class Game {
 
   _revertWildShape(label = 'REVERTED') {
     if (!this.player || !this.player.isWildShaped) return;
-    const wasTiny = this.player.isTinyWildShaped;
+    const needsRelocate = this.player.isTinyWildShaped || this.player.isAirElemental;
     this.player.wildShapeForm = null;
     this.player.wildShapeTimer = 0;
     this.player.wildShapeMaxDuration = 0;
     this.player.wildShapeAuraTimer = 0;
     this.player.wildShapeHp = 0;
     this.player.wildShapeMaxHp = 0;
-    if (wasTiny) {
+    if (needsRelocate) {
       this._relocateOutOfObstacle();
     }
     this.effects.push({
@@ -1753,7 +1760,7 @@ export class Game {
       return;
     }
 
-    const wasTiny = this.player.isTinyWildShaped;
+    const needsRelocate = this.player.isTinyWildShaped || this.player.isAirElemental;
     this.player.mp -= spec.cost;
     if (this.player.maxWildShapes > 0) {
       this.player.wildShapes = Math.max(0, this.player.wildShapes - wsCost);
@@ -1767,7 +1774,7 @@ export class Game {
     this.player.wildShapeMaxHp = 0;
     this.player.grappleTimer = 0;
     this.player.castFlash = 0.24;
-    if (wasTiny) this._relocateOutOfObstacle();
+    if (needsRelocate) this._relocateOutOfObstacle();
 
     this.effects.push({
       kind: 'nova',
@@ -1813,7 +1820,7 @@ export class Game {
       return;
     }
 
-    const wasTiny = this.player.isTinyWildShaped;
+    const needsRelocate = this.player.isTinyWildShaped || this.player.isAirElemental;
     this.player.mp -= spec.cost;
     if (this.player.maxWildShapes > 0) {
       this.player.wildShapes = Math.max(0, this.player.wildShapes - wsCost);
@@ -1827,7 +1834,7 @@ export class Game {
     this.player.wildShapeMaxHp = 0;
     this.player.grappleTimer = 0;
     this.player.castFlash = 0.24;
-    if (wasTiny) this._relocateOutOfObstacle();
+    if (needsRelocate) this._relocateOutOfObstacle();
 
     this.effects.push({
       kind: 'brand_blast',
@@ -1866,6 +1873,9 @@ export class Game {
     }
 
     const tinyHp = 7 + lvl;
+    const earthUnlocked = this.player.isAbilityUnlocked('wildShapeEarth');
+    const waterUnlocked = this.player.isAbilityUnlocked('wildShapeWater');
+    const airUnlocked = this.player.isAbilityUnlocked('wildShapeAir');
     options.push(
       {
         id: 'spider',
@@ -1920,14 +1930,42 @@ export class Game {
         tone: 'nature',
         hotkey: '5',
         title: 'Earth Elemental',
-        tag: !this.player.isAbilityUnlocked('wildShapeEarth') ? 'Unlocks at Level 4' : 'Elemental Wild Shape · 52s',
-        cost: !this.player.isAbilityUnlocked('wildShapeEarth') ? 'Locked (Lvl 4)' : `2 WS · ${ab.wildShapeEarth.cost} MP`,
+        tag: !earthUnlocked ? 'Unlocks at Level 4' : 'Elemental Wild Shape · 52s',
+        cost: !earthUnlocked ? 'Locked (Lvl 4)' : `2 WS · ${ab.wildShapeEarth.cost} MP`,
         spriteKey: 'earth_elemental',
         iconPath: './assets/sprites/Earth_Elemental-Token.png',
         desc: 'Immediate Seismic Stomp shockwave, crushing Stone Slams (1.55x dmg, +50% vs Brood Nests) & 50% damage reduction.',
         disabled:
-          !this.player.isAbilityUnlocked('wildShapeEarth') ||
+          !earthUnlocked ||
           ((wsLeft < 2 || mp < ab.wildShapeEarth.cost) && !this.player.isEarthElemental),
+      },
+      {
+        id: 'water_elemental',
+        tone: 'nature',
+        hotkey: '6',
+        title: 'Water Elemental',
+        tag: !waterUnlocked ? 'Unlocks at Level 6' : 'Elemental Wild Shape · 54s',
+        cost: !waterUnlocked ? 'Locked (Lvl 6)' : `2 WS · ${ab.wildShapeWater.cost} MP`,
+        spriteKey: 'water_elemental',
+        iconPath: './assets/sprites/Water_Elemental-Token.png',
+        desc: 'Immediate Whelm tidal splash (chills & slows -45%), sweeping hydro-cleaves (1.40x dmg + Chill), +18% speed & 38% DR.',
+        disabled:
+          !waterUnlocked ||
+          ((wsLeft < 2 || mp < ab.wildShapeWater.cost) && !this.player.isWaterElemental),
+      },
+      {
+        id: 'air_elemental',
+        tone: 'nature',
+        hotkey: '7',
+        title: 'Air Elemental',
+        tag: !airUnlocked ? 'Unlocks at Level 7' : 'Elemental Wild Shape · 50s',
+        cost: !airUnlocked ? 'Locked (Lvl 7)' : `2 WS · ${ab.wildShapeAir.cost} MP`,
+        spriteKey: 'air_elemental',
+        iconPath: './assets/sprites/Air_Elemental-Token.png',
+        desc: 'Immediate Whirlwind gale blast, hovers freely over furniture, +38% speed, sweeping knockback gales (1.32x dmg) & 28% DR.',
+        disabled:
+          !airUnlocked ||
+          ((wsLeft < 2 || mp < ab.wildShapeAir.cost) && !this.player.isAirElemental),
       }
     );
 
@@ -1935,7 +1973,7 @@ export class Game {
       abilityId: 'wildShape',
       kicker: `TACTICAL PAUSE · WILD SHAPE (${wsLeft}/${this.player.maxWildShapes} CHARGES)`,
       title: 'Choose Wild Shape Form',
-      subtitle: 'Pick a form (1–5) · Short Rest (R) recharges Wild Shapes · Right-Click / Esc to cancel.',
+      subtitle: 'Pick a form (1–7) · Short Rest (R) recharges Wild Shapes · Right-Click / Esc to cancel.',
       options,
       onSelect: (choice) => {
         if (choice === 'revert') this._revertWildShape('REVERTED');
@@ -1944,6 +1982,8 @@ export class Game {
         else if (choice === 'constrictor_snake') this.castWildShapeConstrictor();
         else if (choice === 'fire_elemental') this.castWildShapeFire();
         else if (choice === 'earth_elemental') this.castWildShapeEarth();
+        else if (choice === 'water_elemental') this.castWildShapeWater();
+        else if (choice === 'air_elemental') this.castWildShapeAir();
       },
     });
   }
@@ -2207,7 +2247,7 @@ export class Game {
       return;
     }
 
-    const wasTiny = this.player.isTinyWildShaped;
+    const needsRelocate = this.player.isTinyWildShaped || this.player.isAirElemental;
     this.player.mp -= spec.cost;
     if (this.player.maxWildShapes > 0) {
       this.player.wildShapes = Math.max(0, this.player.wildShapes - wsCost);
@@ -2220,7 +2260,7 @@ export class Game {
     this.player.wildShapeMaxHp = 0;
     this.player.grappleTimer = 0;
     this.player.castFlash = 0.25;
-    if (wasTiny) this._relocateOutOfObstacle();
+    if (needsRelocate) this._relocateOutOfObstacle();
 
     // Immediate Seismic Stomp shockwave around Solana
     const stompRadius = spec.stompRadius || 2.75;
@@ -2258,6 +2298,473 @@ export class Game {
     this._spawnFloatingText(this.player.x, this.player.y - 0.78, 'EARTH ELEMENTAL!', '#e6b86a', true);
     this.hud.log(
       `Elemental Wild Shape (-${wsCost} WS · ${this.player.wildShapes}/${this.player.maxWildShapes} left): Solana becomes a towering Earth Elemental (${spec.duration}s, 50% DR) — Seismic Stomp rocks ${hits} target(s)!`,
+      'combat'
+    );
+  }
+
+  castWildShapeWater() {
+    if (this.player.isIncapacitated) return;
+    if (!this._checkSpellUnlocked('wildShapeWater')) return;
+
+    if (this.player.isWaterElemental) {
+      this._revertWildShape('REVERTED');
+      return;
+    }
+    if (this.player.getCooldown('wildShapeWaterCooldown') > 0) return;
+
+    const spec = this.player.hero.abilities.wildShapeWater;
+    const wsCost = spec.wsCost ?? 2;
+    if (this.player.maxWildShapes > 0 && this.player.wildShapes < wsCost) {
+      this._spawnFloatingText(this.player.x, this.player.y - 0.72, `NEED ${wsCost} WILD SHAPES!`, '#eb6660', true);
+      this.hud.log(
+        `Elemental Wild Shape requires ${wsCost} Wild Shape charges at once (${this.player.wildShapes}/${this.player.maxWildShapes} left). Short Rest (R) to recharge.`,
+        'danger'
+      );
+      return;
+    }
+    if (this.player.mp < spec.cost) {
+      this.hud.log('Not enough mana for Water Elemental Wild Shape.', 'danger');
+      return;
+    }
+
+    const needsRelocate = this.player.isTinyWildShaped || this.player.isAirElemental;
+    this.player.mp -= spec.cost;
+    if (this.player.maxWildShapes > 0) {
+      this.player.wildShapes = Math.max(0, this.player.wildShapes - wsCost);
+    }
+    this.player.setCooldown('wildShapeWaterCooldown', spec.cooldown);
+    this.player.wildShapeForm = 'water_elemental';
+    this.player.wildShapeTimer = spec.duration;
+    this.player.wildShapeMaxDuration = spec.duration;
+    this.player.wildShapeAuraTimer = 0;
+    this.player.wildShapeHp = 0;
+    this.player.wildShapeMaxHp = 0;
+    this.player.grappleTimer = 0;
+    this.player.castFlash = 0.25;
+    if (needsRelocate) this._relocateOutOfObstacle();
+
+    // Immediate Whelm tidal surge — damages, chills & slows nearby constructs
+    const whelmRadius = spec.whelmRadius || 2.5;
+    this.effects.push({
+      kind: 'nova',
+      x: this.player.x,
+      y: this.player.y,
+      maxRadius: whelmRadius,
+      strokeColor: 'rgba(84, 214, 248, 0.94)',
+      fillColor: 'rgba(30, 128, 176, 0.26)',
+      life: 0.48,
+      maxLife: 0.48,
+    });
+
+    let hits = 0;
+    for (const foe of this._getCombatTargets()) {
+      if (foe.dead) continue;
+      const dx = foe.x - this.player.x;
+      const dy = foe.y - this.player.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist <= whelmRadius + (foe.radius || 0.25)) {
+        const roll = this.player.rollDamage();
+        const dmg = Math.round(roll.amount * 1.25);
+        this._damageEnemy(foe, dmg, roll.crit, 'cold');
+        if (!foe.dead) {
+          if (foe.applyEntangle) foe.applyEntangle(3.4, 0.55);
+          if (foe.knockback) foe.knockback(dx, dy, 0.75, this.map);
+        }
+        hits += 1;
+      }
+    }
+
+    this.camera.triggerShake(5.5, 0.16);
+    this._spawnFloatingText(this.player.x, this.player.y - 0.78, 'WATER ELEMENTAL!', '#6ee4ff', true);
+    this.hud.log(
+      `Elemental Wild Shape (-${wsCost} WS · ${this.player.wildShapes}/${this.player.maxWildShapes} left): Solana surges into a cresting Water Elemental (${spec.duration}s, 38% DR) — Whelm drenches & chills ${hits} construct(s)!`,
+      'combat'
+    );
+  }
+
+  castWildShapeAir() {
+    if (this.player.isIncapacitated) return;
+    if (!this._checkSpellUnlocked('wildShapeAir')) return;
+
+    if (this.player.isAirElemental) {
+      this._revertWildShape('REVERTED');
+      return;
+    }
+    if (this.player.getCooldown('wildShapeAirCooldown') > 0) return;
+
+    const spec = this.player.hero.abilities.wildShapeAir;
+    const wsCost = spec.wsCost ?? 2;
+    if (this.player.maxWildShapes > 0 && this.player.wildShapes < wsCost) {
+      this._spawnFloatingText(this.player.x, this.player.y - 0.72, `NEED ${wsCost} WILD SHAPES!`, '#eb6660', true);
+      this.hud.log(
+        `Elemental Wild Shape requires ${wsCost} Wild Shape charges at once (${this.player.wildShapes}/${this.player.maxWildShapes} left). Short Rest (R) to recharge.`,
+        'danger'
+      );
+      return;
+    }
+    if (this.player.mp < spec.cost) {
+      this.hud.log('Not enough mana for Air Elemental Wild Shape.', 'danger');
+      return;
+    }
+
+    this.player.mp -= spec.cost;
+    if (this.player.maxWildShapes > 0) {
+      this.player.wildShapes = Math.max(0, this.player.wildShapes - wsCost);
+    }
+    this.player.setCooldown('wildShapeAirCooldown', spec.cooldown);
+    this.player.wildShapeForm = 'air_elemental';
+    this.player.wildShapeTimer = spec.duration;
+    this.player.wildShapeMaxDuration = spec.duration;
+    this.player.wildShapeAuraTimer = 0;
+    this.player.wildShapeHp = 0;
+    this.player.wildShapeMaxHp = 0;
+    this.player.grappleTimer = 0;
+    this.player.castFlash = 0.25;
+
+    // Immediate Whirlwind gale blast hurling nearby constructs away
+    const windRadius = spec.whirlwindRadius || 2.65;
+    this.effects.push({
+      kind: 'thunderwave',
+      x: this.player.x,
+      y: this.player.y,
+      maxRadius: windRadius,
+      life: 0.52,
+      maxLife: 0.52,
+    });
+
+    let hits = 0;
+    for (const foe of this._getCombatTargets()) {
+      if (foe.dead) continue;
+      const dx = foe.x - this.player.x;
+      const dy = foe.y - this.player.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist <= windRadius + (foe.radius || 0.25)) {
+        const roll = this.player.rollDamage();
+        const dmg = Math.round(roll.amount * 1.18);
+        this._damageEnemy(foe, dmg, roll.crit, 'thunder');
+        if (!foe.dead) {
+          if (foe.knockback) foe.knockback(dx, dy, 1.85, this.map);
+          if (foe.applyStagger) foe.applyStagger(0.6);
+        }
+        hits += 1;
+      }
+    }
+
+    this.camera.triggerShake(5.8, 0.16);
+    this._spawnFloatingText(this.player.x, this.player.y - 0.78, 'AIR ELEMENTAL!', '#d2f0ff', true);
+    this.hud.log(
+      `Elemental Wild Shape (-${wsCost} WS · ${this.player.wildShapes}/${this.player.maxWildShapes} left): Solana dissolves into a roaring Air Elemental (${spec.duration}s, +38% speed, hovers over furniture) — Whirlwind hurls ${hits} construct(s) back!`,
+      'combat'
+    );
+  }
+
+  castThunderwave() {
+    if (this.player.isIncapacitated || this.player.heroId !== 'solana') return;
+    if (!this._checkSpellUnlocked('thunderwave')) return;
+    if (this.player.getCooldown('thunderwaveCooldown') > 0) return;
+
+    const spec = this.player.hero.abilities.thunderwave;
+    if (this.player.mp < spec.cost) {
+      this.hud.log('Not enough mana to cast Thunderwave.', 'danger');
+      return;
+    }
+
+    this.player.mp -= spec.cost;
+    this.player.setCooldown('thunderwaveCooldown', spec.cooldown);
+    this.player.grappleTimer = 0;
+    this.player.castFlash = 0.26;
+
+    const radius = spec.radius || 2.8;
+    const pushDist = spec.pushDist || 2.2;
+    this.effects.push({
+      kind: 'thunderwave',
+      x: this.player.x,
+      y: this.player.y,
+      maxRadius: radius,
+      life: 0.56,
+      maxLife: 0.56,
+    });
+
+    let hits = 0;
+    for (const foe of this._getCombatTargets()) {
+      if (foe.dead) continue;
+      const dx = foe.x - this.player.x;
+      const dy = foe.y - this.player.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist <= radius + (foe.radius || 0.25)) {
+        const roll = this.player.rollDamage();
+        const dmg = Math.round(roll.amount * 1.38 + this.player.level * 1.8);
+        this._damageEnemy(foe, dmg, roll.crit, 'thunder');
+        if (!foe.dead) {
+          if (foe.knockback) foe.knockback(dx, dy, pushDist, this.map);
+          if (foe.applyStagger) foe.applyStagger(0.55);
+        }
+        hits += 1;
+      }
+    }
+
+    this.camera.triggerShake(7.2, 0.2);
+    this._spawnFloatingText(this.player.x, this.player.y - 0.78, 'THUNDERWAVE!', '#72d8ff', true);
+    this.hud.log(
+      hits > 0
+        ? `Thunderwave booms across the archive — blasting ${hits} construct(s) backward!`
+        : 'Thunderwave booms through the hall, rattling the shelves!',
+      'combat'
+    );
+  }
+
+  castHeatMetal() {
+    if (this.player.isIncapacitated || this.player.heroId !== 'solana') return;
+    if (!this._checkSpellUnlocked('heatMetal')) return;
+    if (this.player.getCooldown('heatMetalCooldown') > 0) return;
+
+    const spec = this.player.hero.abilities.heatMetal;
+    if (this.player.mp < spec.cost) {
+      this.hud.log('Not enough mana to cast Heat Metal.', 'danger');
+      return;
+    }
+
+    this.beginTacticalTargetCast({
+      abilityId: 'heatMetal',
+      title: 'Heat Metal',
+      subtitle: 'Left-Click a Metal Construct to superheat it red-hot (heavy fire DoT & -40% dmg) · Right-Click / Esc to Cancel',
+      range: spec.range || 6.2,
+      color: 'rgba(255, 136, 56, 0.96)',
+      onConfirm: (target) => this._executeHeatMetal(target),
+    });
+  }
+
+  _executeHeatMetal(target) {
+    if (!target || target.dead) return;
+    const spec = this.player.hero.abilities.heatMetal;
+    if (this.player.mp < spec.cost) return;
+
+    this.player.mp -= spec.cost;
+    this.player.setCooldown('heatMetalCooldown', spec.cooldown);
+    this.player.facingAngle = Math.atan2(target.y - this.player.y, target.x - this.player.x);
+    this.player.castFlash = 0.24;
+
+    const roll = this.player.rollDamage();
+    const initialDmg = Math.round(roll.amount * 1.15 + this.player.level * 1.5);
+    const burnTick = Math.max(7, Math.round(7 + this.player.level * 2.1));
+    const dur = spec.duration || 6.5;
+
+    this._damageEnemy(target, initialDmg, roll.crit, 'fire');
+    if (!target.dead) {
+      if (target.applyBurn) target.applyBurn(dur, burnTick);
+      if (target.applySilveryBarbs) target.applySilveryBarbs(dur);
+      if (target.applyStagger) target.applyStagger(0.45);
+    }
+
+    this.effects.push({
+      kind: 'brand_blast',
+      x: target.x,
+      y: target.y,
+      maxRadius: 1.35,
+      life: 0.42,
+      maxLife: 0.42,
+    });
+    for (let i = 0; i < 10; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      this.effects.push({
+        kind: 'fire_ember',
+        x: target.x + (Math.random() - 0.5) * 0.3,
+        y: target.y + (Math.random() - 0.5) * 0.3,
+        vx: Math.cos(ang) * (0.6 + Math.random() * 1.4),
+        vy: -0.9 - Math.random() * 1.1,
+        life: 0.45 + Math.random() * 0.25,
+        maxLife: 0.7,
+      });
+    }
+
+    this.camera.triggerShake(4.2, 0.12);
+    this._spawnFloatingText(target.x, target.y - 0.78, 'RED-HOT METAL!', '#ff8b38', true);
+    this.hud.log(
+      `Heat Metal turns ${target.name}’s bronze chassis glowing red-hot — searing it for ${dur}s and crippling its strikes (-40% dmg)!`,
+      'combat'
+    );
+  }
+
+  castMoonbeam() {
+    if (this.player.isIncapacitated || this.player.heroId !== 'solana') return;
+    if (!this._checkSpellUnlocked('moonbeam')) return;
+    if (this.player.getCooldown('moonbeamCooldown') > 0) return;
+
+    const spec = this.player.hero.abilities.moonbeam;
+    if (this.player.mp < spec.cost) {
+      this.hud.log('Not enough mana to cast Moonbeam.', 'danger');
+      return;
+    }
+
+    this.beginTacticalGroundCast({
+      abilityId: 'moonbeam',
+      title: 'Moonbeam',
+      subtitle: 'Left-Click to call down a silvery pillar of moonlight · Right-Click / Esc to Cancel',
+      range: spec.range || 6.0,
+      radius: spec.radius || 2.15,
+      color: 'rgba(218, 236, 255, 0.96)',
+      fillColor: 'rgba(182, 214, 255, 0.22)',
+      requireOpenFloor: false,
+      onConfirm: (wx, wy) => this._executeMoonbeamAt(wx, wy),
+    });
+  }
+
+  _executeMoonbeamAt(wx, wy) {
+    const spec = this.player.hero.abilities.moonbeam;
+    if (this.player.mp < spec.cost) return;
+
+    this.player.mp -= spec.cost;
+    this.player.setCooldown('moonbeamCooldown', spec.cooldown);
+    this.player.facingAngle = Math.atan2(wy - this.player.y, wx - this.player.x);
+    this.player.castFlash = 0.26;
+
+    const radius = spec.radius || 2.15;
+    const dur = spec.duration || 6.5;
+    const tickDamage = Math.round(9 + this.player.level * 2.3);
+    this.groundZones.push({
+      kind: 'moonbeam',
+      x: wx,
+      y: wy,
+      radius,
+      life: dur,
+      maxLife: dur,
+      tickTimer: 0.05,
+      tickInterval: 0.55,
+      tickDamage,
+    });
+
+    this.effects.push({
+      kind: 'nova',
+      x: wx,
+      y: wy,
+      maxRadius: radius,
+      strokeColor: 'rgba(232, 244, 255, 0.94)',
+      fillColor: 'rgba(188, 222, 255, 0.24)',
+      life: 0.44,
+      maxLife: 0.44,
+    });
+    this.camera.triggerShake(3.8, 0.12);
+    this._spawnFloatingText(wx, wy - 0.65, 'MOONBEAM!', '#e6f4ff', true);
+    this.hud.log(
+      `Moonbeam descends in a blazing pillar of silver light (${dur}s) — searing constructs caught inside with radiant fire!`,
+      'combat'
+    );
+  }
+
+  castFireShield() {
+    if (this.player.isIncapacitated || this.player.heroId !== 'solana') return;
+    if (!this._checkSpellUnlocked('fireShield')) return;
+    if (this.player.getCooldown('fireShieldCooldown') > 0) return;
+
+    const spec = this.player.hero.abilities.fireShield;
+    if (this.player.mp < spec.cost) {
+      this.hud.log('Not enough mana to conjure Fire Shield.', 'danger');
+      return;
+    }
+
+    const dur = spec.duration || 8.5;
+    this.player.mp -= spec.cost;
+    this.player.setCooldown('fireShieldCooldown', spec.cooldown);
+    this.player.fireShieldTimer = dur;
+    this.player.castFlash = 0.26;
+
+    this.effects.push({
+      kind: 'brand_blast',
+      x: this.player.x,
+      y: this.player.y,
+      maxRadius: 1.7,
+      life: 0.4,
+      maxLife: 0.4,
+    });
+    this.camera.triggerShake(3.6, 0.1);
+    this._spawnFloatingText(this.player.x, this.player.y - 0.78, 'FIRE SHIELD!', '#ff9b3d', true);
+    this.hud.log(
+      `Fire Shield wreathes Solana in roaring amber flames (${dur}s): -35% damage taken & melee attackers are scorched with fire!`,
+      'combat'
+    );
+  }
+
+  castIceStorm() {
+    if (this.player.isIncapacitated || this.player.heroId !== 'solana') return;
+    if (!this._checkSpellUnlocked('iceStorm')) return;
+    if (this.player.getCooldown('iceStormCooldown') > 0) return;
+
+    const spec = this.player.hero.abilities.iceStorm;
+    if (this.player.mp < spec.cost) {
+      this.hud.log('Not enough mana to unleash Ice Storm.', 'danger');
+      return;
+    }
+
+    this.beginTacticalGroundCast({
+      abilityId: 'iceStorm',
+      title: 'Ice Storm',
+      subtitle: 'Left-Click to pelt the area with crushing hail & freezing sleet · Right-Click / Esc to Cancel',
+      range: spec.range || 6.2,
+      radius: spec.radius || 3.0,
+      color: 'rgba(136, 224, 255, 0.96)',
+      fillColor: 'rgba(66, 152, 212, 0.26)',
+      requireOpenFloor: false,
+      onConfirm: (wx, wy) => this._executeIceStormAt(wx, wy),
+    });
+  }
+
+  _executeIceStormAt(wx, wy) {
+    const spec = this.player.hero.abilities.iceStorm;
+    if (this.player.mp < spec.cost) return;
+
+    this.player.mp -= spec.cost;
+    this.player.setCooldown('iceStormCooldown', spec.cooldown);
+    this.player.facingAngle = Math.atan2(wy - this.player.y, wx - this.player.x);
+    this.player.castFlash = 0.3;
+
+    const radius = spec.radius || 3.0;
+    const dur = spec.duration || 6.0;
+
+    // Immediate rock-hard hailstone impact across the entire zone
+    let hits = 0;
+    for (const foe of this._getCombatTargets()) {
+      if (foe.dead) continue;
+      if (Math.hypot(foe.x - wx, foe.y - wy) <= radius + (foe.radius || 0.25)) {
+        const roll = this.player.rollDamage();
+        const burstDmg = Math.round(roll.amount * 1.65 + this.player.level * 2.4);
+        this._damageEnemy(foe, burstDmg, roll.crit, 'cold');
+        if (!foe.dead) {
+          if (foe.applyStagger) foe.applyStagger(0.5);
+          if (foe.applyEntangle) foe.applyEntangle(1.5, spec.slowFactor || 0.42);
+        }
+        hits += 1;
+      }
+    }
+
+    // Persistent swirling sleet vortex
+    const tickDamage = Math.round(6 + this.player.level * 1.6);
+    this.groundZones.push({
+      kind: 'ice_storm',
+      x: wx,
+      y: wy,
+      radius,
+      life: dur,
+      maxLife: dur,
+      slowFactor: spec.slowFactor || 0.42,
+      tickTimer: 0.45,
+      tickInterval: 0.6,
+      tickDamage,
+    });
+
+    this.effects.push({
+      kind: 'nova',
+      x: wx,
+      y: wy,
+      maxRadius: radius,
+      strokeColor: 'rgba(154, 232, 255, 0.96)',
+      fillColor: 'rgba(72, 162, 224, 0.28)',
+      life: 0.5,
+      maxLife: 0.5,
+    });
+    this.camera.triggerShake(7.8, 0.22);
+    this._spawnFloatingText(wx, wy - 0.65, 'ICE STORM!', '#8ce8ff', true);
+    this.hud.log(
+      `Ice Storm pounds the chamber with rock-hard hail (${hits} struck) and leaves a freezing sleet vortex (${dur}s, -58% speed)!`,
       'combat'
     );
   }
@@ -4309,6 +4816,9 @@ export class Game {
         const burnTick = 4 + Math.floor(this.player.level * 1.3);
         foe.applyBurn(3.2, burnTick);
       }
+      if (!foe.dead && spec.chill && foe.applyEntangle) {
+        foe.applyEntangle(spec.chillDuration || 1.8, spec.chillFactor || 0.65);
+      }
       if (!foe.dead && spec.stagger && foe.applyStagger) {
         foe.applyStagger(spec.stagger);
       }
@@ -4352,13 +4862,15 @@ export class Game {
       ? 0.75
       : this.player.isTinyWildShaped
         ? 0.72
-        : this.player.isMounted || this.player.isFireElemental
+        : this.player.isMounted || this.player.isFireElemental || this.player.isAirElemental
           ? 0.8
-          : this.player.isConstrictorSnake
-            ? 0.94
-            : this.player.isEarthElemental
-              ? 1.08
-              : 1.0;
+          : this.player.isWaterElemental
+            ? 0.9
+            : this.player.isConstrictorSnake
+              ? 0.94
+              : this.player.isEarthElemental
+                ? 1.08
+                : 1.0;
     this.player.attackCooldown = this.player.attackCooldownMax * cdScale;
     this.player.facingAngle = angle;
     this.player.castFlash = 0.16;
@@ -4436,6 +4948,41 @@ export class Game {
       );
       return;
     }
+    if (this.player.isWaterElemental) {
+      this._performMeleeAttackAtAngle(
+        angle,
+        {
+          reach: 1.95,
+          arc: 2.15,
+          knockback: 0.65,
+          damageMult: 1.4,
+          damageType: 'cold',
+          glowColor: '#66e0ff',
+          chill: true,
+          chillDuration: 1.8,
+          chillFactor: 0.65,
+          shake: 4.2,
+        },
+        ambushCrit
+      );
+      return;
+    }
+    if (this.player.isAirElemental) {
+      this._performMeleeAttackAtAngle(
+        angle,
+        {
+          reach: 1.95,
+          arc: 2.3,
+          knockback: 1.25,
+          damageMult: 1.32,
+          damageType: 'thunder',
+          glowColor: '#d4f2ff',
+          shake: 3.8,
+        },
+        ambushCrit
+      );
+      return;
+    }
 
     const spec = this.player.hero.attack || {};
     if (spec.kind === 'melee') {
@@ -4473,13 +5020,19 @@ export class Game {
           ? '#86e87e'
           : damageType === 'earth'
             ? '#e8c076'
-            : damageType === 'necrotic'
-              ? '#d98eff'
-              : damageType === 'psychic'
-                ? '#e8c4ff'
-                : damageType === 'force'
-                  ? '#cbb5ff'
-                  : '#f4e6d2';
+            : damageType === 'cold'
+              ? '#8ae4ff'
+              : damageType === 'thunder'
+                ? '#72d6ff'
+                : damageType === 'radiant'
+                  ? '#eef6ff'
+                  : damageType === 'necrotic'
+                    ? '#d98eff'
+                    : damageType === 'psychic'
+                      ? '#e8c4ff'
+                      : damageType === 'force'
+                        ? '#cbb5ff'
+                        : '#f4e6d2';
     this._spawnFloatingText(
       enemy.x,
       enemy.y - 0.45,
@@ -4780,6 +5333,10 @@ export class Game {
 
     const simDt = this.player.dying ? dt * 0.22 : dt;
     this.player.updateTimers(simDt);
+    if (this.player._needsRelocateAfterHover) {
+      this.player._needsRelocateAfterHover = false;
+      this._relocateOutOfObstacle();
+    }
     if (this.familiarCooldown > 0) {
       this.familiarCooldown = Math.max(0, this.familiarCooldown - simDt);
     }
@@ -4997,7 +5554,7 @@ export class Game {
         }
       }
 
-      // Persistent ground spell zones (e.g., Solana's Entangle vines, Corval's Hunger of Hadar)
+      // Persistent ground spell zones (Entangle, Hunger of Hadar, Moonbeam, Ice Storm)
       for (let i = this.groundZones.length - 1; i >= 0; i--) {
         const z = this.groundZones[i];
         z.life -= simDt;
@@ -5005,18 +5562,27 @@ export class Game {
         if (z.tickTimer <= 0) {
           z.tickTimer = z.tickInterval || 0.55;
           const isHadar = z.kind === 'hunger_hadar';
+          const isMoonbeam = z.kind === 'moonbeam';
+          const isIceStorm = z.kind === 'ice_storm';
+          const dmgType = isHadar
+            ? 'necrotic'
+            : isMoonbeam
+              ? 'radiant'
+              : isIceStorm
+                ? 'cold'
+                : 'nature';
           for (const foe of this._getCombatTargets()) {
             if (foe.dead) continue;
             if (Math.hypot(foe.x - z.x, foe.y - z.y) <= z.radius + (foe.radius || 0.2)) {
-              if (foe.applyEntangle) {
-                foe.applyEntangle(0.95, z.slowFactor || (isHadar ? 0.42 : 0.28));
+              if (!isMoonbeam && foe.applyEntangle) {
+                foe.applyEntangle(0.95, z.slowFactor || (isHadar || isIceStorm ? 0.42 : 0.28));
               }
               if (z.tickDamage > 0) {
                 const dmg =
                   isHadar && foe.isMindSlivered
                     ? Math.round(z.tickDamage * 1.25)
                     : z.tickDamage;
-                this._damageEnemy(foe, dmg, false, isHadar ? 'necrotic' : 'nature');
+                this._damageEnemy(foe, dmg, false, dmgType);
                 if (isHadar) {
                   this._spawnTenebrisSmoke(foe.x, foe.y, 2, {
                     speedMin: 0.2,
@@ -5024,6 +5590,26 @@ export class Game {
                     sizeMin: 0.14,
                     sizeMax: 0.26,
                     embers: 1,
+                  });
+                } else if (isMoonbeam) {
+                  this.effects.push({
+                    kind: 'impact',
+                    x: foe.x,
+                    y: foe.y,
+                    color: '#e8f4ff',
+                    smoky: false,
+                    life: 0.2,
+                    maxLife: 0.2,
+                  });
+                } else if (isIceStorm) {
+                  this.effects.push({
+                    kind: 'impact',
+                    x: foe.x,
+                    y: foe.y,
+                    color: '#8ce6ff',
+                    smoky: false,
+                    life: 0.18,
+                    maxLife: 0.18,
                   });
                 }
               }
@@ -5240,15 +5826,35 @@ export class Game {
             if (result.deflected) {
               if (this.player.isWildShaped) {
                 const isFire = this.player.isFireElemental;
+                const isWater = this.player.isWaterElemental;
+                const isAir = this.player.isAirElemental;
                 const isSnake = this.player.isConstrictorSnake;
                 if (isFire && attacker.applyBurn) {
                   attacker.applyBurn(2.5, 5);
+                } else if (isWater && attacker.applyEntangle) {
+                  attacker.applyEntangle(1.5, 0.7);
                 }
                 this._spawnFloatingText(
                   this.player.x,
                   this.player.y - 0.85,
-                  isFire ? 'FLAME RESIST!' : isSnake ? 'THICK SCALES!' : 'STONE SKIN!',
-                  isFire ? '#ffaa52' : isSnake ? '#90ee8a' : '#e6c27a',
+                  isFire
+                    ? 'FLAME RESIST!'
+                    : isWater
+                      ? 'TIDAL RESIST!'
+                      : isAir
+                        ? 'GALE DODGE!'
+                        : isSnake
+                          ? 'THICK SCALES!'
+                          : 'STONE SKIN!',
+                  isFire
+                    ? '#ffaa52'
+                    : isWater
+                      ? '#76e4ff'
+                      : isAir
+                        ? '#dcf4ff'
+                        : isSnake
+                          ? '#90ee8a'
+                          : '#e6c27a',
                   false
                 );
               } else {
@@ -5264,6 +5870,27 @@ export class Game {
                 });
                 this._spawnFloatingText(this.player.x, this.player.y - 0.85, 'K-9 DEFLECT!', '#82eaff', false);
               }
+            }
+
+            if (result.fireShielded && attacker && !attacker.dead) {
+              const retalDmg = Math.round(10 + this.player.level * 2.5);
+              this._damageEnemy(attacker, retalDmg, false, 'fire');
+              if (!attacker.dead && attacker.applyBurn) {
+                attacker.applyBurn(3.0, Math.max(5, Math.floor(retalDmg * 0.45)));
+              }
+              for (let eIdx = 0; eIdx < 5; eIdx++) {
+                const ang = Math.random() * Math.PI * 2;
+                this.effects.push({
+                  kind: 'fire_ember',
+                  x: attacker.x + (Math.random() - 0.5) * 0.25,
+                  y: attacker.y + (Math.random() - 0.5) * 0.25,
+                  vx: Math.cos(ang) * (0.6 + Math.random() * 1.1),
+                  vy: -0.7 - Math.random() * 0.9,
+                  life: 0.32 + Math.random() * 0.2,
+                  maxLife: 0.52,
+                });
+              }
+              this._spawnFloatingText(this.player.x, this.player.y - 1.08, 'FIRE SHIELD!', '#ff9638', false);
             }
 
             if (result.tempAbsorbed > 0 && result.taken === 0) {

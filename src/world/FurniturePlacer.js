@@ -1210,7 +1210,7 @@ export function populateDungeonFurniture(map) {
           const placed = placeSolid(map, room, tableKey, tx, room.cy, 2, th, 0, blockedCoords);
           if (placed && tableKey === 'table_rect_2x1') {
             placeTuckedChair(map, room, pick(WOOD_CHAIRS), tx, room.cy - 1, 'S', blockedCoords);
-            placeTabletopAccent(map, pick(CLUTTER_TRAYS), tx + 1.0, room.cy + 0.5, 0, 0.54);
+            placeTabletopAccent(map, pick(CLUTTER_TRAYS), tx + 1.0, room.cy + 0.5, 0, 1.05);
           }
         }
       }
@@ -1345,9 +1345,10 @@ export function populateDungeonFurniture(map) {
                       : Math.random() < 0.55
                         ? pick(ICONIC_STUDY_TOMES)
                         : pick(CLUTTER_TRAYS);
-                placeTabletopAccent(map, topKey, dx + 2.25, dy + 0.65, (Math.random() - 0.5) * 0.3, 0.52);
+                const topScale = topKey.startsWith('clutter_board_') ? 1.05 : 0.92;
+                placeTabletopAccent(map, topKey, dx + 2.25, dy + 0.65, (Math.random() - 0.5) * 0.25, topScale);
                 if (Math.random() < 0.5) {
-                  placeTabletopAccent(map, 'candle_white_e', dx + 0.75, dy + 0.65, 0, 0.42, true);
+                  placeTabletopAccent(map, 'candle_white_e', dx + 0.78, dy + 0.65, 0, 0.85, true);
                 }
               }
             }
@@ -1369,9 +1370,10 @@ export function populateDungeonFurniture(map) {
                       : Math.random() < 0.58
                         ? pick(ICONIC_STUDY_TOMES)
                         : pick(CLUTTER_TRAYS);
-                placeTabletopAccent(map, topKey, dx + 1.15, dy + 0.5, (Math.random() - 0.5) * 0.25, 0.52);
+                const topScale = topKey.startsWith('clutter_board_') ? 1.05 : 0.92;
+                placeTabletopAccent(map, topKey, dx + 1.18, dy + 0.52, (Math.random() - 0.5) * 0.2, topScale);
                 if (Math.random() < 0.45) {
-                  placeTabletopAccent(map, 'candle_white_small', dx + 0.52, dy + 0.48, 0, 0.42, true);
+                  placeTabletopAccent(map, 'candle_white_small', dx + 0.54, dy + 0.50, 0, 0.85, true);
                 }
               }
             }
@@ -1471,7 +1473,7 @@ export function populateDungeonFurniture(map) {
           placeTuckedChair(map, room, pick(WOOD_CHAIRS), tx, ty + th, 'N', blockedCoords);
         }
         if (tableKey === 'table_fancy_2x2' || tableKey === 'table_rect_2x1') {
-          placeTabletopAccent(map, pick(CLUTTER_TRAYS), tx + 1.0, ty + th * 0.5, 0, 0.56);
+          placeTabletopAccent(map, pick(CLUTTER_TRAYS), tx + 1.0, ty + th * 0.5, 0, 1.05);
         }
       }
 

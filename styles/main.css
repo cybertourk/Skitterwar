@@ -4541,9 +4541,39 @@ kbd {
   background-size: cover;
 }
 
-/* Solana's Unified Tactical Wild Shape Icon */
+/* Solana's Unified Tactical Wild Shape & Expanded Moon Druid Spell Icons */
 .skill-icon--wildshape {
   background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='8' fill='%23102015'/><circle cx='32' cy='32' r='21' fill='none' stroke='%2388e67e' stroke-width='2.5' stroke-dasharray='6 3'/><path d='M32 14 C38 22, 43 28, 42 38 C41 45, 37 50, 32 50 C27 50, 23 45, 22 38 C21 28, 26 22, 32 14 Z' fill='%23ff8828' fill-opacity='0.72'/><path d='M18 44 C18 32, 27 25, 34 25 C41 25, 46 31, 46 39' stroke='%238ef588' stroke-width='4' fill='none' stroke-linecap='round'/><circle cx='25' cy='23' r='4.2' fill='%23e8f8b8'/><circle cx='39' cy='23' r='4.2' fill='%23e8f8b8'/><circle cx='32' cy='36' r='6.5' fill='%232e7d42' stroke='%23d4ffc8' stroke-width='2'/></svg>");
+  background-size: cover;
+}
+
+.skill-icon--hidden-step {
+  background-image: url("../assets/icons/solana/hidden_step.webp");
+  background-size: cover;
+}
+
+.skill-icon--thunderwave {
+  background-image: url("../assets/icons/solana/thunderwave.webp");
+  background-size: cover;
+}
+
+.skill-icon--heat-metal {
+  background-image: url("../assets/icons/solana/heat_metal.webp");
+  background-size: cover;
+}
+
+.skill-icon--moonbeam {
+  background-image: url("../assets/icons/solana/moonbeam.webp");
+  background-size: cover;
+}
+
+.skill-icon--fire-shield {
+  background-image: url("../assets/icons/solana/fire_shield.webp");
+  background-size: cover;
+}
+
+.skill-icon--ice-storm {
+  background-image: url("../assets/icons/solana/ice_storm.webp");
   background-size: cover;
 }
 
