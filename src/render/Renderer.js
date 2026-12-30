@@ -196,8 +196,19 @@ export class Renderer {
       }
       // 2d. Bake solid furniture props (beds, bookcases, desks, tables, pews, barrels, crates, rubble)
       for (const item of map.furniture) {
-        if (item.layer !== 'rug' && item.layer !== 'chair') {
+        if (
+          item.layer !== 'rug' &&
+          item.layer !== 'chair' &&
+          item.layer !== 'wall_decor' &&
+          item.layer !== 'tabletop'
+        ) {
           this._drawFurniturePiece(pctx, item, tileSize, true);
+        }
+      }
+      // 2e. Bake zero-collision tabletop accents (writing trays, jewel boxes, letter racks) over desks/tables
+      for (const item of map.furniture) {
+        if (item.layer === 'tabletop') {
+          this._drawFurniturePiece(pctx, item, tileSize, false);
         }
       }
     }
@@ -235,6 +246,16 @@ export class Renderer {
           if (orient === 'v') pctx.rotate(HALF_PI);
           pctx.drawImage(frameImg, -tileSize, -tileSize / 2, tileSize * 2, tileSize);
           pctx.restore();
+        }
+      }
+    }
+
+    // 4b. Bake zero-collision wall-mounted & corner decor (mirrors, trophies, leaned paintings/ladders, brooms)
+    //     after walls so mounts sit cleanly against the inner slate masonry face with no collision.
+    if (map.furniture && map.furniture.length > 0) {
+      for (const item of map.furniture) {
+        if (item.layer === 'wall_decor') {
+          this._drawFurniturePiece(pctx, item, tileSize, true);
         }
       }
     }

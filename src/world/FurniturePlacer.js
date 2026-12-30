@@ -11,6 +11,14 @@ const BLANKET_KEYS = [
 ];
 const PILLOW_KEYS = ['pillow_b', 'pillow_c', 'pillow_d'];
 const WOOD_CHAIRS = ['chair_b', 'chair_d', 'chair_e'];
+const FABRIC_BENCHES = ['bench_blue_2x1', 'bench_green_2x1', 'bench_purple_2x1', 'bench_red_2x1'];
+const SCHOOL_DESKS = ['school_desk_a1', 'school_desk_a2', 'school_desk_a3'];
+const SCHOOL_SEATS = ['school_seat_a1', 'school_seat_a2', 'school_seat_a3'];
+const WINE_RACKS = ['wine_rack_a_2x1', 'wine_rack_b_2x1', 'wine_rack_c_2x1'];
+const STEP_LADDERS = ['step_ladder_b1', 'step_ladder_c1'];
+const BOOK_CLAMPS = ['book_clamp_a1', 'book_clamp_a2'];
+const CLUTTER_TRAYS = ['clutter_board_a8', 'clutter_board_a13'];
+const VAULT_CHESTS = ['treasure_chest_closed', 'treasure_chest_gold', 'treasure_chest_copper', 'treasure_chest_empty'];
 
 const RECT_RUGS_WARM = ['rug_red_b1', 'rug_red_c1', 'rug_rect_red_a1', 'rug_rect_purple_a1'];
 const RECT_RUGS_STUDY = ['rug_rect_blue_a1', 'rug_rect_green_a1', 'rug_rect_purple_a1', 'rug_rect_red_a1', 'rug_red_b1'];
@@ -100,13 +108,46 @@ const MEMORIAL_PLAQUES = [
 const WALL_FLUSH_NUDGE = {
   bed_base: 0.37,
   bookcase_4x1: 0.42,
+  bookcase_j_3x1: 0.40,
   bookcase_2x1: 0.42,
+  bookcase_b_2x1: 0.42,
+  bookcase_corner_a1: 0.36,
+  bookcase_corner_b1: 0.36,
+  bookcase_end_a1: 0.36,
   bookcase_scrolls_4x1: 0.40,
   bookcase_scrolls_2x1: 0.40,
   bookshelf_4x1: 0.30,
   bookshelf_2x1: 0.30,
   scroll_shelf_2x1: 0.31,
   scroll_shelf_1x1: 0.31,
+  book_stand: 0.36,
+  book_clamp_a1: 0.35,
+  book_clamp_a2: 0.35,
+  step_ladder_b1: 0.36,
+  step_ladder_c1: 0.36,
+  library_rolling_stairs: 0.28,
+  paper_rolls_box: 0.32,
+  blackboard_3x1: 0.40,
+  school_desk_a1: 0.32,
+  school_desk_a2: 0.32,
+  school_desk_a3: 0.32,
+  school_seat_a1: 0.32,
+  school_seat_a2: 0.32,
+  school_seat_a3: 0.32,
+  bench_blue_2x1: 0.34,
+  bench_green_2x1: 0.34,
+  bench_purple_2x1: 0.34,
+  bench_red_2x1: 0.34,
+  easel_2x1: 0.30,
+  wine_rack_a_2x1: 0.42,
+  wine_rack_b_2x1: 0.42,
+  wine_rack_c_2x1: 0.42,
+  toilet_b: 0.42,
+  toilet_d: 0.42,
+  treasure_chest_closed: 0.38,
+  treasure_chest_copper: 0.38,
+  treasure_chest_gold: 0.38,
+  treasure_chest_empty: 0.38,
   wardrobe_2x1: 0.34,
   cupboard_a_2x1: 0.43,
   cupboard_a2_2x1: 0.43,
@@ -283,6 +324,17 @@ function computeFurnitureHitboxes(key, x, y, w, h, rot, offsetX, offsetY) {
     return localSegments.map((seg) => rotateLocalBox(seg, cx, cy, rot));
   }
 
+  // L-shaped 2x2 filled scholar's corner desk: 2 tight segments leaving the inner corner alcove open!
+  if (key === 'table_desk_filled_2x2') {
+    const cx = x + w / 2 + offsetX;
+    const cy = y + h / 2 + offsetY;
+    const localSegments = [
+      { minX: -0.92, maxX: 0.92, minY: -0.92, maxY: -0.18 }, // Top (North) desk wing
+      { minX: -0.92, maxX: -0.16, minY: -0.22, maxY: 0.92 }, // Left (West) desk wing
+    ];
+    return localSegments.map((seg) => rotateLocalBox(seg, cx, cy, rot));
+  }
+
   let padX = 0.18;
   let padY = 0.18;
   if (key === 'desk_rect_2x1') {
@@ -294,14 +346,35 @@ function computeFurnitureHitboxes(key, x, y, w, h, rot, offsetX, offsetY) {
       padX = 0.24;
       padY = 0.30;
     }
-  } else if (key.startsWith('chair_')) {
+  } else if (key === 'table_round_filled_2x2') {
+    padX = 0.36;
+    padY = 0.36;
+  } else if (key === 'table_rect_filled_2x2') {
+    padX = 0.24;
+    padY = 0.40;
+  } else if (key === 'table_round_arr_2x2' || key === 'table_rect_arr_2x2') {
+    padX = 0.22;
+    padY = 0.22;
+  } else if (key === 'library_rolling_stairs') {
+    padX = 0.08;
+    padY = 0.12;
+  } else if (key.startsWith('chair_') || key.startsWith('school_seat_')) {
     padX = 0.28;
     padY = 0.28;
+  } else if (key.startsWith('school_desk_')) {
+    padX = 0.20;
+    padY = 0.24;
   } else if (
     key.startsWith('barrel_') ||
     key.startsWith('crate_') ||
     key.startsWith('chest_') ||
+    key.startsWith('treasure_chest_') ||
     key.startsWith('sack_') ||
+    key.startsWith('book_clamp_') ||
+    key.startsWith('step_ladder_') ||
+    key.startsWith('toilet_') ||
+    key === 'book_stand' ||
+    key === 'paper_rolls_box' ||
     key === 'washtub_1x1' ||
     key === 'rubble_1x1' ||
     key === 'scroll_shelf_1x1'
@@ -314,16 +387,20 @@ function computeFurnitureHitboxes(key, x, y, w, h, rot, offsetX, offsetY) {
     key.startsWith('scroll_shelf') ||
     key.startsWith('wardrobe') ||
     key.startsWith('cupboard') ||
+    key.startsWith('bench_') ||
+    key.startsWith('wine_rack_') ||
+    key === 'blackboard_3x1' ||
+    key === 'easel_2x1' ||
     key === 'pew_2x1' ||
     key === 'basin_1x2'
   ) {
     // Tighter depth along the thin axis, moderate inset along the long axis
     if (w > h) {
-      padX = 0.12;
-      padY = 0.23;
+      padX = 0.14;
+      padY = 0.25;
     } else {
-      padX = 0.23;
-      padY = 0.12;
+      padX = 0.25;
+      padY = 0.14;
     }
   } else if (key.startsWith('table_') || key === 'bed_base' || key === 'rubble_2x2') {
     padX = 0.20;
@@ -406,8 +483,10 @@ function placeRug(map, room, key, x, y, w, h, rot, extra = {}) {
     w,
     h,
     rot,
-    offsetX: 0,
-    offsetY: 0,
+    offsetX: extra.offsetX || 0,
+    offsetY: extra.offsetY || 0,
+    drawScaleX: extra.drawScaleX || 1,
+    drawScaleY: extra.drawScaleY || 1,
     layer: 'rug',
     solid: false,
     deityKey: extra.deityKey || null,
@@ -416,6 +495,215 @@ function placeRug(map, room, key, x, y, w, h, rot, extra = {}) {
   };
   map.furniture.push(rug);
   return rug;
+}
+
+/**
+ * Places a zero-collision small writing tray or jewel box directly atop a plain
+ * desk or table without adding any floor clutter or collision.
+ */
+function placeTabletopAccent(map, key, centerX, centerY, rot = 0, scale = 0.56) {
+  const accent = {
+    key,
+    x: centerX - 0.5,
+    y: centerY - 0.5,
+    w: 1,
+    h: 1,
+    rot,
+    offsetX: 0,
+    offsetY: 0,
+    drawScaleX: scale,
+    drawScaleY: scale,
+    layer: 'tabletop',
+    solid: false,
+    hitbox: null,
+    hitboxes: [],
+  };
+  map.furniture.push(accent);
+  return accent;
+}
+
+/**
+ * Wall-mounted & corner decor specifications — ALWAYS zero-collision (`solid: false`,
+ * never sets TILE.FURNITURE), baked after walls so mirrors, mounted trophies,
+ * leaned paintings, ladders, letter racks, and brooms sit naturally against masonry.
+ */
+const WALL_DECOR_SPECS = {
+  mirror_clean: { span: 1, wallPull: 0.48, scaleX: 0.78, scaleY: 0.78 },
+  mirror_broken: { span: 1, wallPull: 0.48, scaleX: 0.78, scaleY: 0.78 },
+  trophy_wolf: { span: 1, wallPull: 0.62, scaleX: 0.92, scaleY: 0.92 },
+  trophy_reindeer: { span: 2, wallPull: 0.56, scaleX: 0.90, scaleY: 1.80 },
+  painting_leaned_1x1: { span: 1, wallPull: 0.46, scaleX: 0.88, scaleY: 0.88 },
+  painting_leaned_2x1: { span: 2, wallPull: 0.46, scaleX: 0.92, scaleY: 0.92 },
+  ladder_leaned: { span: 1, wallPull: 0.34, scaleX: 0.86, scaleY: 0.86 },
+  letter_rack: { span: 1, wallPull: 0.48, scaleX: 0.74, scaleY: 0.74 },
+  broom_a2: { span: 1, wallPull: 0.34, scaleX: 0.82, scaleY: 0.82, preferCorner: true },
+  broom_b1: { span: 1, wallPull: 0.28, scaleX: 0.78, scaleY: 0.78, spriteH: 2, preferCorner: true },
+};
+
+/**
+ * Mounts a zero-collision wall or corner decor accent onto a bare interior wall
+ * segment (never overlapping doors, tall wall furniture, or existing wall decor).
+ */
+function tryMountWallDecor(map, room, key, usedWallCoords, preferredSides = ['N', 'W', 'E', 'S']) {
+  const spec = WALL_DECOR_SPECS[key];
+  if (!spec) return null;
+  const span = spec.span || 1;
+  const spriteH = spec.spriteH || 1;
+
+  const isWallSpotFree = (wx, wy, fx, fy) => {
+    if (map.getTile(wx, wy) !== TILE.WALL) return false;
+    if (map.getTile(fx, fy) !== TILE.FLOOR) return false;
+    if (touchesProtectedTile(map, fx, fy)) return false;
+    // Ensure a 1-tile breathing gap from other wall decor so walls stay tasteful
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        if (usedWallCoords.has(`${wx + dx},${wy + dy}`)) return false;
+      }
+    }
+    return true;
+  };
+
+  for (const side of preferredSides) {
+    const candidates = [];
+    if (side === 'N' || side === 'S') {
+      const fy = side === 'N' ? room.y : room.y + room.h - 1;
+      const wy = side === 'N' ? room.y - 1 : room.y + room.h;
+      const xStart = room.x;
+      const xEnd = room.x + room.w - span;
+      for (let fx = xStart; fx <= xEnd; fx++) {
+        let ok = true;
+        for (let s = 0; s < span; s++) {
+          if (!isWallSpotFree(fx + s, wy, fx + s, fy)) {
+            ok = false;
+            break;
+          }
+        }
+        if (!ok) continue;
+        const distCenter = Math.abs(fx + span / 2 - (room.x + room.w / 2));
+        const isCorner = fx === xStart || fx === xEnd;
+        const score = spec.preferCorner ? (isCorner ? -3 : 1) + Math.random() : distCenter + Math.random() * 0.6;
+        candidates.push({ fx, fy, wy, side, score });
+      }
+    } else {
+      const fx = side === 'W' ? room.x : room.x + room.w - 1;
+      const wx = side === 'W' ? room.x - 1 : room.x + room.w;
+      const yStart = room.y;
+      const yEnd = room.y + room.h - span;
+      for (let fy = yStart; fy <= yEnd; fy++) {
+        let ok = true;
+        for (let s = 0; s < span; s++) {
+          if (!isWallSpotFree(wx, fy + s, fx, fy + s)) {
+            ok = false;
+            break;
+          }
+        }
+        if (!ok) continue;
+        const distCenter = Math.abs(fy + span / 2 - (room.y + room.h / 2));
+        const isCorner = fy === yStart || fy === yEnd;
+        const score = spec.preferCorner ? (isCorner ? -3 : 1) + Math.random() : distCenter + Math.random() * 0.6;
+        candidates.push({ fx, fy, wx, side, score });
+      }
+    }
+
+    if (candidates.length === 0) continue;
+    candidates.sort((a, b) => a.score - b.score);
+    const chosen = candidates[0];
+
+    let rot = 0;
+    let offsetX = 0;
+    let offsetY = 0;
+    let w = span;
+    let h = spriteH;
+    const wallTiles = [];
+
+    if (side === 'N') {
+      rot = 0;
+      offsetY = -spec.wallPull;
+      for (let s = 0; s < span; s++) wallTiles.push([chosen.fx + s, chosen.wy]);
+    } else if (side === 'S') {
+      rot = Math.PI;
+      offsetY = spec.wallPull;
+      for (let s = 0; s < span; s++) wallTiles.push([chosen.fx + s, chosen.wy]);
+    } else if (side === 'W') {
+      rot = -HALF_PI;
+      offsetX = -spec.wallPull;
+      w = spriteH;
+      h = span;
+      for (let s = 0; s < span; s++) wallTiles.push([chosen.wx, chosen.fy + s]);
+    } else {
+      rot = HALF_PI;
+      offsetX = spec.wallPull;
+      w = spriteH;
+      h = span;
+      for (let s = 0; s < span; s++) wallTiles.push([chosen.wx, chosen.fy + s]);
+    }
+
+    // For 1x2 resting broom on South/East walls, anchor inside the room tile cleanly
+    let itemX = chosen.fx;
+    let itemY = chosen.fy;
+    if (spriteH === 2) {
+      if (side === 'S') itemY = chosen.fy - 1;
+      if (side === 'E') itemX = chosen.fx - 1;
+      if (
+        itemX < room.x ||
+        itemY < room.y ||
+        itemX + w > room.x + room.w ||
+        itemY + h > room.y + room.h
+      ) {
+        continue;
+      }
+    }
+
+    for (const [wtX, wtY] of wallTiles) {
+      usedWallCoords.add(`${wtX},${wtY}`);
+    }
+
+    const decor = {
+      key,
+      x: itemX,
+      y: itemY,
+      w,
+      h,
+      rot,
+      offsetX,
+      offsetY,
+      drawScaleX: spec.scaleX,
+      drawScaleY: spec.scaleY,
+      layer: 'wall_decor',
+      solid: false,
+      hitbox: null,
+      hitboxes: [],
+      wallTiles,
+    };
+    map.furniture.push(decor);
+    return decor;
+  }
+  return null;
+}
+
+/**
+ * Places the 2x2 L-shaped filled scholar's desk flush into an available corner
+ * of a study/scriptorium, oriented so both flat backs hug the stone walls.
+ */
+function tryPlaceCornerScholarDesk(map, room, blockedCoords) {
+  const corners = [
+    { x: room.x, y: room.y, rot: 0, ox: -0.15, oy: -0.15 }, // NW corner
+    { x: room.x + room.w - 2, y: room.y, rot: HALF_PI, ox: 0.15, oy: -0.15 }, // NE corner
+    { x: room.x, y: room.y + room.h - 2, rot: -HALF_PI, ox: -0.15, oy: 0.15 }, // SW corner
+    { x: room.x + room.w - 2, y: room.y + room.h - 2, rot: Math.PI, ox: 0.15, oy: 0.15 }, // SE corner
+  ];
+  for (let i = corners.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [corners[i], corners[j]] = [corners[j], corners[i]];
+  }
+  for (const c of corners) {
+    const item = placeSolid(map, room, 'table_desk_filled_2x2', c.x, c.y, 2, 2, c.rot, blockedCoords, {
+      offsetX: c.ox,
+      offsetY: c.oy,
+    });
+    if (item) return item;
+  }
+  return null;
 }
 
 function makeBedSpec(depth) {
@@ -613,6 +901,7 @@ export function populateDungeonFurniture(map) {
     `${Math.floor(map.spawn.x)},${Math.floor(map.spawn.y)}`,
     `${Math.floor(map.returnSpawn.x)},${Math.floor(map.returnSpawn.y)}`,
   ]);
+  const usedWallCoords = new Set();
 
   const depth = map.depth;
   const placedRugs = [];
@@ -632,9 +921,42 @@ export function populateDungeonFurniture(map) {
     return r;
   };
 
+  // Pick a dark bookcase variant sized to the available wall width
+  const placeNorthBookcase = (room, preferScrolls = false) => {
+    if (preferScrolls) {
+      if (room.w >= 6 && Math.random() < 0.65) {
+        if (tryPlaceAlongNorthWall(map, room, 'bookcase_scrolls_4x1', 4, 1, blockedCoords, 1)) return true;
+      }
+      if (room.w >= 5 && Math.random() < 0.45) {
+        if (tryPlaceAlongNorthWall(map, room, 'bookcase_j_3x1', 3, 1, blockedCoords, 1)) return true;
+      }
+      return Boolean(
+        tryPlaceAlongNorthWall(map, room, 'bookcase_scrolls_2x1', 2, 1, blockedCoords) ||
+          tryPlaceAlongNorthWall(map, room, 'bookcase_b_2x1', 2, 1, blockedCoords)
+      );
+    }
+    if (room.w >= 6) {
+      const roll = Math.random();
+      if (roll < 0.45 && tryPlaceAlongNorthWall(map, room, 'bookcase_4x1', 4, 1, blockedCoords, 1)) return true;
+      if (roll < 0.85 && tryPlaceAlongNorthWall(map, room, 'bookcase_j_3x1', 3, 1, blockedCoords, 1)) return true;
+    } else if (room.w >= 5 && Math.random() < 0.55) {
+      if (tryPlaceAlongNorthWall(map, room, 'bookcase_j_3x1', 3, 1, blockedCoords, 1)) return true;
+    }
+    return Boolean(tryPlaceAlongNorthWall(map, room, pick(['bookcase_2x1', 'bookcase_b_2x1']), 2, 1, blockedCoords));
+  };
+
+  const placeSideBookcase = (room, side) => {
+    const key = pick(['bookcase_2x1', 'bookcase_b_2x1']);
+    return side === 'W'
+      ? tryPlaceAlongWestWall(map, room, key, 2, 1, blockedCoords)
+      : tryPlaceAlongEastWall(map, room, key, 2, 1, blockedCoords);
+  };
+
   for (const room of map.rooms) {
     const tags = new Set(room.furnitureTags || []);
     const isDamaged = room.damaged || depth >= 4;
+    const rName = (room.name || '').toLowerCase();
+    const mirrorKey = isDamaged || depth >= 3 ? 'mirror_broken' : 'mirror_clean';
 
     // 1. Entry & Exit landings get light corner storage only (keep transitions clear)
     if (room.kind === 'entry' || room.kind === 'exit') {
@@ -642,10 +964,13 @@ export function populateDungeonFurniture(map) {
         ? ['rubble_1x1', 'crate_a', 'barrel_a']
         : ['barrel_a', 'crate_a', 'chest_a'];
       placeCornerCluster(map, room, propKeys, 2, blockedCoords);
+      if (room.kind === 'entry' && !isDamaged && Math.random() < 0.45) {
+        tryMountWallDecor(map, room, 'painting_leaned_1x1', usedWallCoords, ['N', 'S', 'W', 'E']);
+      }
       continue;
     }
 
-    // 2. Sleeping Quarters (Avowed / Custodial / Guest Cells)
+    // 2. Sleeping Quarters (Avowed / Custodial / Guest Cells / Dormitories)
     if (tags.has('bed')) {
       if (depth <= 3 && room.w >= 5 && room.h >= 5) {
         addRoomRug(room, RECT_RUGS_WARM, false);
@@ -671,175 +996,395 @@ export function populateDungeonFurniture(map) {
         });
       }
 
-      // Footlocker chests, wardrobe & reading chair
+      // Footlocker chests, wardrobe & upholstered bench or reading chair (uncrowded)
       placeCornerCluster(map, room, ['chest_a', 'chest_b'], 2, blockedCoords);
       if (room.w >= 6) {
-        tryPlaceAlongSouthWall(map, room, 'wardrobe_2x1', 2, 1, blockedCoords);
+        const southPiece = Math.random() < 0.5 ? pick(FABRIC_BENCHES) : 'wardrobe_2x1';
+        tryPlaceAlongSouthWall(map, room, southPiece, 2, 1, blockedCoords);
       }
-      if (room.w >= 6 && room.h >= 6) {
+      if (room.w >= 6 && room.h >= 6 && Math.random() < 0.65) {
         tryPlaceAlongEastWall(map, room, pick(WOOD_CHAIRS), 1, 1, blockedCoords);
+      }
+
+      // Zero-collision wall mirror or custodial broom on a bare wall
+      if (rName.includes('custodial') || rName.includes('night-shift')) {
+        tryMountWallDecor(map, room, 'broom_a2', usedWallCoords, ['E', 'W', 'S']);
+      } else if (Math.random() < 0.65) {
+        tryMountWallDecor(map, room, mirrorKey, usedWallCoords, ['W', 'E', 'S', 'N']);
       }
     }
 
-    // 3. Chapels, Lecture Halls, Choir Lofts & Novice Reading Halls (Pews!)
+    // 3. Chapels, Lecture Halls, Choir Lofts & Novice Reading Halls
     else if (tags.has('pew')) {
       if (!isDamaged && depth <= 3 && room.w >= 5 && room.h >= 5) {
         addRoomRug(room, RECT_RUGS_WARM, true);
       }
 
-      // North lectern/desk or bookcase at the front of the hall
-      const deskPlaced =
-        tryPlaceAlongNorthWall(map, room, 'bookcase_4x1', 4, 1, blockedCoords, 1) ||
-        tryPlaceAlongNorthWall(map, room, 'bookcase_2x1', 2, 1, blockedCoords);
-      if (!deskPlaced) {
-        tryPlaceAlongWestWall(map, room, 'bookcase_2x1', 2, 1, blockedCoords);
-      }
-
-      // Rows of dark wooden pews facing North toward the front of the chamber
-      const pewX = Math.max(room.x + 1, Math.floor(room.cx - 1));
-      const row1Y = Math.min(room.y + room.h - 2, room.y + 2);
-      placeSolid(map, room, 'pew_2x1', pewX, row1Y, 2, 1, Math.PI, blockedCoords);
-      if (room.h >= 6 && row1Y + 2 <= room.y + room.h - 1) {
-        placeSolid(map, room, 'pew_2x1', pewX, row1Y + 2, 2, 1, Math.PI, blockedCoords);
-      }
-      if (room.w >= 8) {
-        // Flanking second column of pews in grand lecture halls
-        placeSolid(map, room, 'pew_2x1', room.x + 1, row1Y, 2, 1, Math.PI, blockedCoords);
-        placeSolid(map, room, 'pew_2x1', room.x + room.w - 3, row1Y, 2, 1, Math.PI, blockedCoords);
-      }
-
-      placeCornerCluster(map, room, ['chest_b', 'scroll_shelf_1x1'], 2, blockedCoords);
-    }
-
-    // 4. Parchment Storage & Sealed Scroll Chambers
-    else if (tags.has('scroll_rack')) {
-      if (room.w >= 6) {
-        tryPlaceAlongNorthWall(map, room, 'bookcase_scrolls_4x1', 4, 1, blockedCoords, 1) ||
-          tryPlaceAlongNorthWall(map, room, 'bookcase_scrolls_2x1', 2, 1, blockedCoords);
+      const isLecture = rName.includes('lecture') || rName.includes('novice reading') || rName.includes('assembly');
+      if (isLecture && !isDamaged && room.w >= 5) {
+        // Front chalkboard + reading lectern
+        const boardPlaced =
+          tryPlaceAlongNorthWall(map, room, 'blackboard_3x1', 3, 1, blockedCoords, Math.max(0, Math.floor((room.w - 3) / 2))) ||
+          placeNorthBookcase(room, false);
+        if (!boardPlaced) placeSideBookcase(room, 'W');
+        placeSolid(map, room, 'book_stand', room.cx, room.y + 1, 1, 1, Math.PI, blockedCoords);
       } else {
-        tryPlaceAlongNorthWall(map, room, 'bookcase_scrolls_2x1', 2, 1, blockedCoords);
-      }
-      tryPlaceAlongWestWall(map, room, 'scroll_shelf_2x1', 2, 1, blockedCoords);
-      tryPlaceAlongEastWall(map, room, 'scroll_shelf_2x1', 2, 1, blockedCoords);
-
-      if (tags.has('table') && room.w >= 6 && room.h >= 6) {
-        const tx = Math.floor(room.cx - 1);
-        const ty = room.cy;
-        if (placeSolid(map, room, 'table_rect_2x1', tx, ty, 2, 1, 0, blockedCoords)) {
-          placeTuckedChair(map, room, pick(WOOD_CHAIRS), tx, ty - 1, 'S', blockedCoords);
+        const frontPlaced = placeNorthBookcase(room, false);
+        if (!frontPlaced) placeSideBookcase(room, 'W');
+        if (room.h >= 5) {
+          placeSolid(map, room, 'book_stand', room.cx, room.y + 1, 1, 1, Math.PI, blockedCoords);
         }
       }
-      placeCornerCluster(map, room, ['scroll_shelf_1x1', 'chest_a', 'crate_b'], 2, blockedCoords);
+
+      // Classroom school desks OR traditional dark-oak pews (never both — keeps aisles open!)
+      if (isLecture && !isDamaged && room.w >= 6 && room.h >= 6 && Math.random() < 0.58) {
+        const deskRowY = Math.min(room.y + room.h - 3, room.y + 2);
+        const deskXs = room.w >= 8 ? [room.x + 1, room.cx, room.x + room.w - 2] : [room.x + 1, room.x + room.w - 2];
+        for (const dx of deskXs) {
+          if (placeSolid(map, room, pick(SCHOOL_DESKS), dx, deskRowY, 1, 1, 0, blockedCoords)) {
+            placeSolid(map, room, pick(SCHOOL_SEATS), dx, deskRowY + 1, 1, 1, 0, blockedCoords, {
+              offsetY: -0.22,
+              layer: 'chair',
+            });
+          }
+        }
+      } else {
+        const pewX = Math.max(room.x + 1, Math.floor(room.cx - 1));
+        const row1Y = Math.min(room.y + room.h - 2, room.y + 2);
+        placeSolid(map, room, 'pew_2x1', pewX, row1Y, 2, 1, Math.PI, blockedCoords);
+        if (room.h >= 6 && row1Y + 2 <= room.y + room.h - 1) {
+          placeSolid(map, room, 'pew_2x1', pewX, row1Y + 2, 2, 1, Math.PI, blockedCoords);
+        }
+        if (room.w >= 8) {
+          placeSolid(map, room, 'pew_2x1', room.x + 1, row1Y, 2, 1, Math.PI, blockedCoords);
+          placeSolid(map, room, 'pew_2x1', room.x + room.w - 3, row1Y, 2, 1, Math.PI, blockedCoords);
+        }
+      }
+
+      if (room.h >= 6 && Math.random() < 0.45) {
+        tryPlaceAlongEastWall(map, room, pick(FABRIC_BENCHES), 2, 1, blockedCoords);
+      }
+      placeCornerCluster(map, room, ['paper_rolls_box', 'scroll_shelf_1x1', 'chest_b'], 2, blockedCoords);
+
+      // Zero-collision leaned painting or shelf ladder
+      if (Math.random() < 0.55) {
+        const decorKey = room.w >= 6 && Math.random() < 0.5 ? 'painting_leaned_2x1' : 'ladder_leaned';
+        tryMountWallDecor(map, room, decorKey, usedWallCoords, ['W', 'E', 'S']);
+      }
+    }
+
+    // 4. Parchment Storage, Map & Chart Archives, Astronomical Rooms & Sealed Scroll Chambers
+    else if (tags.has('scroll_rack')) {
+      placeNorthBookcase(room, true);
+      tryPlaceAlongWestWall(map, room, Math.random() < 0.65 ? 'scroll_shelf_2x1' : 'bookcase_b_2x1', 2, 1, blockedCoords);
+      if (room.w >= 6) {
+        tryPlaceAlongEastWall(map, room, 'scroll_shelf_2x1', 2, 1, blockedCoords);
+      }
+
+      const isChartRoom = rName.includes('map') || rName.includes('chart') || rName.includes('astronom');
+      if ((tags.has('table') || isChartRoom) && room.w >= 6 && room.h >= 6) {
+        const tx = Math.floor(room.cx - 1);
+        const ty = Math.floor(room.cy - 1);
+        if (isChartRoom && !isDamaged) {
+          // Iconic round cartography & Sword Coast map table!
+          const mapTable = Math.random() < 0.55 ? 'table_round_arr_2x2' : 'table_round_filled_2x2';
+          placeSolid(map, room, mapTable, tx, ty, 2, 2, 0, blockedCoords);
+          if (room.w >= 7 && Math.random() < 0.55) {
+            tryPlaceAlongSouthWall(map, room, 'easel_2x1', 2, 1, blockedCoords);
+          }
+        } else {
+          const tableKey = Math.random() < 0.5 ? 'table_rect_filled_2x2' : 'table_rect_2x1';
+          const th = tableKey === 'table_rect_filled_2x2' ? 2 : 1;
+          const placed = placeSolid(map, room, tableKey, tx, room.cy, 2, th, 0, blockedCoords);
+          if (placed && tableKey === 'table_rect_2x1') {
+            placeTuckedChair(map, room, pick(WOOD_CHAIRS), tx, room.cy - 1, 'S', blockedCoords);
+            placeTabletopAccent(map, pick(CLUTTER_TRAYS), tx + 1.0, room.cy + 0.5, 0, 0.54);
+          }
+        }
+      }
+
+      placeCornerCluster(map, room, ['paper_rolls_box', 'scroll_shelf_1x1', 'chest_a'], 2, blockedCoords);
+
+      if (Math.random() < 0.6) {
+        tryMountWallDecor(map, room, Math.random() < 0.55 ? 'letter_rack' : 'ladder_leaned', usedWallCoords, ['W', 'E', 'N', 'S']);
+      }
     }
 
     // 5. Washrooms, Laundries & Cisterns
-    else if (tags.has('basin') || room.name.includes('Cistern')) {
+    else if (tags.has('basin') || rName.includes('cistern')) {
       tryPlaceAlongWestWall(map, room, 'basin_1x2', 1, 2, blockedCoords) ||
         tryPlaceAlongNorthWall(map, room, 'basin_1x2', 1, 2, blockedCoords);
-      placeCornerCluster(map, room, ['washtub_1x1', 'barrel_a', 'barrel_b'], 3, blockedCoords);
+
+      if (rName.includes('washroom')) {
+        // Place dark wood privy benches opposite the stone wash basins
+        tryPlaceAlongEastWall(map, room, 'toilet_b', 1, 1, blockedCoords) ||
+          tryPlaceAlongNorthWall(map, room, 'toilet_d', 1, 1, blockedCoords);
+        if (room.h >= 5) {
+          tryPlaceAlongEastWall(map, room, 'toilet_d', 1, 1, blockedCoords);
+        }
+        placeCornerCluster(map, room, ['washtub_1x1', 'barrel_a'], 2, blockedCoords);
+        // Zero-collision washroom mirror on a bare wall + optional broom
+        tryMountWallDecor(map, room, mirrorKey, usedWallCoords, ['N', 'S', 'W', 'E']);
+        tryMountWallDecor(map, room, 'broom_a2', usedWallCoords, ['S', 'W', 'E']);
+      } else {
+        placeCornerCluster(map, room, ['washtub_1x1', 'barrel_a', 'barrel_b'], 3, blockedCoords);
+        if (Math.random() < 0.5) {
+          tryMountWallDecor(map, room, 'broom_a2', usedWallCoords, ['E', 'W', 'S']);
+        }
+      }
     }
 
-    // 6. Linen & Robe Closets / Wardrobes
+    // 6. Linen & Robe Closets / Wardrobes / Seal & Stamp Vaults
     else if (tags.has('wardrobe')) {
       tryPlaceAlongNorthWall(map, room, 'wardrobe_2x1', 2, 1, blockedCoords);
       tryPlaceAlongWestWall(map, room, 'cupboard_a_2x1', 2, 1, blockedCoords) ||
         tryPlaceAlongEastWall(map, room, 'cupboard_a2_2x1', 2, 1, blockedCoords);
-      placeCornerCluster(map, room, ['chest_a', 'chest_b', 'crate_a'], 2, blockedCoords);
+      const closetKeys = rName.includes('vault') || rName.includes('seal')
+        ? ['treasure_chest_closed', 'chest_a', 'chest_b']
+        : ['chest_a', 'chest_b', 'crate_a'];
+      placeCornerCluster(map, room, closetKeys, 2, blockedCoords);
+
+      // Zero-collision dressing mirror in robe/cloak closets, broom in tool/boot lockers
+      if (rName.includes('tool') || rName.includes('boot')) {
+        tryMountWallDecor(map, room, 'broom_a2', usedWallCoords, ['E', 'W', 'S']);
+      } else {
+        tryMountWallDecor(map, room, mirrorKey, usedWallCoords, ['E', 'W', 'S', 'N']);
+      }
     }
 
-    // 7. Scriptorium / Study / Watch Post / Cataloging / Folio Vault / Parlour
+    // 7. Scriptorium / Study / Watch Post / Cataloging / Folio Vault / Parlour / Annex / Stack
     else if (tags.has('desk') || tags.has('bookshelf')) {
       if (!isDamaged && depth <= 3 && room.w >= 5 && room.h >= 5) {
         addRoomRug(room, RECT_RUGS_STUDY, true);
       }
 
-      // Line walls with flush dark wood bookcases
-      if (room.w >= 6) {
-        tryPlaceAlongNorthWall(map, room, 'bookcase_4x1', 4, 1, blockedCoords, 1) ||
-          tryPlaceAlongNorthWall(map, room, 'bookcase_2x1', 2, 1, blockedCoords);
-      } else {
-        tryPlaceAlongNorthWall(map, room, 'bookcase_2x1', 2, 1, blockedCoords);
-      }
+      const isGrandStack =
+        room.w >= 7 &&
+        room.h >= 6 &&
+        (rName.includes('vault') || rName.includes('annex') || rName.includes('stack') || rName.includes('undercroft'));
+      const isParlourOrBestiary =
+        rName.includes('parlour') || rName.includes('bestiary') || rName.includes('heraldry') || rName.includes('watch');
+      const isCountingOrVault = rName.includes('counting') || rName.includes('vault') || rName.includes('folio');
 
-      if (room.h >= 6) {
-        tryPlaceAlongWestWall(map, room, 'bookcase_2x1', 2, 1, blockedCoords);
-        tryPlaceAlongEastWall(map, room, 'bookcase_2x1', 2, 1, blockedCoords);
-      }
+      // Line North wall with a varied dark-wood bookcase (4x1, 3x1 J, 2x1 B/B1)
+      placeNorthBookcase(room, false);
 
-      // Center desk + tucked fancy or wooden chair on the proper seated side
-      if (tags.has('desk')) {
-        if (room.w >= 7 && room.h >= 6) {
-          const dx = Math.floor(room.cx - 1);
-          const dy = Math.floor(room.cy - 1);
-          if (placeSolid(map, room, 'desk_curved_3x2', dx, dy, 3, 2, 0, blockedCoords)) {
-            // Curved desk opens North (U-alcove faces North), so chair sits at North bay facing South
-            placeSolid(map, room, 'chair_fancy', dx + 1, dy - 1, 1, 1, 0, blockedCoords, {
-              offsetX: 0,
-              offsetY: 0.44,
-              layer: 'chair',
-            });
-          }
-        } else {
-          const dx = Math.floor(room.cx - 1);
-          const dy = room.cy;
-          if (placeSolid(map, room, 'desk_rect_2x1', dx, dy, 2, 1, 0, blockedCoords)) {
-            // Rectangular desk has raised hutch along North edge; seated writing side is South facing North
-            const chairKey = depth <= 2 ? 'chair_fancy' : pick(WOOD_CHAIRS);
-            placeTuckedChair(map, room, chairKey, dx, dy + 1, 'N', blockedCoords) ||
-              placeTuckedChair(map, room, chairKey, dx + 1, dy + 1, 'N', blockedCoords);
+      // Center / Corner Scholar Desk OR Reading Table OR Grand Rolling Stairs (pick ONE centerpiece!)
+      let centerpiecePlaced = false;
+      if (isGrandStack && !isDamaged && Math.random() < 0.42) {
+        const stairXs = [room.x + 1, room.x + room.w - 2, Math.floor(room.cx)];
+        for (const sx of stairXs) {
+          if (
+            placeSolid(map, room, 'library_rolling_stairs', sx, room.y + 1, 1, 2, 0, blockedCoords, {
+              drawScaleX: 1.9,
+              drawScaleY: 1.4,
+            })
+          ) {
+            centerpiecePlaced = true;
+            tryPlaceAlongSouthWall(map, room, pick(FABRIC_BENCHES), 2, 1, blockedCoords);
+            break;
           }
         }
-      } else if (room.w >= 6 && room.h >= 6) {
+      }
+
+      if (!centerpiecePlaced && tags.has('desk')) {
+        const styleRoll = Math.random();
+
+        if (!isDamaged && room.w >= 6 && room.h >= 5 && styleRoll < 0.36) {
+          // L-shaped filled scholar's desk with astrolabe, globe, hourglass & map (placed before side shelves)
+          const cornerDesk = tryPlaceCornerScholarDesk(map, room, blockedCoords);
+          if (cornerDesk) {
+            centerpiecePlaced = true;
+            if (room.w >= 7 && room.h >= 6 && Math.random() < 0.55) {
+              tryPlaceAlongSouthWall(map, room, pick(FABRIC_BENCHES), 2, 1, blockedCoords);
+            }
+          }
+        }
+
+        if (!centerpiecePlaced && !isDamaged && room.w >= 6 && room.h >= 6 && styleRoll < 0.68) {
+          // Tome-laden study table (with or without built-in chairs/bench)
+          const tblKey = Math.random() < 0.55 ? 'table_rect_arr_2x2' : 'table_rect_filled_2x2';
+          const tx = Math.floor(room.cx - 1);
+          const ty = Math.floor(room.cy - 1);
+          if (placeSolid(map, room, tblKey, tx, ty, 2, 2, 0, blockedCoords)) {
+            centerpiecePlaced = true;
+          }
+        }
+
+        if (!centerpiecePlaced) {
+          if (room.w >= 7 && room.h >= 6) {
+            const dx = Math.floor(room.cx - 1);
+            const dy = Math.floor(room.cy - 1);
+            if (placeSolid(map, room, 'desk_curved_3x2', dx, dy, 3, 2, 0, blockedCoords)) {
+              centerpiecePlaced = true;
+              placeSolid(map, room, 'chair_fancy', dx + 1, dy - 1, 1, 1, 0, blockedCoords, {
+                offsetX: 0,
+                offsetY: 0.44,
+                layer: 'chair',
+              });
+              // Subtle tabletop writing tray or jewel box on one wing
+              if (Math.random() < 0.6) {
+                const topKey = isCountingOrVault ? pick(['jewel_box_gold', 'jewel_box_silver']) : pick(CLUTTER_TRAYS);
+                placeTabletopAccent(map, topKey, dx + 2.25, dy + 0.65, 0, 0.52);
+              }
+            }
+          } else {
+            const dx = Math.floor(room.cx - 1);
+            const dy = room.cy;
+            if (placeSolid(map, room, 'desk_rect_2x1', dx, dy, 2, 1, 0, blockedCoords)) {
+              centerpiecePlaced = true;
+              const chairKey = depth <= 2 ? 'chair_fancy' : pick(WOOD_CHAIRS);
+              placeTuckedChair(map, room, chairKey, dx, dy + 1, 'N', blockedCoords) ||
+                placeTuckedChair(map, room, chairKey, dx + 1, dy + 1, 'N', blockedCoords);
+              if (Math.random() < 0.72) {
+                const topKey = isCountingOrVault ? pick(['jewel_box_gold', 'jewel_box_silver']) : pick(CLUTTER_TRAYS);
+                placeTabletopAccent(map, topKey, dx + 1.15, dy + 0.5, 0, 0.54);
+              }
+            }
+          }
+        }
+      } else if (!centerpiecePlaced && room.w >= 6 && room.h >= 6) {
         const bx = Math.floor(room.cx - 1);
         const by = room.cy;
         placeSolid(map, room, 'bookshelf_2x1', bx, by, 2, 1, 0, blockedCoords);
-        // Add a quiet reading chair along South wall
-        tryPlaceAlongSouthWall(map, room, depth <= 2 ? 'chair_fancy' : pick(WOOD_CHAIRS), 1, 1, blockedCoords);
+        if (Math.random() < 0.6) {
+          tryPlaceAlongSouthWall(map, room, pick(FABRIC_BENCHES), 2, 1, blockedCoords);
+        } else {
+          tryPlaceAlongSouthWall(map, room, depth <= 2 ? 'chair_fancy' : pick(WOOD_CHAIRS), 1, 1, blockedCoords);
+        }
       }
 
-      placeCornerCluster(map, room, ['chest_b', 'scroll_shelf_1x1', 'crate_a'], 2, blockedCoords);
+      // Line remaining open side walls with dark-wood bookcases
+      if (room.h >= 6) {
+        placeSideBookcase(room, 'W');
+        if (room.w >= 6 && Math.random() < 0.72) {
+          placeSideBookcase(room, 'E');
+        }
+      }
+
+      // Corner accent cluster (strictly max 2 so floor remains open & clean!)
+      const cornerPool = isCountingOrVault
+        ? ['treasure_chest_closed', 'book_stand', 'paper_rolls_box']
+        : [pick(STEP_LADDERS), 'paper_rolls_box', 'book_stand', 'scroll_shelf_1x1'];
+      placeCornerCluster(map, room, cornerPool, 2, blockedCoords);
+
+      // Zero-collision wall decor (1–2 tasteful pieces, never blocking movement!)
+      if (isParlourOrBestiary && Math.random() < 0.72) {
+        const trophyKey = room.w >= 6 && Math.random() < 0.45 ? 'trophy_reindeer' : 'trophy_wolf';
+        tryMountWallDecor(map, room, trophyKey, usedWallCoords, ['N', 'S', 'W', 'E']);
+      } else if (Math.random() < 0.68) {
+        const wallPick = pick(['painting_leaned_1x1', 'painting_leaned_2x1', 'ladder_leaned', 'letter_rack', mirrorKey]);
+        tryMountWallDecor(map, room, wallPick, usedWallCoords, ['S', 'E', 'W', 'N']);
+      }
+      if (room.w >= 6 && room.h >= 6 && Math.random() < 0.4) {
+        tryMountWallDecor(map, room, Math.random() < 0.55 ? 'ladder_leaned' : 'letter_rack', usedWallCoords, ['W', 'E', 'S']);
+      }
     }
 
-    // 8. Workshops, Refectories, Map Archives, Bookbinding & Metalworking Bays
+    // 8. Workshops, Refectories, Bookbinding, Conservator & Metalworking Bays
     else if (tags.has('workbench') || tags.has('table')) {
       if (!isDamaged && depth <= 2 && room.w >= 6 && room.h >= 6 && Math.random() < 0.45) {
         addRoomRug(room, RECT_RUGS_STUDY, true);
       }
 
-      const tableKey = isDamaged
-        ? 'table_broken_2x1'
-        : room.w >= 6 && room.h >= 6
-          ? 'table_fancy_2x2'
-          : 'table_rect_2x1';
-      const tw = 2;
-      const th = tableKey === 'table_fancy_2x2' ? 2 : 1;
+      const isBookbinding = rName.includes('bookbind') || rName.includes('conservator') || rName.includes('vellum');
+      const isDining = rName.includes('refectory') || rName.includes('break');
+
+      let tableKey;
+      let tw = 2;
+      let th = 1;
+      let hasBuiltInSeats = false;
+      if (isDamaged) {
+        tableKey = 'table_broken_2x1';
+      } else if (isDining && room.w >= 6 && room.h >= 6 && Math.random() < 0.6) {
+        tableKey = Math.random() < 0.5 ? 'table_round_arr_2x2' : 'table_rect_arr_2x2';
+        th = 2;
+        hasBuiltInSeats = true;
+      } else if (isBookbinding && room.w >= 6 && room.h >= 6 && Math.random() < 0.55) {
+        tableKey = 'table_rect_filled_2x2';
+        th = 2;
+      } else if (room.w >= 6 && room.h >= 6) {
+        tableKey = 'table_fancy_2x2';
+        th = 2;
+      } else {
+        tableKey = 'table_rect_2x1';
+      }
+
       const tx = Math.floor(room.cx - 1);
       const ty = Math.floor(room.cy - Math.floor(th / 2));
       const placedTable = placeSolid(map, room, tableKey, tx, ty, tw, th, 0, blockedCoords);
 
-      // Tuck wooden chairs neatly around intact dining/work tables
-      if (placedTable && !isDamaged) {
-        const c1 = pick(WOOD_CHAIRS);
-        const c2 = pick(WOOD_CHAIRS);
-        placeTuckedChair(map, room, c1, tx, ty - 1, 'S', blockedCoords);
-        placeTuckedChair(map, room, c2, tx + 1, ty + th, 'N', blockedCoords);
-        if (tags.has('chair') && room.w >= 6) {
+      // Tuck wooden chairs around bare tables (skip when table sprite already includes seats!)
+      if (placedTable && !isDamaged && !hasBuiltInSeats) {
+        placeTuckedChair(map, room, pick(WOOD_CHAIRS), tx, ty - 1, 'S', blockedCoords);
+        placeTuckedChair(map, room, pick(WOOD_CHAIRS), tx + 1, ty + th, 'N', blockedCoords);
+        if (tags.has('chair') && room.w >= 6 && tableKey !== 'table_rect_filled_2x2') {
           placeTuckedChair(map, room, pick(WOOD_CHAIRS), tx + 1, ty - 1, 'S', blockedCoords);
           placeTuckedChair(map, room, pick(WOOD_CHAIRS), tx, ty + th, 'N', blockedCoords);
         }
+        if (tableKey === 'table_fancy_2x2' || tableKey === 'table_rect_2x1') {
+          placeTabletopAccent(map, pick(CLUTTER_TRAYS), tx + 1.0, ty + th * 0.5, 0, 0.56);
+        }
       }
 
-      tryPlaceAlongNorthWall(map, room, 'cupboard_a_2x1', 2, 1, blockedCoords);
-      placeCornerCluster(map, room, ['crate_a', 'barrel_a', 'chest_a', 'crate_b'], 3, blockedCoords);
+      // Wall utility fixture: wine rack in refectories, easel in conservator rooms, or cupboard
+      if (isDining) {
+        tryPlaceAlongNorthWall(map, room, pick(WINE_RACKS), 2, 1, blockedCoords) ||
+          tryPlaceAlongWestWall(map, room, pick(WINE_RACKS), 2, 1, blockedCoords);
+      } else if (isBookbinding && room.w >= 6 && Math.random() < 0.5) {
+        tryPlaceAlongNorthWall(map, room, 'easel_2x1', 2, 1, blockedCoords);
+      } else {
+        tryPlaceAlongNorthWall(map, room, 'cupboard_a_2x1', 2, 1, blockedCoords);
+      }
+
+      const workshopCorners = isBookbinding
+        ? [BOOK_CLAMPS[0], BOOK_CLAMPS[1], 'paper_rolls_box']
+        : ['crate_a', 'barrel_a', 'chest_a'];
+      placeCornerCluster(map, room, workshopCorners, 3, blockedCoords);
+
+      if (Math.random() < 0.55) {
+        const wDecor = isDining
+          ? pick(['painting_leaned_1x1', 'trophy_wolf'])
+          : isBookbinding
+            ? pick(['letter_rack', 'painting_leaned_1x1'])
+            : 'broom_a2';
+        tryMountWallDecor(map, room, wDecor, usedWallCoords, ['E', 'W', 'S', 'N']);
+      }
     }
 
-    // 9. Dry Goods Storage, Cellars, Depots & General Storerooms
+    // 9. Dry Goods Storage, Cellars, Pantries, Broom Depots & General Storerooms
     else if (tags.has('barrel') || tags.has('crate') || tags.has('sack')) {
-      tryPlaceAlongNorthWall(map, room, 'cupboard_a2_2x1', 2, 1, blockedCoords);
-      const storageKeys = tags.has('sack')
-        ? ['barrel_a', 'sack_f1', 'crate_a', 'sack_h1', 'barrel_b', 'crate_b']
-        : ['crate_a', 'barrel_a', 'crate_b', 'barrel_b', 'chest_a'];
-      placeCornerCluster(map, room, storageKeys, Math.min(6, Math.floor((room.w * room.h) / 6)), blockedCoords);
+      const isCellarOrPantry = rName.includes('cellar') || rName.includes('pantry') || rName.includes('dry goods');
+      const isBroomDepot = rName.includes('broom') || rName.includes('custodial');
+      const isRelicVault = rName.includes('relic') || rName.includes('vault');
+
+      if (isCellarOrPantry && Math.random() < 0.72) {
+        tryPlaceAlongNorthWall(map, room, pick(WINE_RACKS), 2, 1, blockedCoords);
+      } else {
+        tryPlaceAlongNorthWall(map, room, 'cupboard_a2_2x1', 2, 1, blockedCoords);
+      }
+
+      // Occasional flat, zero-collision recessed cellar floor hatch in cellars/pantries
+      if (isCellarOrPantry && room.w >= 5 && room.h >= 5 && Math.random() < 0.45) {
+        const hatchKey = isDamaged && Math.random() < 0.35 ? 'cellar_door_open' : 'cellar_door_closed';
+        const hh = hatchKey === 'cellar_door_open' ? 2 : 1;
+        placeRug(map, room, hatchKey, Math.floor(room.cx - 1), Math.floor(room.cy), 2, hh, 0);
+      }
+
+      const storageKeys = isRelicVault
+        ? [pick(VAULT_CHESTS), 'crate_a', 'barrel_a', 'chest_b']
+        : tags.has('sack')
+          ? ['barrel_a', 'sack_f1', 'crate_a', 'sack_h1']
+          : ['crate_a', 'barrel_a', 'crate_b', 'chest_a'];
+      placeCornerCluster(map, room, storageKeys, Math.min(4, Math.max(2, Math.floor((room.w * room.h) / 8))), blockedCoords);
+
+      // Zero-collision brooms / leaned ladders in depots & storerooms
+      if (isBroomDepot) {
+        tryMountWallDecor(map, room, 'broom_a2', usedWallCoords, ['W', 'E', 'S']);
+        tryMountWallDecor(map, room, 'broom_b1', usedWallCoords, ['N', 'S', 'W', 'E']);
+      } else if (Math.random() < 0.45) {
+        tryMountWallDecor(map, room, Math.random() < 0.5 ? 'broom_a2' : 'ladder_leaned', usedWallCoords, ['E', 'W', 'S']);
+      }
     }
 
     // 10. Deep Ruined / Nursery / Scrap Rooms
@@ -850,7 +1395,10 @@ export function populateDungeonFurniture(map) {
           offsetY: -0.18,
         });
       }
-      placeCornerCluster(map, room, ['rubble_1x1', 'crate_b', 'barrel_b', 'rubble_1x1'], 4, blockedCoords);
+      placeCornerCluster(map, room, ['rubble_1x1', 'crate_b', 'barrel_b', 'rubble_1x1'], 3, blockedCoords);
+      if (Math.random() < 0.35) {
+        tryMountWallDecor(map, room, 'mirror_broken', usedWallCoords, ['N', 'W', 'E', 'S']);
+      }
     }
 
     // 11. Extra damage dressing: add slate rubble in breached/deep rooms
@@ -1132,4 +1680,17 @@ export function populateDungeonFurniture(map) {
       }
     }
   }
+
+  // 13. Ensure zero-collision wall decor never overlaps a tile later claimed by rubble or statues
+  map.furniture = map.furniture.filter((item) => {
+    if (item.layer !== 'wall_decor') return true;
+    for (let dy = 0; dy < item.h; dy++) {
+      for (let dx = 0; dx < item.w; dx++) {
+        if (map.getTile(item.x + dx, item.y + dy) !== TILE.FLOOR) {
+          return false;
+        }
+      }
+    }
+    return true;
+  });
 }

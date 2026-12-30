@@ -664,8 +664,18 @@ export function generateDungeon(depth = 1, options = {}) {
       phase: Math.random() * Math.PI * 2,
     });
   };
+  // Collect wall tiles already claimed by wall-mounted decor (mirrors, trophies, leaned frames)
+  const wallDecorWalls = new Set();
+  for (const f of map.furniture) {
+    if (f.layer === 'wall_decor' && Array.isArray(f.wallTiles)) {
+      for (const [wx, wy] of f.wallTiles) {
+        wallDecorWalls.add(`${wx},${wy}`);
+      }
+    }
+  }
   const isCleanWallMount = (wallTx, wallTy, side, requireOpenFloor) => {
     if (map.getTile(wallTx, wallTy) !== TILE.WALL) return false;
+    if (wallDecorWalls.has(`${wallTx},${wallTy}`)) return false;
     // Keep sconces away from flanking door frames
     if (side === 'N' || side === 'S') {
       if (isDoor(wallTx - 1, wallTy) || isDoor(wallTx + 1, wallTy)) return false;
@@ -1068,8 +1078,11 @@ export function generateDungeon(depth = 1, options = {}) {
         lockY: lock.y,
         roomName: lock.roomName,
       });
-      // Keep the cracked masonry tile clear of mounted wall sconces
+      // Keep the cracked masonry tile clear of mounted wall sconces & wall decor
       map.torches = map.torches.filter((t) => !(t.wallTx === cx && t.wallTy === cy));
+      map.furniture = map.furniture.filter(
+        (f) => !(f.layer === 'wall_decor' && Array.isArray(f.wallTiles) && f.wallTiles.some(([wx, wy]) => wx === cx && wy === cy))
+      );
       break;
     }
   }
@@ -1176,6 +1189,9 @@ export function generateDungeon(depth = 1, options = {}) {
   const SEARCHABLE_LABELS = {
     chest_a: 'Ironbound Chest',
     chest_b: 'Locked Archive Chest',
+    treasure_chest_closed: 'Vault Strongbox',
+    treasure_chest_gold: 'Gilded Strongbox',
+    treasure_chest_copper: 'Coin Strongbox',
     crate_a: 'Supply Crate',
     crate_b: 'Marked Crate',
     barrel_a: 'Oak Barrel',
@@ -1183,15 +1199,27 @@ export function generateDungeon(depth = 1, options = {}) {
     sack_f1: 'Provision Sack',
     sack_h1: 'Burlap Sack',
     bookcase_4x1: 'Restricted Bookcase',
+    bookcase_j_3x1: 'Carved Archive Bookcase',
     bookcase_2x1: 'Tall Bookcase',
+    bookcase_b_2x1: 'Folio Bookcase',
     bookcase_scrolls_4x1: 'Scroll Bookcase',
     bookcase_scrolls_2x1: 'Scroll Case',
     bookshelf_4x1: 'Archive Shelf',
     bookshelf_2x1: 'Catalog Shelf',
     scroll_shelf_2x1: 'Scroll Rack',
     scroll_shelf_1x1: 'Scroll Cubby',
+    paper_rolls_box: 'Parchment Roll Bin',
+    book_stand: 'Arcane Lectern',
     desk_curved_3x2: 'Scribe’s Desk',
     desk_rect_2x1: 'Reading Desk',
+    table_desk_filled_2x2: 'Scholar’s Corner Desk',
+    table_rect_filled_2x2: 'Tome-Laden Study Table',
+    table_rect_arr_2x2: 'Archive Study Table',
+    table_round_filled_2x2: 'Cartography Table',
+    table_round_arr_2x2: 'Charting Table',
+    wine_rack_a_2x1: 'Cellar Wine Rack',
+    wine_rack_b_2x1: 'Vintage Rack',
+    wine_rack_c_2x1: 'Cellar Bottle Rack',
     cupboard_a_2x1: 'Custodial Cupboard',
     cupboard_a2_2x1: 'Supply Cupboard',
     wardrobe_2x1: 'Avowed Wardrobe',
@@ -1205,7 +1233,7 @@ export function generateDungeon(depth = 1, options = {}) {
     if (!label) continue;
     const zone = map.getZoneAt(prop.x, prop.y);
     if (!zone || zone === startRoom || zone === riddleRoom || zone === keyLockedRoom) continue;
-    const isHighPriority = /^(chest|bookcase|bookshelf|desk|scroll_shelf)/.test(prop.key);
+    const isHighPriority = /^(chest|treasure_chest|bookcase|bookshelf|desk|scroll_shelf|book_stand|table_desk|paper_rolls)/.test(prop.key);
     unlockedCandidates.push({
       prop,
       label,
