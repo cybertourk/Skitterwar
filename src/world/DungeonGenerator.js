@@ -62,7 +62,8 @@ export class DungeonMap {
 
     this.zones = []; // Rooms & hallways with semantic names and furniture anchors
     this.rooms = []; // Room zones only (subset of zones)
-    this.furniture = []; // Placed rugs and solid room furniture props
+    this.furniture = []; // Placed rugs, deity inlays, and solid room furniture props
+    this.statues = []; // Interactive hooded slate statues (shrines, wayfinders, vigil lanterns, memorials)
     this.searchables = []; // Interactive furniture caches (tomes, keys, rations, gold)
     this.torches = [];
     this.spawn = { x: 2.5, y: 2.5 };

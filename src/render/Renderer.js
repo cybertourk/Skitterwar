@@ -348,11 +348,12 @@ export class Renderer {
     // Pass 3: Batched fog-of-war & dynamic torchlight shading
     this._drawLightingAndFog(ctx, map, startX, endX, startY, endY, cam, tileSize, flicker);
 
-    // Pass 4: Flickering wall torches, Avowed riddle wards / iron locks, wall cracks, & searchable glints
+    // Pass 4: Flickering wall torches, Avowed riddle wards / iron locks, wall cracks, searchable & statue glints
     this._drawTorches(ctx, map, cam, tileSize, timeSec);
     this._drawLockedDoorSeals(ctx, map, startX, endX, startY, endY, cam, tileSize, timeSec);
     this._drawWallCracks(ctx, map, player, startX, endX, startY, endY, cam, tileSize, timeSec);
     this._drawSearchableGlints(ctx, map, cam, tileSize, timeSec);
+    this._drawStatueAuras(ctx, map, cam, tileSize, timeSec);
 
     // Pass 5: Click-to-move waypoints & hovered tile highlight
     if (player.path.length > 0) {
@@ -837,12 +838,61 @@ export class Renderer {
       }
       ctx.restore();
       ctx.save();
+      // Frame stone staircases with full-scale Forgotten Adventures slate railings & corner newel pillars
+      const railImg =
+        tr.h >= 2
+          ? this.assets.get('stair_railing_1x2') || this.assets.get('stair_railing_b')
+          : this.assets.get('stair_railing_b') || this.assets.get('stair_railing_c');
+      const shortRailImg = this.assets.get('stair_railing_b') || this.assets.get('stair_railing_c') || railImg;
+      const pillarImg =
+        direction === 'down'
+          ? this.assets.get('stair_pillar_a1') || this.assets.get('stair_pillar_b2')
+          : this.assets.get('stair_pillar_b2') || this.assets.get('stair_pillar_a1');
+
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+      ctx.shadowBlur = 4;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 2;
+
+      if (railImg) {
+        const railW = tileSize * 1.18;
+        // Left & right banister rails along the stairs
+        ctx.drawImage(railImg, sx - railW * 0.5, sy, railW, dh);
+        ctx.drawImage(railImg, sx + dw - railW * 0.5, sy, railW, dh);
+      }
+      // Back railing along the closed end (top of 'up' stairs, bottom of 'down' stairs)
+      if (shortRailImg) {
+        const railW = tileSize * 1.18;
+        const backY = direction === 'up' ? sy : sy + dh;
+        ctx.save();
+        ctx.translate(sx + dw * 0.5, backY);
+        ctx.rotate(HALF_PI);
+        ctx.drawImage(shortRailImg, -railW * 0.5, -dw * 0.5, railW, dw);
+        ctx.restore();
+      }
+      if (pillarImg) {
+        // Forging crisp stone newel posts at all 4 stairwell corners (200px canvas has ~36px post center)
+        const pSz = tileSize * 1.32;
+        const halfP = pSz * 0.5;
+        const corners = [
+          [sx, sy],
+          [sx + dw, sy],
+          [sx, sy + dh],
+          [sx + dw, sy + dh],
+        ];
+        for (const [cx, cy] of corners) {
+          ctx.drawImage(pillarImg, cx - halfP, cy - halfP, pSz, pSz);
+        }
+      }
+
+      ctx.shadowColor = 'transparent';
+      ctx.shadowBlur = 0;
       ctx.strokeStyle =
         direction === 'down'
-          ? 'rgba(232, 178, 76, 0.62)'
-          : 'rgba(130, 206, 232, 0.58)';
-      ctx.lineWidth = 1.6;
-      ctx.strokeRect(sx + 2, sy + 2, dw - 4, dh - 4);
+          ? 'rgba(232, 178, 76, 0.52)'
+          : 'rgba(130, 206, 232, 0.48)';
+      ctx.lineWidth = 1.4;
+      ctx.strokeRect(sx + 5, sy + 4, dw - 10, dh - 8);
     }
     ctx.restore();
   }
@@ -921,13 +971,20 @@ export class Renderer {
       return cracked ? 'wall_straight_1x1_2' : 'wall_straight_1x1_1';
     };
 
-    // Pack horizontal straight runs (mask === 10: E + W)
+    const isWallCrackTile = (tx, ty) => Boolean(map.hasWallCrack && map.hasWallCrack(tx, ty));
+
+    // Pack horizontal straight runs (mask === 10: E + W), leaving wall crack tiles solo
     for (let y = 0; y < map.height; y++) {
       let x = 0;
       while (x < map.width) {
-        if (map.getTile(x, y) === TILE.WALL && masks[map.idx(x, y)] === 10) {
+        if (map.getTile(x, y) === TILE.WALL && masks[map.idx(x, y)] === 10 && !isWallCrackTile(x, y)) {
           const runStart = x;
-          while (x < map.width && map.getTile(x, y) === TILE.WALL && masks[map.idx(x, y)] === 10) {
+          while (
+            x < map.width &&
+            map.getTile(x, y) === TILE.WALL &&
+            masks[map.idx(x, y)] === 10 &&
+            !isWallCrackTile(x, y)
+          ) {
             x++;
           }
           const spans = packSpans(x - runStart);
@@ -955,13 +1012,18 @@ export class Renderer {
       }
     }
 
-    // Pack vertical straight runs (mask === 5: N + S)
+    // Pack vertical straight runs (mask === 5: N + S), leaving wall crack tiles solo
     for (let x = 0; x < map.width; x++) {
       let y = 0;
       while (y < map.height) {
-        if (map.getTile(x, y) === TILE.WALL && masks[map.idx(x, y)] === 5) {
+        if (map.getTile(x, y) === TILE.WALL && masks[map.idx(x, y)] === 5 && !isWallCrackTile(x, y)) {
           const runStart = y;
-          while (y < map.height && map.getTile(x, y) === TILE.WALL && masks[map.idx(x, y)] === 5) {
+          while (
+            y < map.height &&
+            map.getTile(x, y) === TILE.WALL &&
+            masks[map.idx(x, y)] === 5 &&
+            !isWallCrackTile(x, y)
+          ) {
             y++;
           }
           const spans = packSpans(y - runStart);
@@ -989,11 +1051,22 @@ export class Renderer {
       }
     }
 
-    // Fill corners, T-junctions, cross joints, endcaps, and isolated pillars
+    // Fill wall cracks, corners, T-junctions, cross joints, endcaps, and isolated pillars
     for (let y = 0; y < map.height; y++) {
       for (let x = 0; x < map.width; x++) {
         const idx = map.idx(x, y);
         if (map.getTile(x, y) !== TILE.WALL || layout[idx]) continue;
+
+        const crackInfo = map.getWallCrack ? map.getWallCrack(x, y) : null;
+        if (crackInfo) {
+          layout[idx] = {
+            spriteKey: 'wall_crack_1x1',
+            rot: crackInfo.orient === 'v' ? HALF_PI : 0,
+            sliceIndex: 0,
+            spanLen: 1,
+          };
+          continue;
+        }
 
         const spec = WALL_MASK_LUT[masks[idx]];
         const cracked = isSpanCracked(map.variants[idx], map.isDamaged(x, y));
@@ -1114,8 +1187,49 @@ export class Renderer {
     const cx = (item.x + item.w / 2 + (item.offsetX || 0)) * tileSize;
     const cy = (item.y + item.h / 2 + (item.offsetY || 0)) * tileSize;
     const isQuarterTurn = Math.abs(Math.abs(item.rot) - HALF_PI) < 0.05;
-    const drawW = (isQuarterTurn ? item.h : item.w) * tileSize;
-    const drawH = (isQuarterTurn ? item.w : item.h) * tileSize;
+    const scaleX = item.drawScaleX || 1;
+    const scaleY = item.drawScaleY || 1;
+    const drawW = (isQuarterTurn ? item.h : item.w) * tileSize * scaleX;
+    const drawH = (isQuarterTurn ? item.w : item.h) * tileSize * scaleY;
+
+    // Carved stone floor medallion inlay for uncommon Candlekeep deity symbols
+    if (item.isFloorInlay && item.deityKey) {
+      const deityImg = this.assets.getFurniture(item.deityKey);
+      const radius = Math.min(drawW, drawH) * 0.44;
+      ctx.save();
+      ctx.translate(cx, cy);
+
+      // Subtle recessed slate & tarnished brass circular medallion ring
+      ctx.fillStyle = 'rgba(14, 12, 16, 0.34)';
+      ctx.beginPath();
+      ctx.arc(0, 0, radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(196, 164, 108, 0.42)';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, radius, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(218, 188, 130, 0.24)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.arc(0, 0, radius * 0.84, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      if (deityImg) {
+        const iw = deityImg.naturalWidth || deityImg.width || 1;
+        const ih = deityImg.naturalHeight || deityImg.height || 1;
+        const maxDim = radius * 1.32;
+        const fit = maxDim / Math.max(iw, ih);
+        ctx.globalAlpha = 0.78;
+        ctx.drawImage(deityImg, (-iw * fit) / 2, (-ih * fit) / 2, iw * fit, ih * fit);
+      }
+      ctx.restore();
+      return;
+    }
 
     // Composite beds on bake with frame + white pillow + optional horizontally mirrored blanket
     if (item.bedSpec) {
@@ -1176,17 +1290,89 @@ export class Renderer {
 
     ctx.save();
     if (withShadow) {
-      ctx.shadowColor = 'rgba(0, 0, 0, 0.48)';
-      ctx.shadowBlur = 5;
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.52)';
+      ctx.shadowBlur = item.key.startsWith('statue_') ? 7 : 5;
       ctx.shadowOffsetX = 0;
-      ctx.shadowOffsetY = 2;
+      ctx.shadowOffsetY = item.key.startsWith('statue_') ? 3 : 2;
     }
     ctx.translate(cx, cy);
     if (item.rot) {
       ctx.rotate(item.rot);
     }
     ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
+
+    // Uncommon woven deity symbol embroidered into the center of a library rug
+    if (item.layer === 'rug' && item.deityKey) {
+      const deityImg = this.assets.getFurniture(item.deityKey);
+      if (deityImg) {
+        ctx.shadowColor = 'transparent';
+        ctx.shadowBlur = 0;
+        const minSide = Math.min(drawW, drawH);
+        const ringR = minSide * 0.34;
+        ctx.strokeStyle = 'rgba(226, 192, 118, 0.44)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, ringR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        const iw = deityImg.naturalWidth || deityImg.width || 1;
+        const ih = deityImg.naturalHeight || deityImg.height || 1;
+        const maxDim = ringR * 1.52;
+        const fit = maxDim / Math.max(iw, ih);
+        ctx.globalAlpha = 0.84;
+        ctx.drawImage(deityImg, (-iw * fit) / 2, (-ih * fit) / 2, iw * fit, ih * fit);
+      }
+    }
     ctx.restore();
+  }
+
+  _drawStatueAuras(ctx, map, cam, tileSize, timeSec) {
+    if (!map.statues || map.statues.length === 0) return;
+    for (const st of map.statues) {
+      if (!map.inBounds(st.x, st.y) || map.visible[map.idx(st.x, st.y)] !== 1) continue;
+      const px = st.cx * tileSize - cam.x;
+      const py = st.cy * tileSize - cam.y;
+      if (px < -tileSize * 2 || px > this.width + tileSize * 2 || py < -tileSize * 2 || py > this.height + tileSize * 2) {
+        continue;
+      }
+
+      const pulse = 0.65 + Math.sin(timeSec * 4.1 + st.id * 1.9) * 0.35;
+      ctx.save();
+      if (st.kind === 'vigil_lantern') {
+        // Warm flickering lantern glow around the statue's outstretched lantern hand
+        const handDist = tileSize * 0.42;
+        const lx = px + Math.cos(st.rot + 0.95) * handDist;
+        const ly = py + Math.sin(st.rot + 0.95) * handDist;
+        const r = tileSize * (st.used ? 0.95 : 1.55) * (0.94 + pulse * 0.08);
+        const grad = ctx.createRadialGradient(lx, ly, 2, lx, ly, r);
+        grad.addColorStop(0, st.used ? 'rgba(255, 200, 118, 0.28)' : 'rgba(255, 224, 146, 0.52)');
+        grad.addColorStop(0.45, st.used ? 'rgba(232, 142, 48, 0.10)' : 'rgba(240, 152, 54, 0.22)');
+        grad.addColorStop(1, 'rgba(232, 120, 32, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(lx, ly, r, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (st.kind === 'shrine_offering' && !st.used) {
+        // Subtle divine shimmer inside the offering bowl
+        const r = tileSize * 0.62;
+        const grad = ctx.createRadialGradient(px, py, 2, px, py, r);
+        grad.addColorStop(0, `rgba(248, 214, 126, ${(0.36 * pulse).toFixed(2)})`);
+        grad.addColorStop(0.6, `rgba(186, 134, 240, ${(0.14 * pulse).toFixed(2)})`);
+        grad.addColorStop(1, 'rgba(186, 134, 240, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(px, py, r, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (!st.used) {
+        // Gentle golden sparkle on uninspected Wayfinder / Memorial plaques
+        const spR = 4.2 * (0.75 + pulse * 0.35);
+        ctx.fillStyle = `rgba(255, 232, 158, ${(0.72 * pulse).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(px, py - tileSize * 0.18, spR * 0.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
   }
 
   _drawTorches(ctx, map, cam, tileSize, timeSec) {
@@ -1411,6 +1597,7 @@ export class Renderer {
     if (!map.wallCracks || map.wallCracks.size === 0) return;
     const canBypass = Boolean(player && player.hero && player.hero.canCrackBypass);
     const isTiny = Boolean(player && player.isTinyWildShaped);
+    const hasCrackArt = Boolean(this.assets.get('wall_crack_1x1'));
 
     for (const crack of map.wallCracks.values()) {
       if (crack.x < startX || crack.x > endX || crack.y < startY || crack.y > endY) continue;
@@ -1427,48 +1614,22 @@ export class Renderer {
       ctx.save();
       ctx.globalAlpha = isVis ? 1 : 0.45;
 
-      // Dark jagged masonry fissure splitting the stone wall tile between the two rooms
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      if (crack.orient === 'h') {
-        // Vertical fissure cutting North <-> South across a horizontal wall
+      // Fallback procedural crack only if the slate cracked-wall tile didn't load
+      if (!hasCrackArt) {
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
         ctx.strokeStyle = 'rgba(6, 5, 6, 0.94)';
-        ctx.lineWidth = 5.5;
+        ctx.lineWidth = 5;
         ctx.beginPath();
-        ctx.moveTo(cx - 2, y0 + 4);
-        ctx.lineTo(cx + 4, y0 + tileSize * 0.28);
-        ctx.lineTo(cx - 4, y0 + tileSize * 0.54);
-        ctx.lineTo(cx + 3, y0 + tileSize * 0.78);
-        ctx.lineTo(cx - 1, y0 + tileSize - 4);
-        ctx.stroke();
-
-        ctx.strokeStyle = 'rgba(134, 122, 108, 0.55)';
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.moveTo(cx + 4, y0 + tileSize * 0.28);
-        ctx.lineTo(cx + 10, y0 + tileSize * 0.34);
-        ctx.moveTo(cx - 4, y0 + tileSize * 0.54);
-        ctx.lineTo(cx - 10, y0 + tileSize * 0.62);
-        ctx.stroke();
-      } else {
-        // Horizontal fissure cutting West <-> East across a vertical wall
-        ctx.strokeStyle = 'rgba(6, 5, 6, 0.94)';
-        ctx.lineWidth = 5.5;
-        ctx.beginPath();
-        ctx.moveTo(x0 + 4, cy - 2);
-        ctx.lineTo(x0 + tileSize * 0.28, cy + 4);
-        ctx.lineTo(x0 + tileSize * 0.54, cy - 4);
-        ctx.lineTo(x0 + tileSize * 0.78, cy + 3);
-        ctx.lineTo(x0 + tileSize - 4, cy - 1);
-        ctx.stroke();
-
-        ctx.strokeStyle = 'rgba(134, 122, 108, 0.55)';
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.moveTo(x0 + tileSize * 0.28, cy + 4);
-        ctx.lineTo(x0 + tileSize * 0.34, cy + 10);
-        ctx.moveTo(x0 + tileSize * 0.54, cy - 4);
-        ctx.lineTo(x0 + tileSize * 0.62, cy - 10);
+        if (crack.orient === 'h') {
+          ctx.moveTo(cx - 2, y0 + 4);
+          ctx.lineTo(cx + 3, y0 + tileSize * 0.5);
+          ctx.lineTo(cx - 1, y0 + tileSize - 4);
+        } else {
+          ctx.moveTo(x0 + 4, cy - 2);
+          ctx.lineTo(x0 + tileSize * 0.5, cy + 3);
+          ctx.lineTo(x0 + tileSize - 4, cy - 1);
+        }
         ctx.stroke();
       }
 

@@ -232,6 +232,56 @@ export const TILE_MANIFEST = [
     category: 'transition',
     fallbackKey: 'stairs_down',
   },
+  // Cracked Masonry Wall (Solana Tiny Spider / Rat Passable Breach) & Slate Stair Railings
+  {
+    key: 'wall_crack_1x1',
+    label: 'Cracked Slate Wall Breach (1x1)',
+    path: './assets/tiles/Wall_Stone_Slate_K2_Straight_C_1x1.png',
+    category: 'wall',
+    fallbackKey: 'wall',
+  },
+  {
+    key: 'stair_railing_1x2',
+    label: 'Slate Stair Railing Long (1x2)',
+    path: './assets/tiles/Stairs_Stone_Slate_Railing_A_1x2.png',
+    category: 'transition',
+  },
+  {
+    key: 'stair_railing_b',
+    label: 'Slate Stair Railing Short B (1x1)',
+    path: './assets/tiles/Stairs_Stone_Slate_Railing_B_1x1.png',
+    category: 'transition',
+  },
+  {
+    key: 'stair_railing_c',
+    label: 'Slate Stair Railing Short C (1x1)',
+    path: './assets/tiles/Stairs_Stone_Slate_Railing_C_1x1.png',
+    category: 'transition',
+  },
+  {
+    key: 'stair_railing_f',
+    label: 'Slate Stair Railing End F (1x1)',
+    path: './assets/tiles/Stairs_Stone_Slate_Railing_F_1x1.png',
+    category: 'transition',
+  },
+  {
+    key: 'stair_pillar_a1',
+    label: 'Slate Stair Railing Pillar A1 (1x1)',
+    path: './assets/tiles/Stairs_Stone_Slate_Railing_Pillar_A1_1x1.png',
+    category: 'transition',
+  },
+  {
+    key: 'stair_pillar_b2',
+    label: 'Slate Stair Railing Pillar B2 (1x1)',
+    path: './assets/tiles/Stairs_Stone_Slate_Railing_Pillar_B2_1x1.png',
+    category: 'transition',
+  },
+  {
+    key: 'stair_railing_turn',
+    label: 'Slate Stair Railing Corner Turn (2x2)',
+    path: './assets/tiles/Stairs_Stone_Slate_Railing_Turn_A_2x2.png',
+    category: 'transition',
+  },
 ];
 
 export const HERO_MANIFEST = [
@@ -1128,9 +1178,36 @@ export const FURNITURE_MANIFEST = [
   { key: 'sack_f1', label: 'Supply Sack A (1x1)', path: './assets/furniture/Sack_Tan_F1_1x1.png' },
   { key: 'sack_h1', label: 'Supply Sack B (1x1)', path: './assets/furniture/Sack_Tan_H1_1x1.png' },
 
-  // Rugs, Washing, Rubble & Wall Lighting
+  // Rugs (Rectangular & Circular), Deity Inlays, Statues, Washing, Rubble & Wall Lighting
   { key: 'rug_red_b1', label: 'Red Library Rug B (3x2)', path: './assets/furniture/Rug_Rectangle_Red_B1_3x2.png' },
   { key: 'rug_red_c1', label: 'Red Library Rug C (3x2)', path: './assets/furniture/Rug_Rectangle_Red_C1_3x2.png' },
+  { key: 'rug_rect_red_a1', label: 'Crimson Library Rug A (3x2)', path: './assets/furniture/Rug_Rectangle_Red_A1_3x2.png' },
+  { key: 'rug_rect_blue_a1', label: 'Sapphire Study Rug (3x2)', path: './assets/furniture/Rug_Rectangle_Blue_A1_3x2.png' },
+  { key: 'rug_rect_green_a1', label: 'Emerald Scriptorium Rug (3x2)', path: './assets/furniture/Rug_Rectangle_Green_A1_3x2.png' },
+  { key: 'rug_rect_purple_a1', label: 'Amethyst Archive Rug (3x2)', path: './assets/furniture/Rug_Rectangle_Purple_A1_3x2.png' },
+  { key: 'rug_circle_red_b1', label: 'Crimson Circular Rug (3x3)', path: './assets/furniture/Rug_Circle_Red_B1_3x3.png' },
+  { key: 'rug_circle_blue_a1', label: 'Sapphire Circular Rug (3x3)', path: './assets/furniture/Rug_Circle_Blue_A1_3x3.png' },
+  { key: 'rug_circle_green_a1', label: 'Emerald Circular Rug (3x3)', path: './assets/furniture/Rug_Circle_Green_A1_3x3.png' },
+  { key: 'rug_circle_purple_b1', label: 'Amethyst Circular Rug (3x3)', path: './assets/furniture/Rug_Circle_Purple_B1_3x3.png' },
+
+  // Candlekeep Deity Symbols (Uncommon Rug & Stone Floor Inlays)
+  { key: 'deity_oghma', label: 'Deity Inlay: Oghma (Knowledge)', path: './assets/deities/oghma.png' },
+  { key: 'deity_deneir', label: 'Deity Inlay: Deneir (Writing)', path: './assets/deities/deneir.png' },
+  { key: 'deity_gond', label: 'Deity Inlay: Gond (Craft)', path: './assets/deities/gond.png' },
+  { key: 'deity_milil', label: 'Deity Inlay: Milil (Song)', path: './assets/deities/milil.png' },
+  { key: 'deity_mystra', label: 'Deity Inlay: Mystra (Magic)', path: './assets/deities/mystra.png' },
+  { key: 'deity_waukeen', label: 'Deity Inlay: Waukeen (Trade)', path: './assets/deities/waukeen.png' },
+  { key: 'deity_savras', label: 'Deity Inlay: Savras (Divination)', path: './assets/deities/savras.png' },
+
+  // Hooded Slate Avowed Statues
+  { key: 'statue_bowl', label: 'Statue: Hooded Sage w/ Offering Bowl (2x2)', path: './assets/furniture/Statue_Stone_Slate_Hooded_Figure_Bowl_2x2.png' },
+  { key: 'statue_hands_cupped', label: 'Statue: Hooded Sage Cupped Hands (2x2)', path: './assets/furniture/Statue_Stone_Slate_Hooded_Figure_Hands_Cupped_2x2.png' },
+  { key: 'statue_hands_out', label: 'Statue: Hooded Sage Outstretched Hands (2x2)', path: './assets/furniture/Statue_Stone_Slate_Hooded_Figure_Hands_Out_2x2.png' },
+  { key: 'statue_lantern', label: 'Statue: Hooded Vigil Lantern Bearer (2x2)', path: './assets/furniture/Statue_Stone_Slate_Hooded_Figure_Lantern_2x2.png' },
+  { key: 'statue_pointing_a', label: 'Statue: Hooded Wayfinder Pointing East (4x2)', path: './assets/furniture/Statue_Stone_Slate_Hooded_Figure_Pointing_A_4x2.png' },
+  { key: 'statue_pointing_b', label: 'Statue: Hooded Wayfinder Pointing South (2x3)', path: './assets/furniture/Statue_Stone_Slate_Hooded_Figure_Pointing_B_2x3.png' },
+  { key: 'statue_praying', label: 'Statue: Praying Avowed Sage (2x2)', path: './assets/furniture/Statue_Stone_Slate_Hooded_Figure_Praying_2x2.png' },
+
   { key: 'basin_1x2', label: 'Stone Wash Basin (1x2)', path: './assets/furniture/Basin_Stone_01_A1_Full_1x2.png' },
   { key: 'washtub_1x1', label: 'Wooden Wash Tub (1x1)', path: './assets/furniture/Wash_Tub_Wood_Dark_A_1x1.png' },
   { key: 'rubble_1x1', label: 'Slate Rubble Pile (1x1)', path: './assets/furniture/Rubble_Pile_Stone_Slate_A1_1x1.png' },

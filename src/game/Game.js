@@ -3049,6 +3049,8 @@ export class Game {
           this._spawnFloatingText(hovered.x + 0.5, hovered.y + 0.1, 'TOO NARROW', '#d4c8aa', false);
           this.hud.log('This narrow crack in the masonry is far too small for a full-sized adventurer.', 'system');
         }
+      } else if (hovered.kind === 'statue') {
+        this._interactStatue(hovered.statue);
       } else if (hovered.kind === 'stairs_down') {
         this._descendLevel();
       } else if (hovered.kind === 'stairs_up') {
@@ -3062,6 +3064,12 @@ export class Game {
 
     if (this._isNearMerchant(2.15)) {
       this._openMerchantShop();
+      return;
+    }
+
+    const nearbyStatue = this._findNearestStatue(2.1);
+    if (nearbyStatue) {
+      this._interactStatue(nearbyStatue);
       return;
     }
 
@@ -3085,6 +3093,205 @@ export class Game {
     if (door) {
       this._toggleDoorAt(door.x, door.y);
     }
+  }
+
+  _findNearestStatue(maxDist = 2.1) {
+    if (!this.map || !this.map.statues || this.map.statues.length === 0) return null;
+    let best = null;
+    let bestDist = Infinity;
+    for (const st of this.map.statues) {
+      if (!this.map.inBounds(st.x, st.y) || this.map.visible[this.map.idx(st.x, st.y)] !== 1) continue;
+      const d = Math.hypot(st.cx - this.player.x, st.cy - this.player.y);
+      if (d <= maxDist && d < bestDist) {
+        bestDist = d;
+        best = st;
+      }
+    }
+    return best;
+  }
+
+  _revealAreaOnAutomap(cx, cy, radius = 4) {
+    if (!this.map) return;
+    const minX = Math.max(0, Math.floor(cx - radius));
+    const maxX = Math.min(this.map.width - 1, Math.ceil(cx + radius));
+    const minY = Math.max(0, Math.floor(cy - radius));
+    const maxY = Math.min(this.map.height - 1, Math.ceil(cy + radius));
+    for (let y = minY; y <= maxY; y++) {
+      for (let x = minX; x <= maxX; x++) {
+        if (Math.hypot(x + 0.5 - cx, y + 0.5 - cy) <= radius + 0.4) {
+          this.map.explored[this.map.idx(x, y)] = 1;
+        }
+      }
+    }
+    this._visibilityVersion++;
+  }
+
+  _interactStatue(st) {
+    if (!st || this.player.isIncapacitated) return;
+    this.player.path = [];
+
+    if (st.kind === 'shrine_offering') {
+      const d = st.deity;
+      if (st.used) {
+        this.hud.log(`The Shrine of ${d.name} (${d.title}) rests peacefully — your offering has already been honored.`, 'default');
+        return;
+      }
+      if (this.player.gold < st.cost) {
+        this._spawnFloatingText(st.cx, st.cy - 0.55, `NEED ${st.cost}G`, '#f4c86a', false);
+        this.hud.log(
+          `Shrine of ${d.name} (${d.title}): Place ${st.cost} Gold in the stone bowl for a blessing (${d.blessingDesc}).`,
+          'system'
+        );
+        return;
+      }
+
+      this.player.gold -= st.cost;
+      st.used = true;
+      this.effects.push({
+        kind: 'rest_glow',
+        x: st.cx,
+        y: st.cy,
+        maxRadius: 2.1,
+        life: 0.78,
+        maxLife: 0.78,
+      });
+
+      if (d.id === 'oghma') {
+        this._awardXp(45);
+        for (const r of this.map.rooms) {
+          if (Math.hypot(r.cx - st.cx, r.cy - st.cy) <= 18) {
+            this._revealAreaOnAutomap(r.cx, r.cy, Math.max(r.w, r.h) * 0.65);
+          }
+        }
+        this._spawnFloatingText(this.player.x, this.player.y - 0.72, 'OGHMA’S INSIGHT! +45 XP', d.accent, true);
+        this.hud.log('Blessing of Oghma: +45 XP and nearby chambers are charted onto your automap!', 'loot');
+      } else if (d.id === 'deneir') {
+        const mpGain = Math.round(this.player.maxMp * 0.35);
+        this.player.mp = Math.min(this.player.maxMp, this.player.mp + mpGain);
+        const renownRes = this.player.addRenown(15);
+        this._spawnFloatingText(this.player.x, this.player.y - 0.72, `DENEIR’S GRACE! +${mpGain} MP`, d.accent, true);
+        this.hud.log(
+          `Blessing of Deneir: Restored +${mpGain} MP and earned +15 Avowed Renown${renownRes.rankedUp ? ` (Rank: ${renownRes.rankTitle}!)` : ''}.`,
+          'loot'
+        );
+      } else if (d.id === 'gond') {
+        this.player.novaCooldown = 0;
+        this.player.shoveCooldown = 0;
+        this.player.mistyStepCooldown = 0;
+        this.player.shieldCooldown = 0;
+        this.player.enervationCooldown = 0;
+        this.player.metamagicCooldown = 0;
+        this.player.k9DeployCooldown = 0;
+        this.player.k9MountCooldown = 0;
+        this.player.doubleTapCooldown = 0;
+        this.player.brandingShotCooldown = 0;
+        this.player.fieldRepairCooldown = 0;
+        this.player.barrageCooldown = 0;
+        for (const k of Object.keys(this.player.cooldowns)) this.player.cooldowns[k] = 0;
+        this.player.grantTempHp(24);
+        this._spawnFloatingText(this.player.x, this.player.y - 0.72, 'GOND’S TEMPER! +24 TEMP', d.accent, true);
+        this.hud.log('Blessing of Gond: All ability cooldowns reset and +24 Temp HP forged!', 'loot');
+      } else if (d.id === 'milil') {
+        const hpGain = Math.round(this.player.maxHp * 0.3);
+        const mpGain = Math.round(this.player.maxMp * 0.3);
+        this.player.hp = Math.min(this.player.maxHp, this.player.hp + hpGain);
+        this.player.mp = Math.min(this.player.maxMp, this.player.mp + mpGain);
+        this._spawnFloatingText(this.player.x, this.player.y - 0.72, `MILIL’S CHORD! +${hpGain} HP`, d.accent, true);
+        this.hud.log(`Blessing of Milil: A soft harp chord restores +${hpGain} HP and +${mpGain} MP!`, 'loot');
+      } else if (d.id === 'mystra') {
+        const mpGain = Math.round(this.player.maxMp * 0.5);
+        this.player.mp = Math.min(this.player.maxMp, this.player.mp + mpGain);
+        let extra = '';
+        if (this.player.maxSp > 0) {
+          this.player.sp = Math.min(this.player.maxSp, this.player.sp + 2);
+          extra = ' & +2 Sorcery Points';
+        } else if (this.player.maxWildShapes > 0) {
+          this.player.wildShapes = Math.min(this.player.maxWildShapes, this.player.wildShapes + 1);
+          extra = ' & +1 Wild Shape';
+        }
+        this._spawnFloatingText(this.player.x, this.player.y - 0.72, `MYSTRA’S WEAVE! +${mpGain} MP`, d.accent, true);
+        this.hud.log(`Blessing of Mystra: Restored +${mpGain} MP${extra}!`, 'loot');
+      } else if (d.id === 'waukeen') {
+        const goldReturn = 45;
+        this.player.gold += goldReturn;
+        let gift = '1 Health Potion';
+        if (Math.random() < 0.45) {
+          this.player.rations += 1;
+          gift = '1 Travel Ration';
+        } else {
+          this.player.healthPotions = Math.min(9, this.player.healthPotions + 1);
+        }
+        this._spawnFloatingText(this.player.x, this.player.y - 0.72, `WAUKEEN’S BOON! +${goldReturn}G`, d.accent, true);
+        this.hud.log(`Blessing of Waukeen: Golden coins multiply (+${goldReturn} Gold & ${gift})!`, 'loot');
+      } else if (d.id === 'savras') {
+        this.player.grantTempHp(20);
+        for (const s of this.map.searchables || []) {
+          if (s.rewardKind === 'tome' || s.rewardKind === 'key') {
+            this._revealAreaOnAutomap(s.cx, s.cy, 4.2);
+          }
+        }
+        for (const lock of this.map.lockedDoors ? this.map.lockedDoors.values() : []) {
+          this._revealAreaOnAutomap(lock.x + 0.5, lock.y + 0.5, 4.2);
+        }
+        this._spawnFloatingText(this.player.x, this.player.y - 0.72, 'SAVRAS’S SIGHT! +20 TEMP', d.accent, true);
+        this.hud.log(
+          'Blessing of Savras: A crystalline vision reveals hidden Lost Volumes and locked vaults on your automap (+20 Temp HP)!',
+          'loot'
+        );
+      }
+      return;
+    }
+
+    if (st.kind === 'wayfinder') {
+      this._revealAreaOnAutomap(st.targetX, st.targetY, 5.0);
+      const nextFloor = getFloorDisplayName(this.depth + 1);
+      if (!st.used) {
+        st.used = true;
+        this._awardXp(15);
+        this._spawnFloatingText(st.cx, st.cy - 0.65, `POINTS ${st.dirLabel.toUpperCase()}!`, '#f4d37c', true);
+      }
+      this.hud.log(
+        `Wayfinder Sage Statue: The hooded sage’s outstretched finger points ${st.dirLabel} toward the descent to ${nextFloor} — charted on your automap.`,
+        'system'
+      );
+      return;
+    }
+
+    if (st.kind === 'vigil_lantern') {
+      if (st.used) {
+        this.hud.log('The Vigil Lantern’s flame burns low; its restorative warmth has already been spent.', 'default');
+        return;
+      }
+      st.used = true;
+      const hpGain = Math.min(20, Math.round(this.player.maxHp - this.player.hp));
+      const mpGain = Math.min(20, Math.round(this.player.maxMp - this.player.mp));
+      this.player.hp = Math.min(this.player.maxHp, this.player.hp + 20);
+      this.player.mp = Math.min(this.player.maxMp, this.player.mp + 20);
+      this.player.grappleTimer = 0;
+      this.player.stunTimer = 0;
+      this.effects.push({
+        kind: 'rest_glow',
+        x: st.cx,
+        y: st.cy,
+        maxRadius: 1.8,
+        life: 0.65,
+        maxLife: 0.65,
+      });
+      this._spawnFloatingText(this.player.x, this.player.y - 0.72, 'VIGIL WARMTH! +20 HP/MP', '#ffcf76', true);
+      this.hud.log(
+        `Vigil Lantern Statue: You steady your breath beside the hooded lantern (+${hpGain} HP, +${mpGain} MP restored).`,
+        'system'
+      );
+      return;
+    }
+
+    // Memorial Avowed statue plaque
+    if (!st.used) {
+      st.used = true;
+      this._awardXp(10);
+      this._spawnFloatingText(st.cx, st.cy - 0.6, '+10 XP', '#e6d4a8', false);
+    }
+    this.hud.log(`Avowed Statue Plaque: ${st.plaque}`, 'system');
   }
 
   _isNearMerchant(maxDist = 2.15) {
@@ -5477,6 +5684,48 @@ export class Game {
             prompt = 'Press E — Wall Crack (Shift into Tiny Spider · 1 WS to crawl through)';
           }
           return { kind: 'wall_crack', crack, x: tx, y: ty, w: 1, h: 1, prompt };
+        }
+      }
+    }
+
+    // 3c. Interactive Hooded Slate Statues (Shrine Offerings, Wayfinders, Vigil Lanterns, Memorials)
+    if (this.map.statues && this.map.statues.length > 0) {
+      for (const st of this.map.statues) {
+        if (!this.map.inBounds(st.x, st.y) || this.map.visible[this.map.idx(st.x, st.y)] !== 1) {
+          continue;
+        }
+        if (Math.hypot(st.cx - wx, st.cy - wy) <= 0.92) {
+          const dPlayer = Math.hypot(st.cx - this.player.x, st.cy - this.player.y);
+          if (dPlayer <= 2.15) {
+            let prompt = 'Press E — Inspect Avowed Statue';
+            if (st.kind === 'shrine_offering') {
+              prompt = st.used
+                ? `Shrine of ${st.deity.name} — Offering Accepted`
+                : `Press E — Offer ${st.cost} Gold at Shrine of ${st.deity.name} (${st.deity.title})`;
+            } else if (st.kind === 'wayfinder') {
+              prompt = st.used
+                ? `Press E — Wayfinder Sage Statue (Points ${st.dirLabel})`
+                : 'Press E — Inspect Wayfinder Sage Statue';
+            } else if (st.kind === 'vigil_lantern') {
+              prompt = st.used
+                ? 'Vigil Lantern Statue — Warmth Spent'
+                : 'Press E — Draw Warmth from Vigil Lantern (+20 HP / +20 MP)';
+            } else {
+              prompt = st.used
+                ? 'Press E — Read Avowed Statue Plaque'
+                : 'Press E — Read Avowed Memorial Plaque (+10 XP)';
+            }
+            return {
+              kind: 'statue',
+              statue: st,
+              x: st.x,
+              y: st.y,
+              w: 1,
+              h: 1,
+              circle: true,
+              prompt,
+            };
+          }
         }
       }
     }

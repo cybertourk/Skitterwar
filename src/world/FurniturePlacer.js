@@ -12,6 +12,86 @@ const BLANKET_KEYS = [
 const PILLOW_KEYS = ['pillow_b', 'pillow_c', 'pillow_d'];
 const WOOD_CHAIRS = ['chair_b', 'chair_d', 'chair_e'];
 
+const RECT_RUGS_WARM = ['rug_red_b1', 'rug_red_c1', 'rug_rect_red_a1', 'rug_rect_purple_a1'];
+const RECT_RUGS_STUDY = ['rug_rect_blue_a1', 'rug_rect_green_a1', 'rug_rect_purple_a1', 'rug_rect_red_a1', 'rug_red_b1'];
+const CIRCLE_RUGS = ['rug_circle_red_b1', 'rug_circle_blue_a1', 'rug_circle_green_a1', 'rug_circle_purple_b1'];
+
+export const CANDLEKEEP_DEITIES = [
+  {
+    id: 'oghma',
+    key: 'deity_oghma',
+    name: 'Oghma',
+    title: 'God of Knowledge',
+    rugKey: 'rug_circle_red_b1',
+    accent: '#f0d494',
+    blessingDesc: '+45 XP & reveals nearby unexplored chambers on your automap',
+  },
+  {
+    id: 'deneir',
+    key: 'deity_deneir',
+    name: 'Deneir',
+    title: 'God of Writing & Literacy',
+    rugKey: 'rug_circle_blue_a1',
+    accent: '#9ad4ff',
+    blessingDesc: 'Restores +35% MP & grants +15 Avowed Renown',
+  },
+  {
+    id: 'gond',
+    key: 'deity_gond',
+    name: 'Gond',
+    title: 'God of Craft & Artifice',
+    rugKey: 'rug_circle_red_b1',
+    accent: '#f4b068',
+    blessingDesc: 'Resets all ability cooldowns & grants +24 Temp HP',
+  },
+  {
+    id: 'milil',
+    key: 'deity_milil',
+    name: 'Milil',
+    title: 'God of Poetry & Song',
+    rugKey: 'rug_circle_green_a1',
+    accent: '#a2f2b4',
+    blessingDesc: 'Restores +30% HP & +30% MP in a resonant chord',
+  },
+  {
+    id: 'mystra',
+    key: 'deity_mystra',
+    name: 'Mystra',
+    title: 'Goddess of Magic',
+    rugKey: 'rug_circle_purple_b1',
+    accent: '#c89aff',
+    blessingDesc: 'Restores +50% MP & +2 Sorcery Points / +1 Wild Shape',
+  },
+  {
+    id: 'waukeen',
+    key: 'deity_waukeen',
+    name: 'Waukeen',
+    title: 'Goddess of Trade',
+    rugKey: 'rug_circle_green_a1',
+    accent: '#ffe27a',
+    blessingDesc: 'Bestows a lucky merchant return (+45 Gold & +1 Potion or Ration)',
+  },
+  {
+    id: 'savras',
+    key: 'deity_savras',
+    name: 'Savras',
+    title: 'God of Divination & Fate',
+    rugKey: 'rug_circle_purple_b1',
+    accent: '#d6b6ff',
+    blessingDesc: 'Reveals every Lost Volume & locked vault on this floor (+20 Temp HP)',
+    rare: true,
+  },
+];
+
+const MEMORIAL_PLAQUES = [
+  '“Here stood the scribes of Oghma who copied Alaundo’s verses by tallow-light, lest a single syllable perish.”',
+  '“Dedicated to Deneir, Lord of All Glyphs and Images — may every inkpot stay full and every ledger stay true.”',
+  '“By Gond’s wheel and caliper were these vault doors balanced; no rust shall claim what craft preserves.”',
+  '“Milil’s Choir once sang these lower stacks to quiet the echoes before the Emerald Door was ever hung.”',
+  '“Mystra’s Weave binds the fire-wards of Candlekeep: no flame larger than a candle shall endure within these walls.”',
+  '“Alaundo foresaw towers taking flight to the stars—yet the Avowed laughed until the Barn Door trembled.”',
+];
+
 /**
  * Exact nudge distances (in tiles) to push wall-backed furniture flush against
  * the slate wall masonry (which stops 0.21 tiles inside the wall tile) based
@@ -47,6 +127,13 @@ const WALL_FLUSH_NUDGE = {
   chair_d: 0.32,
   chair_e: 0.32,
   chair_fancy: 0.32,
+  statue_bowl: 0.14,
+  statue_hands_cupped: 0.14,
+  statue_hands_out: 0.14,
+  statue_lantern: 0.14,
+  statue_pointing_a: 0.10,
+  statue_pointing_b: 0.10,
+  statue_praying: 0.14,
 };
 
 function pick(arr) {
@@ -281,7 +368,7 @@ function placeSolid(map, room, key, x, y, w, h, rot, blockedCoords, extra = {}) 
   const offsetX = extra.offsetX || 0;
   const offsetY = extra.offsetY || 0;
   const hitboxes = computeFurnitureHitboxes(key, x, y, w, h, rot, offsetX, offsetY);
-  map.furniture.push({
+  const item = {
     key,
     x,
     y,
@@ -290,16 +377,19 @@ function placeSolid(map, room, key, x, y, w, h, rot, blockedCoords, extra = {}) 
     rot,
     offsetX,
     offsetY,
+    drawScaleX: extra.drawScaleX || 1,
+    drawScaleY: extra.drawScaleY || 1,
     hitbox: unionHitboxes(hitboxes),
     hitboxes,
     layer: extra.layer || 'prop',
     solid: true,
     bedSpec: extra.bedSpec || null,
-  });
-  return true;
+  };
+  map.furniture.push(item);
+  return item;
 }
 
-function placeRug(map, room, key, x, y, w, h, rot) {
+function placeRug(map, room, key, x, y, w, h, rot, extra = {}) {
   if (x < room.x || y < room.y || x + w > room.x + room.w || y + h > room.y + room.h) {
     return false;
   }
@@ -309,8 +399,23 @@ function placeRug(map, room, key, x, y, w, h, rot) {
       if (t !== TILE.FLOOR && t !== TILE.FURNITURE) return false;
     }
   }
-  map.furniture.push({ key, x, y, w, h, rot, offsetX: 0, offsetY: 0, layer: 'rug', solid: false });
-  return true;
+  const rug = {
+    key,
+    x,
+    y,
+    w,
+    h,
+    rot,
+    offsetX: 0,
+    offsetY: 0,
+    layer: 'rug',
+    solid: false,
+    deityKey: extra.deityKey || null,
+    deityAccent: extra.deityAccent || null,
+    isFloorInlay: Boolean(extra.isFloorInlay),
+  };
+  map.furniture.push(rug);
+  return rug;
 }
 
 function makeBedSpec(depth) {
@@ -503,12 +608,29 @@ function placeTuckedChair(map, room, chairKey, x, y, facing, blockedCoords) {
  */
 export function populateDungeonFurniture(map) {
   map.furniture = [];
+  map.statues = [];
   const blockedCoords = new Set([
     `${Math.floor(map.spawn.x)},${Math.floor(map.spawn.y)}`,
     `${Math.floor(map.returnSpawn.x)},${Math.floor(map.returnSpawn.y)}`,
   ]);
 
   const depth = map.depth;
+  const placedRugs = [];
+
+  const addRoomRug = (room, pool, allowCircle = true) => {
+    if (allowCircle && room.w >= 6 && room.h >= 6 && Math.random() < 0.44) {
+      const rx = Math.floor(room.cx - 1);
+      const ry = Math.floor(room.cy - 1);
+      const r = placeRug(map, room, pick(CIRCLE_RUGS), rx, ry, 3, 3, 0);
+      if (r) {
+        placedRugs.push({ rug: r, room });
+        return r;
+      }
+    }
+    const r = placeRug(map, room, pick(pool), Math.floor(room.cx - 1), Math.floor(room.cy - 1), 3, 2, 0);
+    if (r) placedRugs.push({ rug: r, room });
+    return r;
+  };
 
   for (const room of map.rooms) {
     const tags = new Set(room.furnitureTags || []);
@@ -525,9 +647,8 @@ export function populateDungeonFurniture(map) {
 
     // 2. Sleeping Quarters (Avowed / Custodial / Guest Cells)
     if (tags.has('bed')) {
-      if (depth <= 2 && room.w >= 5 && room.h >= 5) {
-        const rugKey = pick(['rug_red_b1', 'rug_red_c1']);
-        placeRug(map, room, rugKey, Math.floor(room.cx - 1), Math.floor(room.cy - 1), 3, 2, 0);
+      if (depth <= 3 && room.w >= 5 && room.h >= 5) {
+        addRoomRug(room, RECT_RUGS_WARM, false);
       }
 
       // Place 2-3 neatly spaced single beds flush against North wall (with pillows & mirrored blankets)
@@ -563,16 +684,7 @@ export function populateDungeonFurniture(map) {
     // 3. Chapels, Lecture Halls, Choir Lofts & Novice Reading Halls (Pews!)
     else if (tags.has('pew')) {
       if (!isDamaged && depth <= 3 && room.w >= 5 && room.h >= 5) {
-        placeRug(
-          map,
-          room,
-          pick(['rug_red_b1', 'rug_red_c1']),
-          Math.floor(room.cx - 1),
-          Math.floor(room.cy - 1),
-          3,
-          2,
-          0
-        );
+        addRoomRug(room, RECT_RUGS_WARM, true);
       }
 
       // North lectern/desk or bookcase at the front of the hall
@@ -637,17 +749,8 @@ export function populateDungeonFurniture(map) {
 
     // 7. Scriptorium / Study / Watch Post / Cataloging / Folio Vault / Parlour
     else if (tags.has('desk') || tags.has('bookshelf')) {
-      if (!isDamaged && depth <= 2 && room.w >= 5 && room.h >= 5) {
-        placeRug(
-          map,
-          room,
-          pick(['rug_red_b1', 'rug_red_c1']),
-          Math.floor(room.cx - 1),
-          Math.floor(room.cy - 1),
-          3,
-          2,
-          0
-        );
+      if (!isDamaged && depth <= 3 && room.w >= 5 && room.h >= 5) {
+        addRoomRug(room, RECT_RUGS_STUDY, true);
       }
 
       // Line walls with flush dark wood bookcases
@@ -699,6 +802,10 @@ export function populateDungeonFurniture(map) {
 
     // 8. Workshops, Refectories, Map Archives, Bookbinding & Metalworking Bays
     else if (tags.has('workbench') || tags.has('table')) {
+      if (!isDamaged && depth <= 2 && room.w >= 6 && room.h >= 6 && Math.random() < 0.45) {
+        addRoomRug(room, RECT_RUGS_STUDY, true);
+      }
+
       const tableKey = isDamaged
         ? 'table_broken_2x1'
         : room.w >= 6 && room.h >= 6
@@ -749,6 +856,280 @@ export function populateDungeonFurniture(map) {
     // 11. Extra damage dressing: add slate rubble in breached/deep rooms
     if (room.damaged || depth >= 4) {
       placeCornerCluster(map, room, ['rubble_1x1', 'rubble_1x1'], depth >= 4 ? 2 : 1, blockedCoords);
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // 12. Uncommon Candlekeep Deity Inlays & Interactive Hooded Slate Statues
+  // -------------------------------------------------------------------------
+  const pickDeity = () => {
+    const common = CANDLEKEEP_DEITIES.filter((d) => !d.rare);
+    const rare = CANDLEKEEP_DEITIES.filter((d) => d.rare);
+    // Savras appears rarely (~14% chance, slightly higher on deeper floors)
+    const savrasChance = depth >= 3 ? 0.22 : 0.12;
+    if (rare.length > 0 && Math.random() < savrasChance) {
+      return pick(rare);
+    }
+    return pick(common);
+  };
+
+  const findStatueSpotInRoom = (room, preferNorthWall = false) => {
+    const candidates = [];
+    for (let y = room.y; y < room.y + room.h; y++) {
+      for (let x = room.x; x < room.x + room.w; x++) {
+        if (!canPlaceSolid(map, room, x, y, 1, 1, blockedCoords)) continue;
+        const onNorth = y === room.y;
+        const onWall = onNorth || y === room.y + room.h - 1 || x === room.x || x === room.x + room.w - 1;
+        const distCenter = Math.hypot(x + 0.5 - room.cx, y + 0.5 - room.cy);
+        let score = distCenter;
+        if (preferNorthWall) {
+          score += onNorth ? -4.0 : onWall ? -1.2 : 1.5;
+        } else {
+          score += onWall ? -0.8 : 0.6;
+        }
+        candidates.push({ x, y, score });
+      }
+    }
+    if (candidates.length === 0) return null;
+    candidates.sort((a, b) => a.score - b.score);
+    return candidates[0];
+  };
+
+  const statueCandidates = map.rooms
+    .filter((r) => r.kind === 'room' && r.w >= 5 && r.h >= 5)
+    .slice();
+  for (let i = statueCandidates.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [statueCandidates[i], statueCandidates[j]] = [statueCandidates[j], statueCandidates[i]];
+  }
+
+  const usedStatueRooms = new Set();
+  let statueId = 1;
+  let deityInlaysPlaced = 0;
+
+  // 12a. Shrine Offering Statue (Hooded Figure with Offering Bowl + Deity Rug or Stone Medallion)
+  //      1 per floor in a spacious chamber — press E to offer 20 Gold for a Candlekeep Deity Blessing!
+  for (const room of statueCandidates) {
+    const spot = findStatueSpotInRoom(room, true);
+    if (!spot) continue;
+    const deity = pickDeity();
+    const rot =
+      spot.y === room.y
+        ? 0
+        : spot.y === room.y + room.h - 1
+          ? Math.PI
+          : spot.x === room.x
+            ? -HALF_PI
+            : HALF_PI;
+    const placed = placeSolid(map, room, 'statue_bowl', spot.x, spot.y, 1, 1, rot, blockedCoords, {
+      drawScaleX: 1.48,
+      drawScaleY: 1.48,
+    });
+    if (!placed) continue;
+
+    // Place a Deity Symbol Rug or Carved Stone Floor Inlay right in front of / centered in the chamber
+    const existingRugEntry = placedRugs.find((e) => e.room === room);
+    if (existingRugEntry && !existingRugEntry.rug.deityKey) {
+      existingRugEntry.rug.deityKey = deity.key;
+      existingRugEntry.rug.deityAccent = deity.accent;
+      deityInlaysPlaced++;
+    } else if (room.w >= 5 && room.h >= 5) {
+      const useStoneInlay = room.damaged || depth >= 3 || Math.random() < 0.42;
+      if (useStoneInlay) {
+        const ix = Math.max(room.x, Math.min(room.x + room.w - 2, Math.floor(room.cx - 1)));
+        const iy = Math.max(room.y, Math.min(room.y + room.h - 2, Math.floor(room.cy - 1)));
+        if (
+          placeRug(map, room, 'deity_floor_inlay', ix, iy, 2, 2, 0, {
+            deityKey: deity.key,
+            deityAccent: deity.accent,
+            isFloorInlay: true,
+          })
+        ) {
+          deityInlaysPlaced++;
+        }
+      } else {
+        const rx = Math.max(room.x, Math.min(room.x + room.w - 3, Math.floor(room.cx - 1)));
+        const ry = Math.max(room.y, Math.min(room.y + room.h - 3, Math.floor(room.cy - 1)));
+        if (
+          placeRug(map, room, deity.rugKey, rx, ry, 3, 3, 0, {
+            deityKey: deity.key,
+            deityAccent: deity.accent,
+          })
+        ) {
+          deityInlaysPlaced++;
+        }
+      }
+    }
+
+    map.statues.push({
+      id: statueId++,
+      kind: 'shrine_offering',
+      spriteKey: 'statue_bowl',
+      x: spot.x,
+      y: spot.y,
+      cx: spot.x + 0.5,
+      cy: spot.y + 0.5,
+      rot,
+      deity,
+      cost: 20,
+      used: false,
+      roomName: room.name,
+    });
+    usedStatueRooms.add(room);
+    break;
+  }
+
+  // 12b. Wayfinder Pointing Statue (~80% per floor) — physically points toward the Descent Stairwell!
+  if (map.downTransition && Math.random() < 0.8) {
+    const downX = map.downTransition.x + map.downTransition.w * 0.5;
+    const downY = map.downTransition.y + map.downTransition.h * 0.5;
+    for (const room of statueCandidates) {
+      if (usedStatueRooms.has(room)) continue;
+      const spot = findStatueSpotInRoom(room, false);
+      if (!spot) continue;
+      const dx = downX - (spot.x + 0.5);
+      const dy = downY - (spot.y + 0.5);
+      let spriteKey;
+      let rot;
+      let dirLabel;
+      let drawScaleX;
+      let drawScaleY;
+      if (Math.abs(dx) >= Math.abs(dy)) {
+        spriteKey = 'statue_pointing_a';
+        rot = dx >= 0 ? 0 : Math.PI;
+        dirLabel = dx >= 0 ? 'east' : 'west';
+        drawScaleX = 2.15;
+        drawScaleY = 1.08;
+      } else {
+        spriteKey = 'statue_pointing_b';
+        rot = dy >= 0 ? 0 : Math.PI;
+        dirLabel = dy >= 0 ? 'south' : 'north';
+        drawScaleX = 1.12;
+        drawScaleY = 1.68;
+      }
+      const placed = placeSolid(map, room, spriteKey, spot.x, spot.y, 1, 1, rot, blockedCoords, {
+        drawScaleX,
+        drawScaleY,
+      });
+      if (!placed) continue;
+
+      map.statues.push({
+        id: statueId++,
+        kind: 'wayfinder',
+        spriteKey,
+        x: spot.x,
+        y: spot.y,
+        cx: spot.x + 0.5,
+        cy: spot.y + 0.5,
+        rot,
+        dirLabel,
+        targetX: downX,
+        targetY: downY,
+        used: false,
+        roomName: room.name,
+      });
+      usedStatueRooms.add(room);
+      break;
+    }
+  }
+
+  // 12c. Vigil Lantern Statue (~55% per floor) — emits flickering lantern light & restores +20 HP / +20 MP once
+  if (Math.random() < 0.55) {
+    for (const room of statueCandidates) {
+      if (usedStatueRooms.has(room)) continue;
+      const spot = findStatueSpotInRoom(room, true);
+      if (!spot) continue;
+      const rot =
+        spot.y === room.y
+          ? 0
+          : spot.y === room.y + room.h - 1
+            ? Math.PI
+            : spot.x === room.x
+              ? -HALF_PI
+              : HALF_PI;
+      const placed = placeSolid(map, room, 'statue_lantern', spot.x, spot.y, 1, 1, rot, blockedCoords, {
+        drawScaleX: 1.46,
+        drawScaleY: 1.46,
+      });
+      if (!placed) continue;
+
+      map.statues.push({
+        id: statueId++,
+        kind: 'vigil_lantern',
+        spriteKey: 'statue_lantern',
+        x: spot.x,
+        y: spot.y,
+        cx: spot.x + 0.5,
+        cy: spot.y + 0.5,
+        rot,
+        used: false,
+        roomName: room.name,
+      });
+      usedStatueRooms.add(room);
+      break;
+    }
+  }
+
+  // 12d. Praying / Guardian Avowed Memorial Statue (~55% per floor) — lore plaque + 10 XP on first inspection
+  if (Math.random() < 0.55) {
+    for (const room of statueCandidates) {
+      if (usedStatueRooms.has(room)) continue;
+      const spot = findStatueSpotInRoom(room, true);
+      if (!spot) continue;
+      const spriteKey = pick(['statue_praying', 'statue_hands_cupped', 'statue_hands_out']);
+      const rot =
+        spot.y === room.y
+          ? 0
+          : spot.y === room.y + room.h - 1
+            ? Math.PI
+            : spot.x === room.x
+              ? -HALF_PI
+              : HALF_PI;
+      const placed = placeSolid(map, room, spriteKey, spot.x, spot.y, 1, 1, rot, blockedCoords, {
+        drawScaleX: 1.42,
+        drawScaleY: 1.42,
+      });
+      if (!placed) continue;
+
+      map.statues.push({
+        id: statueId++,
+        kind: 'memorial',
+        spriteKey,
+        x: spot.x,
+        y: spot.y,
+        cx: spot.x + 0.5,
+        cy: spot.y + 0.5,
+        rot,
+        plaque: pick(MEMORIAL_PLAQUES),
+        used: false,
+        roomName: room.name,
+      });
+      usedStatueRooms.add(room);
+      break;
+    }
+  }
+
+  // 12e. Uncommon Second Deity Floor/Rug Inlay (~35% chance, max 2 deity symbols total per level!)
+  if (deityInlaysPlaced < 2 && Math.random() < 0.35) {
+    const deity = pickDeity();
+    const unbrandedRugs = placedRugs.filter((e) => !e.rug.deityKey && !usedStatueRooms.has(e.room));
+    if (unbrandedRugs.length > 0 && Math.random() < 0.6) {
+      const target = pick(unbrandedRugs);
+      target.rug.deityKey = deity.key;
+      target.rug.deityAccent = deity.accent;
+      deityInlaysPlaced++;
+    } else {
+      // Carve a subtle 2x2 stone deity medallion directly onto bare floor flagstones
+      const bareRoom = statueCandidates.find((r) => !usedStatueRooms.has(r) && !placedRugs.some((p) => p.room === r));
+      if (bareRoom) {
+        const ix = Math.max(bareRoom.x, Math.min(bareRoom.x + bareRoom.w - 2, Math.floor(bareRoom.cx - 1)));
+        const iy = Math.max(bareRoom.y, Math.min(bareRoom.y + bareRoom.h - 2, Math.floor(bareRoom.cy - 1)));
+        placeRug(map, bareRoom, 'deity_floor_inlay', ix, iy, 2, 2, 0, {
+          deityKey: deity.key,
+          deityAccent: deity.accent,
+          isFloorInlay: true,
+        });
+      }
     }
   }
 }
