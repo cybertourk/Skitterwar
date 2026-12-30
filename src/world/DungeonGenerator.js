@@ -63,7 +63,9 @@ export class DungeonMap {
     this.zones = []; // Rooms & hallways with semantic names and furniture anchors
     this.rooms = []; // Room zones only (subset of zones)
     this.furniture = []; // Placed rugs, deity inlays, and solid room furniture props
-    this.statues = []; // Interactive hooded slate statues (shrines, wayfinders, vigil lanterns, memorials)
+    this.statues = []; // Interactive hooded slate statues (sparse 0-2 per floor)
+    this.secretVaults = []; // Concealed Avowed strongboxes unlocked only by Wayfinder Pointing Statues
+    this.candleLights = []; // Flickering warm altar & desk candle flame coordinates
     this.searchables = []; // Interactive furniture caches (tomes, keys, rations, gold)
     this.torches = [];
     this.spawn = { x: 2.5, y: 2.5 };
@@ -845,7 +847,17 @@ export function generateDungeon(depth = 1, options = {}) {
     if (pool.length === 0) pool = shuffle(AVOWED_RIDDLES);
     const chosen = pool[0];
     usedRiddleIds.add(chosen.id);
-    return chosen;
+    // Shuffle the 4 choices so the correct answer is randomly placed across all 4 slots
+    const tagged = chosen.choices.map((text, idx) => ({
+      text,
+      isCorrect: idx === chosen.answerIndex,
+    }));
+    const shuffled = shuffle(tagged);
+    return {
+      ...chosen,
+      choices: shuffled.map((entry) => entry.text),
+      answerIndex: shuffled.findIndex((entry) => entry.isCorrect),
+    };
   };
 
   const pickExtraTomes = (count, excludeIds = []) => {

@@ -375,6 +375,8 @@ export class Renderer {
     this._drawWallCracks(ctx, map, player, startX, endX, startY, endY, cam, tileSize, timeSec);
     this._drawSearchableGlints(ctx, map, cam, tileSize, timeSec);
     this._drawStatueAuras(ctx, map, cam, tileSize, timeSec);
+    this._drawCandleFlames(ctx, map, cam, tileSize, timeSec);
+    this._drawSecretVaults(ctx, map, cam, tileSize, timeSec);
 
     // Pass 5: Click-to-move waypoints & hovered tile highlight
     if (player.path.length > 0) {
@@ -859,6 +861,37 @@ export class Renderer {
       }
       ctx.restore();
       ctx.save();
+
+      // Depth-cue gradient so staircases read as physically descending into shadow or ascending toward light
+      if (direction === 'down') {
+        // Descending stairs: floor-level lip at top (sy) plunging into deep shadow at bottom (sy + dh)
+        const descGrad = ctx.createLinearGradient(0, sy, 0, sy + dh);
+        descGrad.addColorStop(0.0, 'rgba(255, 242, 210, 0.08)');
+        descGrad.addColorStop(0.28, 'rgba(12, 10, 14, 0.16)');
+        descGrad.addColorStop(0.68, 'rgba(5, 4, 8, 0.56)');
+        descGrad.addColorStop(1.0, 'rgba(2, 2, 4, 0.86)');
+        ctx.fillStyle = descGrad;
+        ctx.fillRect(sx, sy, dw, dh);
+      } else {
+        // Ascending stairs: current-floor entry shadow at bottom (sy + dh) rising toward lit upper landing at top (sy)
+        const ascGrad = ctx.createLinearGradient(0, sy + dh, 0, sy);
+        ascGrad.addColorStop(0.0, 'rgba(8, 10, 14, 0.42)');
+        ascGrad.addColorStop(0.38, 'rgba(18, 22, 28, 0.12)');
+        ascGrad.addColorStop(0.76, 'rgba(218, 232, 248, 0.16)');
+        ascGrad.addColorStop(1.0, 'rgba(244, 248, 255, 0.34)');
+        ctx.fillStyle = ascGrad;
+        ctx.fillRect(sx, sy, dw, dh);
+      }
+
+      // Subtle side-wall recess shadow along left & right treads for carved stone depth
+      const sideGrad = ctx.createLinearGradient(sx, 0, sx + dw, 0);
+      sideGrad.addColorStop(0.0, 'rgba(0, 0, 0, 0.34)');
+      sideGrad.addColorStop(0.18, 'rgba(0, 0, 0, 0)');
+      sideGrad.addColorStop(0.82, 'rgba(0, 0, 0, 0)');
+      sideGrad.addColorStop(1.0, 'rgba(0, 0, 0, 0.34)');
+      ctx.fillStyle = sideGrad;
+      ctx.fillRect(sx, sy, dw, dh);
+
       // Frame stone staircases with full-scale Forgotten Adventures slate railings & corner newel pillars
       const railImg =
         tr.h >= 2
@@ -1306,6 +1339,76 @@ export class Renderer {
       return;
     }
 
+    // Composite sacred Candlekeep altars: slate stone slab + silk runner + book cradle + religious tome + flanking candles
+    if (item.altarSpec) {
+      const baseImg = this.assets.getFurniture(item.key);
+      if (!baseImg) return;
+      const spec = item.altarSpec;
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      if (item.rot) ctx.rotate(item.rot);
+
+      if (withShadow) {
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.56)';
+        ctx.shadowBlur = 7;
+        ctx.shadowOffsetX = 0;
+        ctx.shadowOffsetY = 3;
+      }
+      ctx.drawImage(baseImg, -drawW / 2, -drawH / 2, drawW, drawH);
+
+      ctx.shadowColor = 'transparent';
+      ctx.shadowBlur = 0;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 0;
+
+      // Silk cloth runner draped along the stone top
+      if (spec.runnerKey) {
+        const runnerImg = this.assets.getFurniture(spec.runnerKey);
+        if (runnerImg) {
+          ctx.drawImage(runnerImg, -drawW * 0.46, -drawH * 0.46, drawW * 0.92, drawH * 0.92);
+        }
+      }
+
+      // Optional dark-wood tome cradle beneath the central sacred book
+      if (spec.holderKey) {
+        const holderImg = this.assets.getFurniture(spec.holderKey);
+        if (holderImg) {
+          const hs = tileSize * 0.64;
+          ctx.drawImage(holderImg, -hs / 2, -hs / 2, hs, hs);
+        }
+      }
+
+      // Central open religious scripture or ornate deity tome
+      if (spec.bookKey) {
+        const bookImg = this.assets.getFurniture(spec.bookKey);
+        if (bookImg) {
+          const bs = tileSize * (spec.holderKey ? 0.60 : 0.56);
+          ctx.drawImage(bookImg, -bs / 2, -bs / 2, bs, bs);
+        }
+      }
+
+      // Flanking metal candle holders & white wax altar candles
+      const holderCandleImg = spec.candleHolderKey
+        ? this.assets.getFurniture(spec.candleHolderKey)
+        : null;
+      const candleImg = spec.candleKey ? this.assets.getFurniture(spec.candleKey) : null;
+      const candleOffsets = [-drawW * 0.33, drawW * 0.33];
+      for (const ox of candleOffsets) {
+        if (holderCandleImg) {
+          const cs = tileSize * 0.48;
+          ctx.drawImage(holderCandleImg, ox - cs / 2, -cs / 2 - drawH * 0.04, cs, cs);
+        }
+        if (candleImg) {
+          const ws = tileSize * 0.42;
+          ctx.drawImage(candleImg, ox - ws / 2, -ws / 2 - drawH * 0.04, ws, ws);
+        }
+      }
+
+      ctx.restore();
+      return;
+    }
+
     const img = this.assets.getFurniture(item.key);
     if (!img) return;
 
@@ -1391,6 +1494,83 @@ export class Renderer {
         ctx.beginPath();
         ctx.arc(px, py - tileSize * 0.18, spR * 0.5, 0, Math.PI * 2);
         ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  _drawCandleFlames(ctx, map, cam, tileSize, timeSec) {
+    if (!map.candleLights || map.candleLights.length === 0) return;
+    ctx.save();
+    for (const c of map.candleLights) {
+      const tx = Math.floor(c.x);
+      const ty = Math.floor(c.y);
+      if (!map.inBounds(tx, ty) || map.visible[map.idx(tx, ty)] !== 1) continue;
+      const px = c.x * tileSize - cam.x;
+      const py = c.y * tileSize - cam.y;
+      if (px < -tileSize || px > this.width + tileSize || py < -tileSize || py > this.height + tileSize) {
+        continue;
+      }
+      const flicker = 0.85 + Math.sin(timeSec * 12.5 + c.phase) * 0.15;
+      const r = tileSize * 0.68 * flicker;
+      const grad = ctx.createRadialGradient(px, py, 1, px, py, r);
+      grad.addColorStop(0, 'rgba(255, 240, 175, 0.72)');
+      grad.addColorStop(0.28, 'rgba(255, 184, 72, 0.32)');
+      grad.addColorStop(1, 'rgba(240, 128, 28, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(px, py, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Tiny crisp Candlekeep-safe candle flame core
+      ctx.fillStyle = '#fff5cc';
+      ctx.beginPath();
+      ctx.arc(px, py, 2.3 * flicker, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  _drawSecretVaults(ctx, map, cam, tileSize, timeSec) {
+    if (!map.secretVaults || map.secretVaults.length === 0) return;
+    for (const vault of map.secretVaults) {
+      // Secret caches remain completely hidden until unlocked by inspecting the Wayfinder Pointing Statue!
+      if (!vault.discovered) continue;
+      if (!map.inBounds(vault.x, vault.y) || map.explored[map.idx(vault.x, vault.y)] !== 1) continue;
+      const isVisible = map.visible[map.idx(vault.x, vault.y)] === 1;
+      const px = vault.cx * tileSize - cam.x;
+      const py = vault.cy * tileSize - cam.y;
+      if (px < -tileSize * 2 || px > this.width + tileSize * 2 || py < -tileSize * 2 || py > this.height + tileSize * 2) {
+        continue;
+      }
+
+      const spriteKey = vault.opened ? 'treasure_chest_empty' : 'treasure_chest_gold';
+      const img = this.assets.getFurniture(spriteKey) || this.assets.getFurniture('treasure_chest_closed');
+      ctx.save();
+      ctx.globalAlpha = isVisible ? 1 : 0.45;
+      ctx.translate(px, py);
+
+      // Subtle golden reveal aura around an unopened discovered secret vault strongbox
+      if (!vault.opened && isVisible) {
+        const pulse = 0.65 + Math.sin(timeSec * 5.2 + vault.id) * 0.35;
+        const r = tileSize * 0.72;
+        const grad = ctx.createRadialGradient(0, 0, 2, 0, 0, r);
+        grad.addColorStop(0, `rgba(255, 224, 118, ${(0.45 * pulse).toFixed(2)})`);
+        grad.addColorStop(0.6, `rgba(232, 168, 56, ${(0.18 * pulse).toFixed(2)})`);
+        grad.addColorStop(1, 'rgba(232, 168, 56, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      if (img) {
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+        ctx.shadowBlur = 6;
+        ctx.shadowOffsetY = 2;
+        const sz = tileSize * 0.92;
+        ctx.rotate(vault.rot || 0);
+        ctx.drawImage(img, -sz / 2, -sz / 2, sz, sz);
       }
       ctx.restore();
     }
@@ -3810,6 +3990,23 @@ export class Renderer {
           4,
           4
         );
+      }
+    }
+
+    // Discovered Wayfinder Secret Vault beacon (gleaming gold diamond)
+    if (map.secretVaults && map.secretVaults.length > 0) {
+      for (const v of map.secretVaults) {
+        if (!v.discovered || v.opened) continue;
+        const vx = offX + Math.floor(v.cx * scale);
+        const vy = offY + Math.floor(v.cy * scale);
+        ctx.fillStyle = '#ffe066';
+        ctx.beginPath();
+        ctx.moveTo(vx, vy - 3.5);
+        ctx.lineTo(vx + 3.5, vy);
+        ctx.lineTo(vx, vy + 3.5);
+        ctx.lineTo(vx - 3.5, vy);
+        ctx.closePath();
+        ctx.fill();
       }
     }
 

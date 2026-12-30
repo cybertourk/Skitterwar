@@ -3051,6 +3051,8 @@ export class Game {
         }
       } else if (hovered.kind === 'statue') {
         this._interactStatue(hovered.statue);
+      } else if (hovered.kind === 'secret_vault') {
+        this._interactSecretVault(hovered.vault);
       } else if (hovered.kind === 'stairs_down') {
         this._descendLevel();
       } else if (hovered.kind === 'stairs_up') {
@@ -3064,6 +3066,12 @@ export class Game {
 
     if (this._isNearMerchant(2.15)) {
       this._openMerchantShop();
+      return;
+    }
+
+    const nearbyVault = this._findNearestSecretVault(2.1);
+    if (nearbyVault) {
+      this._interactSecretVault(nearbyVault);
       return;
     }
 
@@ -3243,17 +3251,45 @@ export class Game {
     }
 
     if (st.kind === 'wayfinder') {
-      this._revealAreaOnAutomap(st.targetX, st.targetY, 5.0);
-      const nextFloor = getFloorDisplayName(this.depth + 1);
-      if (!st.used) {
+      const vault = (this.map.secretVaults || []).find((v) => v.id === st.secretVaultId) || null;
+      if (vault) {
+        this._revealAreaOnAutomap(vault.cx, vault.cy, 3.6);
+        if (!vault.discovered) {
+          vault.discovered = true;
+          st.used = true;
+          this._awardXp(20);
+          this._spawnFloatingText(st.cx, st.cy - 0.65, `SECRET CACHE ${st.dirLabel.toUpperCase()}!`, '#ffe066', true);
+          this.effects.push({
+            kind: 'rest_glow',
+            x: st.cx,
+            y: st.cy,
+            maxRadius: 1.9,
+            life: 0.7,
+            maxLife: 0.7,
+          });
+          this.hud.log(
+            `Wayfinder Sage Statue: The hooded sage’s gesture breaks a hidden illusion ${st.dirLabel} in ${vault.roomName}! A concealed Avowed strongbox has been revealed and marked on your automap.`,
+            'loot'
+          );
+        } else if (vault.opened) {
+          this.hud.log(
+            `Wayfinder Sage Statue: Points ${st.dirLabel} toward ${vault.roomName}, where you already claimed the hidden Avowed strongbox.`,
+            'default'
+          );
+        } else {
+          this.hud.log(
+            `Wayfinder Sage Statue: Points ${st.dirLabel} toward the revealed Avowed strongbox in ${vault.roomName} (marked in gold on your automap).`,
+            'system'
+          );
+        }
+      } else {
+        this._revealAreaOnAutomap(st.targetX, st.targetY, 4.5);
         st.used = true;
-        this._awardXp(15);
-        this._spawnFloatingText(st.cx, st.cy - 0.65, `POINTS ${st.dirLabel.toUpperCase()}!`, '#f4d37c', true);
+        this.hud.log(
+          `Wayfinder Sage Statue: The hooded sage’s outstretched hand points ${st.dirLabel}.`,
+          'system'
+        );
       }
-      this.hud.log(
-        `Wayfinder Sage Statue: The hooded sage’s outstretched finger points ${st.dirLabel} toward the descent to ${nextFloor} — charted on your automap.`,
-        'system'
-      );
       return;
     }
 
@@ -3292,6 +3328,59 @@ export class Game {
       this._spawnFloatingText(st.cx, st.cy - 0.6, '+10 XP', '#e6d4a8', false);
     }
     this.hud.log(`Avowed Statue Plaque: ${st.plaque}`, 'system');
+  }
+
+  _findNearestSecretVault(maxDist = 2.15) {
+    if (!this.map || !this.map.secretVaults || this.map.secretVaults.length === 0) return null;
+    let best = null;
+    let bestDist = maxDist;
+    for (const v of this.map.secretVaults) {
+      if (!v.discovered || v.opened) continue;
+      const d = Math.hypot(v.cx - this.player.x, v.cy - this.player.y);
+      if (d < bestDist && this._hasClearLine(this.player.x, this.player.y, v.cx, v.cy)) {
+        bestDist = d;
+        best = v;
+      }
+    }
+    return best;
+  }
+
+  _interactSecretVault(vault) {
+    if (!vault || !vault.discovered) return;
+    if (vault.opened) {
+      this.hud.log('This hidden Avowed strongbox has already been emptied.', 'default');
+      return;
+    }
+    vault.opened = true;
+    const gold = vault.gold || 60;
+    this.player.gold += gold;
+    this.player.renown += 15;
+    this._awardXp(25);
+
+    let bonusLabel = '1 Health Potion';
+    if (vault.bonusKind === 'mp_potion') {
+      this.player.manaPotions = Math.min(9, this.player.manaPotions + 1);
+      bonusLabel = '1 Mana Potion';
+    } else if (vault.bonusKind === 'ration') {
+      this.player.rations += 1;
+      bonusLabel = '1 Travel Ration';
+    } else {
+      this.player.healthPotions = Math.min(9, this.player.healthPotions + 1);
+    }
+
+    this.effects.push({
+      kind: 'rest_glow',
+      x: vault.cx,
+      y: vault.cy,
+      maxRadius: 2.0,
+      life: 0.72,
+      maxLife: 0.72,
+    });
+    this._spawnFloatingText(vault.cx, vault.cy - 0.55, `SECRET VAULT! +${gold}G`, '#ffe066', true);
+    this.hud.log(
+      `Hidden Avowed Strongbox (${vault.roomName}): Unsealed a secret cache containing ${gold} Gold, ${bonusLabel}, +15 Avowed Renown & +25 XP!`,
+      'loot'
+    );
   }
 
   _isNearMerchant(maxDist = 2.15) {
@@ -5704,8 +5793,8 @@ export class Game {
                 : `Press E — Offer ${st.cost} Gold at Shrine of ${st.deity.name} (${st.deity.title})`;
             } else if (st.kind === 'wayfinder') {
               prompt = st.used
-                ? `Press E — Wayfinder Sage Statue (Points ${st.dirLabel})`
-                : 'Press E — Inspect Wayfinder Sage Statue';
+                ? `Press E — Wayfinder Statue (Points ${st.dirLabel} to ${st.targetRoomName || 'hidden cache'})`
+                : 'Press E — Inspect Wayfinder Sage Statue (Reveals Hidden Cache)';
             } else if (st.kind === 'vigil_lantern') {
               prompt = st.used
                 ? 'Vigil Lantern Statue — Warmth Spent'
@@ -5724,6 +5813,31 @@ export class Game {
               h: 1,
               circle: true,
               prompt,
+            };
+          }
+        }
+      }
+    }
+
+    // 3d. Revealed Secret Avowed Strongboxes (ONLY interactable after inspecting a Wayfinder Statue!)
+    if (this.map.secretVaults && this.map.secretVaults.length > 0) {
+      for (const v of this.map.secretVaults) {
+        if (!v.discovered || v.opened) continue;
+        if (!this.map.inBounds(v.x, v.y) || this.map.visible[this.map.idx(v.x, v.y)] !== 1) {
+          continue;
+        }
+        if (Math.hypot(v.cx - wx, v.cy - wy) <= 0.85) {
+          const dPlayer = Math.hypot(v.cx - this.player.x, v.cy - this.player.y);
+          if (dPlayer <= 2.15) {
+            return {
+              kind: 'secret_vault',
+              vault: v,
+              x: v.x,
+              y: v.y,
+              w: 1,
+              h: 1,
+              circle: true,
+              prompt: `Press E — Unseal Secret Avowed Strongbox (${v.roomName})`,
             };
           }
         }
