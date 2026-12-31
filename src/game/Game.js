@@ -63,6 +63,7 @@ export class Game {
     this.groundZones = []; // Persistent ground spells (Entangle vines, Hunger of Hadar void spheres)
     this.familiar = null; // Active non-combat familiar (e.g., Corval's cat Ash)
     this.familiarCooldown = 0; // Shared cooldown for Q non-combat familiar / hero utility
+    this.craftChannel = null; // Active out-of-combat cooking / alchemy station channel
     this.tacticalCast = null; // Active Tactical Pause state ({ mode: 'ground'|'target'|'picker', ... })
     this.enemies = [];
     this.nests = [];
@@ -211,6 +212,7 @@ export class Game {
     this.groundZones = [];
     this.familiar = null;
     this.familiarCooldown = 0;
+    this.craftChannel = null;
     this.cancelTacticalCast();
     this.enemies = [];
     this.nests = [];
@@ -312,6 +314,7 @@ export class Game {
     this.companion = null;
     this.aberration = null;
     this.summons = [];
+    this.craftChannel = null;
     if (this.familiar && !this.familiar.dead) {
       this.familiar.repositionNear(this.player, this.map);
     }
@@ -444,6 +447,7 @@ export class Game {
 
     if (code === 'Escape') {
       this.cancelTacticalCast();
+      if (this.craftChannel) this._cancelCraftChannel('CANCELLED');
       this.hud.toggleHeroModal(false);
       this.hud.toggleSheetModal(false);
       this.hud.toggleAssetDrawer(false);
@@ -1026,150 +1030,274 @@ export class Game {
     );
   }
 
-  _useHeroUtility(spec) {
-    if (!spec || !this.player || this.player.isIncapacitated) return;
+  _formatCooldown(sec) {
+    const s = Math.max(0, Math.ceil(sec));
+    if (s >= 60) {
+      return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    }
+    return `${s}s`;
+  }
 
-    if (spec.kind === 'chef_treat') {
-      if (this.familiarCooldown > 0.05) {
-        this._spawnFloatingText(
-          this.player.x,
-          this.player.y - 0.58,
-          `${spec.name} (${Math.ceil(this.familiarCooldown)}s)`,
-          '#f2c978',
-          false
-        );
-        return;
+  _findCraftStationSpot() {
+    const px = this.player.x;
+    const py = this.player.y;
+    const baseAng = this.player.facingAngle ?? Math.PI / 2;
+    const dists = [1.05, 0.85, 1.25];
+    const offsets = [0, Math.PI / 4, -Math.PI / 4, Math.PI / 2, -Math.PI / 2, Math.PI, (3 * Math.PI) / 4, -(3 * Math.PI) / 4];
+
+    for (const d of dists) {
+      for (const off of offsets) {
+        const cx = px + Math.cos(baseAng + off) * d;
+        const cy = py + Math.sin(baseAng + off) * d;
+        const tx = Math.floor(cx);
+        const ty = Math.floor(cy);
+        if (!this.map.inBounds(tx, ty)) continue;
+        if (!this.map.collidesWithSolid(cx, cy, 0.32)) {
+          return { x: cx, y: cy };
+        }
       }
+    }
+    return { x: px + Math.cos(baseAng) * 0.72, y: py + Math.sin(baseAng) * 0.72 };
+  }
 
-      // Non-combat utility: require no living constructs reachable without passing through a closed door
-      if (this._hasReachableThreat(8)) {
-        this._spawnFloatingText(this.player.x, this.player.y - 0.65, 'IN COMBAT!', '#eb6660', true);
-        this.hud.log(
-          'Cannot cook Bolstering Treats while constructs can reach you! Clear the room or shut the door first.',
-          'danger'
-        );
-        return;
-      }
-
-      const tempHpAmt = (spec.tempHpBase || 20) + (this.player.level - 1) * (spec.tempHpPerLevel || 4);
-      const healAmt = Math.round(this.player.maxHp * (spec.healPct || 0.15));
-      const healed = this.player.heal(healAmt);
-      const activeTemp = this.player.grantTempHp(tempHpAmt);
-      const buffDur = spec.buffDuration || 45;
-      this.player.wellFedTimer = Math.max(this.player.wellFedTimer, buffDur);
-      this.player.wellFedMaxDuration = Math.max(this.player.wellFedMaxDuration, buffDur);
-      this.familiarCooldown = spec.cooldown || 60;
-
-      // Warm golden hearth glow & rising steam/spice sparkles
-      this.effects.push({
-        kind: 'rest_glow',
-        x: this.player.x,
-        y: this.player.y,
-        maxRadius: 1.55,
-        life: 0.68,
-        maxLife: 0.68,
-      });
-      for (let i = 0; i < 12; i++) {
-        const ang = (Math.PI * 2 * i) / 12 + (Math.random() - 0.5) * 0.3;
-        const spd = 0.45 + Math.random() * 1.05;
-        this.effects.push({
-          kind: 'smoke_wisp',
-          x: this.player.x + Math.cos(ang) * 0.22,
-          y: this.player.y + Math.sin(ang) * 0.22,
-          vx: Math.cos(ang) * spd * 0.55,
-          vy: Math.sin(ang) * spd * 0.55 - 0.9,
-          radius: 0.1 + Math.random() * 0.12,
-          color: i % 3 === 0 ? '#a4f09a' : '#f7d47c',
-          life: 0.45 + Math.random() * 0.3,
-          maxLife: 0.75,
-        });
-      }
-
-      const label =
-        healed > 0
-          ? `BOLSTERING TREAT! +${activeTemp} TEMP · +${healed} HP`
-          : `BOLSTERING TREAT! +${activeTemp} TEMP HP`;
-      this._spawnFloatingText(this.player.x, this.player.y - 0.72, label, '#f8d878', true);
+  _startCraftChannel(spec, recipe) {
+    if (!this.player || this.player.isIncapacitated) return;
+    if (this._hasReachableThreat(8)) {
+      this._spawnFloatingText(this.player.x, this.player.y - 0.65, 'IN COMBAT!', '#eb6660', true);
       this.hud.log(
-        `Chef Feat — Bolstering Treat: ${this.player.hero.name} prepares spiced Cloakwood hearth treats (+${activeTemp} Temp HP${healed > 0 ? `, +${healed} HP` : ''}, Well-Fed +65% MP regen for ${Math.round(buffDur)}s).`,
-        'system'
+        'Cannot set up your field station while constructs can reach you! Clear the room or shut the door first.',
+        'danger'
       );
       return;
     }
 
-    if (spec.kind === 'chime_opening') {
-      if (this.familiarCooldown > 0.05) {
-        this._spawnFloatingText(
-          this.player.x,
-          this.player.y - 0.58,
-          `${spec.name} (${Math.ceil(this.familiarCooldown)}s)`,
-          '#8be6ff',
-          false
-        );
-        return;
-      }
+    const spot = this._findCraftStationSpot();
+    this.player.facingAngle = Math.atan2(spot.y - this.player.y, spot.x - this.player.x);
+    this.player.path = [];
 
-      if (this._hasReachableThreat(8)) {
-        this._spawnFloatingText(this.player.x, this.player.y - 0.65, 'IN COMBAT!', '#eb6660', true);
-        this.hud.log(
-          'Cannot ring Chime of Opening & calibrate gear while constructs can reach you! Clear the room or shut the door first.',
-          'danger'
-        );
-        return;
-      }
+    const isAlchemy = spec.kind === 'field_alchemy';
+    const label =
+      recipe === 'hp_potion'
+        ? 'Brewing Crimson Health Vial'
+        : recipe === 'mp_potion'
+          ? 'Brewing Sapphire Power Vial'
+          : 'Cooking Travel Ration';
 
-      const radius = spec.unlockRadius || 4.5;
-      let unlockedDoors = 0;
-      if (this.map.lockedDoors) {
-        for (const lock of this.map.lockedDoors.values()) {
-          if (lock.unlocked) continue;
-          const dist = Math.hypot(lock.x + 0.5 - this.player.x, lock.y + 0.5 - this.player.y);
-          if (dist <= radius) {
-            this.map.unlockDoor(lock.x, lock.y);
-            unlockedDoors += 1;
-            this.effects.push({
-              kind: 'jolt_ring',
-              x: lock.x + 0.5,
-              y: lock.y + 0.5,
-              maxRadius: 1.5,
-              life: 0.5,
-              maxLife: 0.5,
-            });
-            this._spawnFloatingText(lock.x + 0.5, lock.y + 0.15, 'CHIME UNLOCKED!', '#ffe48a', true);
-          }
-        }
-        if (unlockedDoors > 0) {
-          this._refreshVisibility(true);
-        }
-      }
+    const duration = spec.channelDuration || 20.0;
+    const cooldown = spec.cooldown || (isAlchemy ? 210.0 : 240.0);
 
-      const tempHpAmt = (spec.tempHpBase || 16) + (this.player.level - 1) * (spec.tempHpPerLevel || 3);
-      const activeTemp = this.player.grantTempHp(tempHpAmt);
-      const buffDur = spec.buffDuration || 35;
-      this.player.calibratedTimer = Math.max(this.player.calibratedTimer, buffDur);
-      this.player.calibratedMaxDuration = Math.max(this.player.calibratedMaxDuration, buffDur);
-      this.familiarCooldown = spec.cooldown || 50;
+    this.craftChannel = {
+      kind: spec.kind,
+      recipe,
+      label,
+      x: spot.x,
+      y: spot.y,
+      elapsed: 0,
+      duration,
+      cooldown,
+      particleTimer: 0,
+    };
+
+    this.effects.push({
+      kind: isAlchemy ? 'jolt_ring' : 'rest_glow',
+      x: spot.x,
+      y: spot.y,
+      maxRadius: 1.4,
+      life: 0.45,
+      maxLife: 0.45,
+    });
+    this._spawnFloatingText(
+      spot.x,
+      spot.y - 0.72,
+      isAlchemy ? 'WORKBENCH SET!' : 'CAMPFIRE LIT!',
+      isAlchemy ? '#8be8ff' : '#ffd078',
+      true
+    );
+    this.hud.log(
+      isAlchemy
+        ? `Field Alchemy: Wizbang unfolds his portable Alchemist Workbench — ${label.toLowerCase()} (${Math.round(duration)}s). Stand still until finished (moving or pressing Q cancels with no cooldown).`
+        : `Campfire Cooking: Solana pitches her wooden tripod and stew pot — ${label.toLowerCase()} (${Math.round(duration)}s). Stand still until finished (moving or pressing Q cancels with no cooldown).`,
+      'system'
+    );
+  }
+
+  _cancelCraftChannel(reason = '') {
+    if (!this.craftChannel) return;
+    const wasAlchemy = this.craftChannel.kind === 'field_alchemy';
+    const sx = this.craftChannel.x;
+    const sy = this.craftChannel.y;
+    this.craftChannel = null;
+    this.effects.push({
+      kind: 'disengage_smoke',
+      x: sx,
+      y: sy,
+      angle: 0,
+      scale: 1.1,
+      life: 0.28,
+      maxLife: 0.28,
+    });
+    if (reason) {
+      this._spawnFloatingText(this.player.x, this.player.y - 0.68, reason, '#e8c488', false);
+      this.hud.log(
+        wasAlchemy
+          ? `Wizbang quickly packs away his Alchemist Workbench (${reason.toLowerCase()} — cooldown refunded).`
+          : `Solana douses the campfire and packs her stew pot (${reason.toLowerCase()} — cooldown refunded).`,
+        'default'
+      );
+    }
+  }
+
+  _updateCraftChannel(dt) {
+    const craft = this.craftChannel;
+    if (!craft || !this.player || this.player.isIncapacitated) {
+      this.craftChannel = null;
+      return;
+    }
+
+    if (this._hasReachableThreat(7)) {
+      this._cancelCraftChannel('INTERRUPTED!');
+      return;
+    }
+
+    craft.elapsed += dt;
+    craft.particleTimer -= dt;
+    if (craft.particleTimer <= 0 && this.effects.length < 180) {
+      craft.particleTimer = 0.22;
+      if (craft.kind === 'camp_cook') {
+        // Warm rising campfire sparks & savory steam wisps
+        this.effects.push({
+          kind: 'fire_ember',
+          x: craft.x + (Math.random() - 0.5) * 0.35,
+          y: craft.y + (Math.random() - 0.5) * 0.25,
+          vx: (Math.random() - 0.5) * 0.4,
+          vy: -0.75 - Math.random() * 0.6,
+          life: 0.55,
+          maxLife: 0.55,
+        });
+      } else {
+        // Bubbling crimson or sapphire alchemical motes above the glassware
+        this.effects.push({
+          kind: 'impact',
+          x: craft.x + (Math.random() - 0.5) * 0.85,
+          y: craft.y + (Math.random() - 0.5) * 0.32,
+          color: craft.recipe === 'hp_potion' ? '#ff6468' : '#58c8ff',
+          smoky: false,
+          life: 0.28,
+          maxLife: 0.28,
+        });
+      }
+    }
+
+    if (craft.elapsed >= craft.duration) {
+      const { kind, recipe, x, y, cooldown } = craft;
+      this.craftChannel = null;
+      this.familiarCooldown = cooldown;
 
       this.effects.push({
-        kind: 'jolt_ring',
-        x: this.player.x,
-        y: this.player.y,
-        maxRadius: 2.1,
-        life: 0.56,
-        maxLife: 0.56,
+        kind: kind === 'field_alchemy' ? 'jolt_ring' : 'rest_glow',
+        x,
+        y,
+        maxRadius: 1.85,
+        life: 0.6,
+        maxLife: 0.6,
       });
 
-      const floatLabel =
-        unlockedDoors > 0
-          ? `CHIME UNLOCKED (${unlockedDoors})! +${activeTemp} TEMP`
-          : `GEAR CALIBRATED! +${activeTemp} TEMP`;
-      this._spawnFloatingText(this.player.x, this.player.y - 0.74, floatLabel, '#84e8ff', true);
-      this.hud.log(
-        unlockedDoors > 0
-          ? `Chime of Opening rings with a clear bronze tone — remotely unlocking ${unlockedDoors} iron door(s) without a key and calibrating Wizbang’s gear (+${activeTemp} Temp HP, +16% Crit & +45% power regen for ${Math.round(buffDur)}s)!`
-          : `Chime of Opening & Tinker’s Calibration: Wizbang tunes his Coppertop gear (+${activeTemp} Temp HP, +16% Crit & +45% power regen for ${Math.round(buffDur)}s).`,
-        unlockedDoors > 0 ? 'loot' : 'system'
+      if (recipe === 'ration') {
+        this.player.rations += 1;
+        this._spawnFloatingText(this.player.x, this.player.y - 0.78, '+1 TRAVEL RATION!', '#f8d878', true);
+        this.hud.log(
+          `Campfire Cooking complete! Solana packs a fresh Travel Ration (+1 Ration · ${this.player.rations} total).`,
+          'loot'
+        );
+      } else if (recipe === 'hp_potion') {
+        this.player.hpPotions += 1;
+        this._spawnFloatingText(this.player.x, this.player.y - 0.78, '+1 HEALTH VIAL!', '#ff7a7a', true);
+        this.hud.log(
+          `Field Alchemy complete! Wizbang corks a fresh Crimson Health Vial (+1 HP Vial · ${this.player.hpPotions} total).`,
+          'loot'
+        );
+      } else if (recipe === 'mp_potion') {
+        this.player.mpPotions += 1;
+        this._spawnFloatingText(this.player.x, this.player.y - 0.78, '+1 POWER VIAL!', '#72d4ff', true);
+        this.hud.log(
+          `Field Alchemy complete! Wizbang corks a fresh Sapphire Power Vial (+1 MP Vial · ${this.player.mpPotions} total).`,
+          'loot'
+        );
+      }
+    }
+  }
+
+  _useHeroUtility(spec) {
+    if (!spec || !this.player || this.player.isIncapacitated) return;
+
+    // Pressing Q again while channeling cleanly packs up the station with no cooldown lost
+    if (this.craftChannel) {
+      this._cancelCraftChannel('CANCELLED');
+      return;
+    }
+
+    if (this.familiarCooldown > 0.05) {
+      this._spawnFloatingText(
+        this.player.x,
+        this.player.y - 0.58,
+        `${spec.name} (${this._formatCooldown(this.familiarCooldown)})`,
+        spec.kind === 'field_alchemy' ? '#8be6ff' : '#f2c978',
+        false
       );
+      return;
+    }
+
+    if (this._hasReachableThreat(8)) {
+      this._spawnFloatingText(this.player.x, this.player.y - 0.65, 'IN COMBAT!', '#eb6660', true);
+      this.hud.log(
+        `Cannot use ${spec.name} while constructs can reach you! Clear the room or shut the door first.`,
+        'danger'
+      );
+      return;
+    }
+
+    if (spec.kind === 'camp_cook') {
+      this._startCraftChannel(spec, 'ration');
+      return;
+    }
+
+    if (spec.kind === 'field_alchemy') {
+      const durSec = Math.round(spec.channelDuration || 20);
+      this.beginTacticalPicker({
+        abilityId: 'fieldAlchemy',
+        kicker: 'NON-COMBAT ARTIFICER UTILITY · FIELD ALCHEMY',
+        title: 'Choose Potion to Brew',
+        subtitle: `Pick a recipe (1–2) · Sets up Wizbang’s Alchemist Workbench for ${durSec}s · Right-Click / Esc to cancel.`,
+        options: [
+          {
+            id: 'hp_potion',
+            tone: 'crimson',
+            hotkey: '1',
+            title: 'Crimson Health Vial',
+            tag: `${durSec}s Brew · Out of Combat`,
+            cost: '+1 HP Vial',
+            iconPath: './assets/items/Glassware_Red_Potion_Bottle_D_1x1.png',
+            desc: 'Distills restorative alchemical reagents into a Crimson Health Vial (restores 45% Max HP when drunk).',
+            disabled: false,
+          },
+          {
+            id: 'mp_potion',
+            tone: 'arcane',
+            hotkey: '2',
+            title: 'Sapphire Power Vial',
+            tag: `${durSec}s Brew · Out of Combat`,
+            cost: '+1 MP Vial',
+            iconPath: './assets/items/Glassware_Blue_Potion_Bottle_D_1x1.png',
+            desc: 'Refines glowing arcane condensate into a Sapphire Power Vial (restores 55% Max MP when drunk).',
+            disabled: false,
+          },
+        ],
+        onSelect: (choice) => {
+          if (choice === 'hp_potion' || choice === 'mp_potion') {
+            this._startCraftChannel(spec, choice);
+          }
+        },
+      });
     }
   }
 
@@ -1386,7 +1514,10 @@ export class Game {
       iceStorm: () => this.castIceStorm(),
     };
     const fn = handlers[abilityId];
-    if (fn) fn();
+    if (fn) {
+      if (this.craftChannel) this._cancelCraftChannel('CANCELLED');
+      fn();
+    }
   }
 
   castSlot3() {
@@ -1454,6 +1585,7 @@ export class Game {
       brandingBlast: Boolean(opts.brandingBlast),
       splashRadius: opts.splashRadius || 0,
       staggerDuration: opts.staggerDuration || 0,
+      lockTarget: opts.lockTarget || null,
       life: opts.life ?? 0.56,
     });
     if (!opts.noMuzzleFlash) {
@@ -1601,27 +1733,43 @@ export class Game {
       return;
     }
 
+    this.beginTacticalTargetCast({
+      abilityId: 'brandingShot',
+      title: 'Branding Shot',
+      subtitle: 'Left-Click a Construct or Nest to blast & Brand (+25% dmg taken for 5s) · Right-Click / Esc to Cancel',
+      range: spec.range || 6.4,
+      color: 'rgba(255, 168, 66, 0.96)',
+      onConfirm: (target) => this._executeBrandingShot(target),
+    });
+  }
+
+  _executeBrandingShot(target) {
+    if (!target || target.dead) return;
+    const spec = this.player.hero.abilities.brandingShot;
+    if (this.player.mp < spec.cost) return;
+
     this.player.mp -= spec.cost;
     this.player.brandingShotCooldown = spec.cooldown;
-    const angle = this._getWizbangAimAngle(spec.range);
+    const angle = Math.atan2(target.y - this.player.y, target.x - this.player.x);
     this.player.facingAngle = angle;
     this.player.castFlash = 0.28;
 
     this._spawnGunshotRound(angle, {
       damage: Math.round(this.player.maxDamage * 1.48),
       crit: true,
-      speed: 14.5,
+      speed: 15.8,
       coreColor: '#fffbe0',
       glowColor: '#ff7a1c',
       trailColor: 'rgba(255, 134, 34, 0.85)',
       brandingBlast: true,
       splashRadius: spec.splashRadius,
-      life: 0.68,
+      lockTarget: target,
+      life: 0.72,
     });
 
     this.camera.triggerShake(4.8, 0.14);
     this._spawnFloatingText(this.player.x, this.player.y - 0.65, 'BRANDING SHOT!', '#ffae42', true);
-    this.hud.log('Wizbang fires a radiant copper-gold Branding Shot!', 'combat');
+    this.hud.log(`Wizbang locks onto ${target.name} and fires a radiant copper-gold Branding Shot!`, 'combat');
   }
 
   castFieldRepair() {
@@ -5348,6 +5496,9 @@ export class Game {
     if (this.player.attackCooldown > 0 || this.player.stunTimer > 0 || this.player.isIncapacitated) {
       return;
     }
+    if (this.craftChannel) {
+      this._cancelCraftChannel('CANCELLED');
+    }
 
     // Consume Firbolg Hidden Step stealth on attack for a guaranteed Primal Crit!
     let ambushCrit = false;
@@ -5744,6 +5895,7 @@ export class Game {
         aberration: this.aberration,
         groundZones: this.groundZones,
         familiar: this.familiar,
+        craftChannel: this.craftChannel,
         restTransition: this.restTransition,
         tacticalCast: this.tacticalCast,
       },
@@ -5793,7 +5945,8 @@ export class Game {
         this.familiar,
         this.familiarCooldown,
         this.summons,
-        this.aberration
+        this.aberration,
+        this.craftChannel
       );
       return;
     }
@@ -5823,7 +5976,8 @@ export class Game {
         this.familiar,
         this.familiarCooldown,
         this.summons,
-        this.aberration
+        this.aberration,
+        this.craftChannel
       );
       return;
     }
@@ -5904,6 +6058,11 @@ export class Game {
     this._updateProjectiles(simDt);
 
     if (!this.hud.isAnyModalOpen()) {
+      // Tick active out-of-combat Campfire Cooking (Solana) or Field Alchemy (Wizbang)
+      if (this.craftChannel) {
+        this._updateCraftChannel(simDt);
+      }
+
       // Update active non-combat familiar (e.g., Ash): immune, glides over furniture, collects gold/potions/rations
       if (this.familiar && !this.familiar.dead && !this.player.isIncapacitated) {
         this.familiar.update(
@@ -6270,6 +6429,9 @@ export class Game {
               });
             }
 
+            if (this.craftChannel) {
+              this._cancelCraftChannel('INTERRUPTED!');
+            }
             const result = this.player.takeDamage(hit.damage);
             if (result.invulnerable) {
               this._spawnFloatingText(this.player.x, this.player.y - 0.62, 'WARDED', '#f6dc92', false);
@@ -6602,7 +6764,8 @@ export class Game {
       this.familiar,
       this.familiarCooldown,
       this.summons,
-      this.aberration
+      this.aberration,
+      this.craftChannel
     );
   }
 
@@ -6637,6 +6800,17 @@ export class Game {
   _updateProjectiles(dt) {
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
+      // Gently home tactical target-locked rounds (e.g. Tactical Branding Shot) onto their chosen foe
+      if (p.lockTarget && !p.lockTarget.dead) {
+        const spd = Math.hypot(p.vx, p.vy) || 16;
+        const tx = p.lockTarget.x - p.x;
+        const ty = p.lockTarget.y - p.y;
+        const td = Math.hypot(tx, ty);
+        if (td > 0.05) {
+          p.vx = (tx / td) * spd;
+          p.vy = (ty / td) * spd;
+        }
+      }
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.life -= dt;
@@ -6725,6 +6899,7 @@ export class Game {
 
   triggerDisengage(direction) {
     if (this.player.isIncapacitated || this.hud.isAnyModalOpen()) return;
+    if (this.craftChannel) this._cancelCraftChannel('MOVED');
     const aim = this._getCursorAim();
     const angle = aim.angle;
     const fx = Math.cos(angle);
@@ -6794,6 +6969,9 @@ export class Game {
     // W (or ArrowUp) moves forward toward the mouse cursor
     const { forward } = this.input.getCursorMovementInput();
     if (forward <= 0) return;
+
+    // Walking cancels an active Campfire Cooking or Field Alchemy channel (refunding cooldown)
+    if (this.craftChannel) this._cancelCraftChannel('MOVED');
 
     // Avoid jittering/spinning directly under the cursor when walking straight forward into it
     if (aim.hasCursor && aim.dist <= 0.18) return;

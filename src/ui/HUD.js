@@ -841,7 +841,8 @@ export class HUD {
     familiar = null,
     familiarCooldown = 0,
     summons = null,
-    aberration = null
+    aberration = null,
+    craftChannel = null
   ) {
     this._lastAberration = aberration;
     if (!this._prev) this._prev = {};
@@ -944,44 +945,38 @@ export class HUD {
       }
     } else if (this.el.familiarPanel && player.hero && player.hero.utility) {
       const utilSpec = player.hero.utility;
-      const isChime = utilSpec.kind === 'chime_opening';
-      const activeTimer = isChime ? player.calibratedTimer : player.wellFedTimer;
-      const activeMax = isChime
-        ? player.calibratedMaxDuration || utilSpec.buffDuration || 35
-        : player.wellFedMaxDuration || utilSpec.buffDuration || 45;
-      const buffSec = activeTimer > 0.05 ? Math.ceil(activeTimer) : 0;
-      const cdSec = familiarCooldown > 0.05 ? Math.ceil(familiarCooldown) : 0;
-      const tempVal = Math.ceil(player.tempHp || 0);
-      const famKey = `util:${utilSpec.kind}|${buffSec}|${cdSec}|${tempVal}`;
+      const isCraft = utilSpec.kind === 'camp_cook' || utilSpec.kind === 'field_alchemy';
+      const crafting = Boolean(isCraft && craftChannel);
+      const remSec = crafting ? Math.max(0, Math.ceil(craftChannel.duration - craftChannel.elapsed)) : 0;
+      const cdSec = !crafting && familiarCooldown > 0.05 ? Math.ceil(familiarCooldown) : 0;
+      const famKey = `util:${utilSpec.kind}|${crafting ? `${craftChannel.recipe}:${remSec}` : -cdSec}`;
       if (prev.famKey !== famKey) {
         prev.famKey = famKey;
-        const isBuffed = buffSec > 0;
         this.el.familiarBtn.classList.remove('familiar-btn--active');
-        this.el.familiarBtn.classList.toggle('familiar-btn--utility-active', isBuffed);
-        this.el.familiarBtn.classList.toggle('familiar-btn--cooling', !isBuffed && cdSec > 0);
-        if (isBuffed) {
-          if (isChime) {
-            this.el.familiarLabel.textContent =
-              tempVal > 0 ? `Calibrated · +${tempVal}` : `Calibrated · ${buffSec}s`;
-            this.el.familiarSub.textContent =
-              cdSec > 0 ? `+16% Crit · CD ${cdSec}s` : `+16% Crit · ${buffSec}s`;
-          } else {
-            this.el.familiarLabel.textContent =
-              tempVal > 0 ? `Well-Fed · +${tempVal}` : `Well-Fed · ${buffSec}s`;
-            this.el.familiarSub.textContent =
-              cdSec > 0 ? `+65% MP · CD ${cdSec}s` : `+65% MP · ${buffSec}s`;
-          }
+        this.el.familiarBtn.classList.toggle('familiar-btn--utility-active', crafting);
+        this.el.familiarBtn.classList.toggle('familiar-btn--cooling', !crafting && cdSec > 0);
+        if (crafting) {
+          const shortTitle =
+            craftChannel.recipe === 'hp_potion'
+              ? 'Brewing HP'
+              : craftChannel.recipe === 'mp_potion'
+                ? 'Brewing MP'
+                : 'Cooking';
+          this.el.familiarLabel.textContent = `${shortTitle} · ${remSec}s`;
+          this.el.familiarSub.textContent = 'Q or Move to cancel';
           this.el.familiarBarTrack.classList.remove('hidden');
-          const maxDur = Math.max(1, activeMax);
-          const pct = Math.max(0, Math.min(100, (activeTimer / maxDur) * 100));
+          const pct = Math.max(0, Math.min(100, (craftChannel.elapsed / Math.max(1, craftChannel.duration)) * 100));
           this.el.familiarBarFill.style.width = `${pct.toFixed(1)}%`;
         } else if (cdSec > 0) {
-          this.el.familiarLabel.textContent = `${utilSpec.buttonLabel || utilSpec.name} (${cdSec}s)`;
-          this.el.familiarSub.textContent = isChime ? 'Recharging…' : 'Simmering…';
+          const cdFmt =
+            cdSec >= 60 ? `${Math.floor(cdSec / 60)}:${String(cdSec % 60).padStart(2, '0')}` : `${cdSec}s`;
+          this.el.familiarLabel.textContent = `${utilSpec.buttonLabel || utilSpec.name} (${cdFmt})`;
+          this.el.familiarSub.textContent = utilSpec.kind === 'field_alchemy' ? 'Cooling alembics…' : 'Resting hearth…';
           this.el.familiarBarTrack.classList.add('hidden');
         } else {
           this.el.familiarLabel.textContent = utilSpec.buttonLabel || utilSpec.name;
-          this.el.familiarSub.textContent = `${utilSpec.spellName || 'Utility'} · Safe`;
+          this.el.familiarSub.textContent =
+            utilSpec.kind === 'field_alchemy' ? '20s · HP or MP Vial' : '20s · +1 Ration';
           this.el.familiarBarTrack.classList.add('hidden');
         }
       }

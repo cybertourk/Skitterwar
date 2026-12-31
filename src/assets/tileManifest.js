@@ -654,27 +654,23 @@ export const HERO_MANIFEST = [
       fillColor: 'rgba(220, 114, 34, 0.24)',
     },
     utility: {
-      kind: 'chime_opening',
-      name: 'Chime of Opening',
-      buttonLabel: 'Chime & Tune',
-      chipLabel: 'Chime of Opening & Tinker',
-      spellName: 'Artificer Gear',
-      cooldown: 50.0,
-      unlockRadius: 4.5,
-      buffDuration: 35.0,
-      tempHpBase: 16,
-      tempHpPerLevel: 3,
-      critBonus: 0.16,
+      kind: 'field_alchemy',
+      name: 'Field Alchemy',
+      buttonLabel: 'Brew Potion',
+      chipLabel: 'Alchemist’s Supplies',
+      spellName: 'Field Alchemy',
+      channelDuration: 20.0,
+      cooldown: 210.0,
       iconPath:
-        "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3CradialGradient id='g' cx='50%25' cy='45%25' r='55%25'%3E%3Cstop offset='0%25' stop-color='%234c3a18'/%3E%3Cstop offset='100%25' stop-color='%2312141a'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='32' cy='32' r='31' fill='url(%23g)'/%3E%3Cpath d='M16 26 Q32 10 48 26' fill='none' stroke='%2378e6ff' stroke-width='2.4' stroke-linecap='round' opacity='0.75'/%3E%3Cpath d='M21 28 Q32 17 43 28' fill='none' stroke='%23ffe082' stroke-width='2.2' stroke-linecap='round'/%3E%3Crect x='27' y='20' width='10' height='26' rx='3' fill='%23d8a444' stroke='%23fff1b8' stroke-width='2.2'/%3E%3Cline x1='32' y1='13' x2='32' y2='20' stroke='%23f5d072' stroke-width='3' stroke-linecap='round'/%3E%3Ccircle cx='32' cy='49' r='4.2' fill='%2378e6ff' stroke='%23e8fbff' stroke-width='1.8'/%3E%3Ccircle cx='17' cy='42' r='2.2' fill='%23ffe596'/%3E%3Ccircle cx='47' cy='42' r='2.2' fill='%23ffe596'/%3E%3C/svg%3E",
+        "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3CradialGradient id='g' cx='50%25' cy='45%25' r='55%25'%3E%3Cstop offset='0%25' stop-color='%232e3c4c'/%3E%3Cstop offset='100%25' stop-color='%2311141a'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='32' cy='32' r='31' fill='url(%23g)'/%3E%3Cpath d='M25 14h14v5l-3 5 11 18c2 3.2-.2 7-4 7H21c-3.8 0-6-3.8-4-7l11-18-3-5v-5z' fill='%231b2634' stroke='%23d8b464' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M20 41c4-2 8 2 12 0s8-2 12 0l2 3c1 1.6-.1 3-2 3H20c-1.9 0-3-1.4-2-3l2-3z' fill='%2348b8ff'/%3E%3Ccircle cx='28' cy='36' r='2.2' fill='%23ff6e6e'/%3E%3Ccircle cx='36' cy='32' r='2' fill='%238ce8ff'/%3E%3Ccircle cx='32' cy='25' r='1.7' fill='%23ffe48c'/%3E%3C/svg%3E",
       description:
-        'Non-combat Artificer Utility (0 MP, 50s CD): Rings Wizbang’s Chime of Opening to remotely unlock any locked door or chest within 4.5 tiles (no key required!) and calibrates his Coppertop gear for Temporary HP & +16% Crit Chance for 35s.',
+        'Non-combat Artificer Utility (0 MP, 20s brew, 3.5m CD): Out of combat, sets up Wizbang’s portable Alchemist Workbench for 20 seconds to brew either +1 Crimson Health Vial or +1 Sapphire Power Vial.',
     },
     abilities: {
       deployK9: { name: 'Deploy K-9', key: '3', unlockLevel: 1, cost: 16, cooldown: 14.0, duration: 28.0 },
       mountK9: { name: 'Ride & Fire', key: '4', unlockLevel: 1, cost: 14, cooldown: 16.0, duration: 13.0, speedMult: 1.48 },
       doubleTap: { name: 'Double Tap', key: '5', unlockLevel: 2, cost: 16, cooldown: 5.0, range: 5.8, shots: 3 },
-      brandingShot: { name: 'Branding Shot', key: '6', unlockLevel: 3, cost: 20, cooldown: 7.5, range: 6.0, splashRadius: 1.85 },
+      brandingShot: { name: 'Branding Shot', key: '6', unlockLevel: 3, cost: 20, cooldown: 7.5, range: 6.4, splashRadius: 1.85, tactical: 'target' },
       fieldRepair: { name: 'K-9 Repair & Jolt', key: '7', unlockLevel: 4, cost: 22, cooldown: 13.0, radius: 2.75, healPct: 0.28 },
       conjureBarrage: { name: 'Conjure Barrage', key: '8', unlockLevel: 5, cost: 30, cooldown: 10.5, range: 5.6, pellets: 7 },
       defendWhistle: {
@@ -760,8 +756,8 @@ export const HERO_MANIFEST = [
         iconClass: 'skill-icon skill-icon--branding-shot',
         label: 'Brand',
         keybindName: 'Branding Shot',
-        keybindSub: 'Lvl 3 · Incendiary Brand Blast',
-        title: 'Branding Shot — Unlocks at Level 3 · 20 MP · 7.5s CD: Incendiary splash round; Branded foes take +25% damage',
+        keybindSub: 'Lvl 3 · Tactical Target Brand',
+        title: 'Branding Shot — Unlocks at Level 3 · 20 MP · 7.5s CD (Tactical Pause): Pick a Construct or Nest to blast & Brand (+25% damage taken for 5s)',
       },
       {
         slotNum: '7',
@@ -830,7 +826,7 @@ export const HERO_MANIFEST = [
         title: 'Elemental Infusor Overdrive — Unlocks at Level 8 · 28 MP · 16s CD (Instant): Overcharges Revolver & K-9 for 8.5s — +35% fire rate and every shot chains blue Arc Lightning to up to 2 nearby constructs',
       },
     ],
-    bio: 'Autognome Battle Smith of the Peculiar Periodicals, crafted by Breena Coppertop & Bjorn Bronzebeard. Relies on his infused Repeating Shot Revolver, attuned Sunforger warhammer, Elemental Infusor, Chime of Opening, and his proper British Steel Defender, K-9.',
+    bio: 'Autognome Battle Smith of the Peculiar Periodicals, crafted by Breena Coppertop & Bjorn Bronzebeard. Relies on his infused Repeating Shot Revolver, attuned Sunforger warhammer, Elemental Infusor, portable Alchemist’s Supplies, and his proper British Steel Defender, K-9.',
     sheet: {
       origin: 'Peculiar Periodicals · Coppertop-Bronzebeard Clan · Autognome Battle Smith',
       scores: { STR: 19, DEX: 14, CON: 17, INT: 20, WIS: 10, CHA: 8 },
@@ -891,9 +887,9 @@ export const HERO_MANIFEST = [
           key: '6',
           iconClass: 'skill-icon--branding-shot',
           name: 'Branding Shot',
-          source: 'Infused Incendiary Round · Battle Smith',
-          meta: '20 MP · 7.5s CD · 1.85-tile blast',
-          desc: 'Fires a radiant copper-gold round that detonates on impact in a fiery shockwave, searing nearby constructs and Branding them for 5s so they take +25% bonus damage from Wizbang’s gun and K-9.',
+          source: 'Infused Incendiary Round · Tactical Target',
+          meta: '20 MP · 7.5s CD · 6.4 range · 1.85-tile blast',
+          desc: 'Pauses gameplay so you can pick the exact construct or Brood Nest to fire a radiant copper-gold round at. Detonates on impact in a fiery shockwave, Branding nearby constructs for 5s so they take +25% bonus damage from Wizbang and K-9.',
         },
         {
           id: 'fieldRepair',
@@ -948,8 +944,8 @@ export const HERO_MANIFEST = [
       ],
       passives: [
         {
-          name: 'Chime of Opening & Tinker’s Calibration (Q)',
-          desc: 'Non-combat utility (0 MP, 50s CD): Rings Wizbang’s Chime of Opening to remotely unlock any locked door or chest within 4.5 tiles without needing a key, and tunes his gear for Temporary HP + +16% Crit Chance for 35s.',
+          name: 'Field Alchemy — Portable Workbench (Q)',
+          desc: 'Non-combat utility (0 MP, 20s brew, 3.5-min CD): Out of combat, Wizbang unfolds his portable Alchemist’s Workbench and brews either +1 Crimson Health Vial or +1 Sapphire Power Vial. Moving or entering combat cancels safely without burning the cooldown.',
         },
         {
           name: 'Adamantine Breastplate +1 & Shield +1',
@@ -1018,23 +1014,17 @@ export const HERO_MANIFEST = [
       fillColor: 'rgba(194, 128, 56, 0.24)',
     },
     utility: {
-      kind: 'chef_treat',
-      name: 'Bolstering Treat',
-      buttonLabel: 'Cook Treat',
-      chipLabel: 'Chef: Bolstering Treats',
+      kind: 'camp_cook',
+      name: 'Campfire Cooking',
+      buttonLabel: 'Cook Ration',
+      chipLabel: 'Campfire & Stew Pot',
       spellName: 'Chef Feat',
-      cooldown: 60.0,
-      buffDuration: 45.0,
-      tempHpBase: 20,
-      tempHpPerLevel: 4,
-      healPct: 0.15,
-      restTempHpBase: 24,
-      restTempHpPerLevel: 5,
-      restBuffDuration: 60.0,
+      channelDuration: 20.0,
+      cooldown: 240.0,
       iconPath:
         "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3CradialGradient id='g' cx='50%25' cy='45%25' r='55%25'%3E%3Cstop offset='0%25' stop-color='%234b341c'/%3E%3Cstop offset='100%25' stop-color='%2316100a'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='32' cy='32' r='31' fill='url(%23g)'/%3E%3Cpath d='M22 19c0-4 3-5 3-9M32 18c0-5 3-6 3-10M42 20c0-4 3-5 3-8' fill='none' stroke='%23ffe39e' stroke-width='2.6' stroke-linecap='round' opacity='0.88'/%3E%3Cpath d='M16 30h32v5c0 9-6.5 16-16 16s-16-7-16-16v-5z' fill='%232c2420' stroke='%23e8b95c' stroke-width='2.6'/%3E%3Cellipse cx='32' cy='30' rx='16' ry='4.2' fill='%23d9822b' stroke='%23f7d179' stroke-width='2'/%3E%3Cpath d='M12 31h5M47 31h5' stroke='%23e8b95c' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M26 29c2-4 7-5 11-3-2 4-7 5-11 3z' fill='%2378d66b'/%3E%3Ccircle cx='38' cy='30' r='2.1' fill='%23ffe79e'/%3E%3C/svg%3E",
       description:
-        'Non-combat Chef Feat (0 MP, 60s CD): Cooks spiced Cloakwood treats out of combat for Temporary HP, a 15% heal, and Well-Fed (+65% MP regen for 45s). Resting with Rations also cooks a Replenishing Meal for bonus Temp HP.',
+        'Non-combat Chef Feat (0 MP, 20s cook, 4m CD): Out of combat, pitches a campfire tripod and stew pot for 20 seconds to cook +1 Travel Ration. Moving or entering combat cancels safely without burning the cooldown.',
     },
     abilities: {
       wildShape: {
@@ -1436,8 +1426,8 @@ export const HERO_MANIFEST = [
           desc: 'Solana cannot read and hates books. Spend 1 Wild Shape anytime (or at a highlighted Wall Crack beside a riddle door) to stay in Tiny Rat or Spider form (7 + Level Form HP, 1–3 dmg nibble) until Form HP breaks or you revert (T): +44% speed, 68% evasion, scuttles underneath furniture, and walks straight through Wall Cracks.',
         },
         {
-          name: 'Chef — Bolstering Treats & Replenishing Meal (Q)',
-          desc: 'Non-combat utility (0 MP, 60s CD): Out of combat, Solana uses her Cook’s Utensils to prepare spiced Cloakwood treats that grant Temporary HP (20 + 4/lvl), heal 15% Max HP, and bestow Well-Fed (+65% MP regen for 45s). Resting with a Travel Ration also prepares a Replenishing Meal for extra Temp HP.',
+          name: 'Chef — Campfire Cooking (Q)',
+          desc: 'Non-combat utility (0 MP, 20s cook, 4-min CD): Out of combat, Solana pitches her campfire tripod and stew pot for 20 seconds to prepare +1 Travel Ration. Moving or entering combat cancels safely without burning the cooldown.',
         },
       ],
     },
@@ -1655,6 +1645,12 @@ export const FURNITURE_MANIFEST = [
   { key: 'books_scattered_a_2x2', label: 'Scattered Library Books A (2x2)', path: './assets/furniture/Books_Scattered_A_2x2.png' },
   { key: 'books_scattered_b_2x2', label: 'Scattered Library Books B (2x2)', path: './assets/furniture/Books_Scattered_B_2x2.png' },
   { key: 'books_scattered_c_2x2', label: 'Scattered Library Books C (2x2)', path: './assets/furniture/Books_Scattered_C_2x2.png' },
+
+  // Hero Field Crafting Stations (Solana Campfire Cooking & Wizbang Portable Alchemy Workbench)
+  { key: 'camp_tripod', label: 'Campfire Wooden Tripod (2x2)', path: './assets/furniture/Campfire_Tripod_Wood_Ashen_A1_2x2.png' },
+  { key: 'camp_pot', label: 'Campfire Stew Pot Filled (1x1)', path: './assets/furniture/Pot_Metal_Gray_Filled_A2_1x1.png' },
+  { key: 'alchemy_table', label: 'Portable Alchemist Table (3x2)', path: './assets/furniture/Table_Rectangle_Wood_Dark_C_3x2.png' },
+  { key: 'alchemy_kit', label: 'Alchemist Glassware Arrangement (1x2)', path: './assets/furniture/Alchemy_Arrangement_A14_1x2.png' },
 ];
 
 export const VFX_MANIFEST = [

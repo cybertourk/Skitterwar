@@ -283,6 +283,7 @@ export class Renderer {
       visibilityVersion,
       orrinNpc = null,
       companion = null,
+      craftChannel = null,
     } = state;
     const ctx = this.ctx;
     const tileSize = CONFIG.TILE_SIZE;
@@ -548,6 +549,11 @@ export class Renderer {
       if (map.inBounds(fx, fy) && map.visible[map.idx(fx, fy)]) {
         this._drawFamiliar(ctx, state.familiar, cam, tileSize, timeSec);
       }
+    }
+
+    // Pass 7c: Active Out-of-Combat Crafting Station (Solana's Campfire Pot / Wizbang's Alchemist Workbench)
+    if (craftChannel) {
+      this._drawCraftStation(ctx, craftChannel, player, cam, tileSize, timeSec);
     }
 
     // Pass 8: Playable Hero Token (Tiny Rat/Spider scuttles UNDERNEATH furniture props!)
@@ -4430,5 +4436,216 @@ export class Renderer {
       4,
       4
     );
+  }
+
+  _drawCraftStation(ctx, craft, player, cam, tileSize, timeSec) {
+    const px = craft.x * tileSize - cam.x;
+    const py = craft.y * tileSize - cam.y;
+    const progress = Math.max(0, Math.min(1, craft.elapsed / Math.max(0.1, craft.duration)));
+    const remaining = Math.max(0, Math.ceil(craft.duration - craft.elapsed));
+
+    ctx.save();
+
+    if (craft.kind === 'camp_cook') {
+      // 1. Warm flickering radial firelight on the stone dungeon floor
+      const pulse = 1 + Math.sin(timeSec * 11.5) * 0.06 + Math.sin(timeSec * 19.3) * 0.03;
+      const glowR = tileSize * 1.48 * pulse;
+      const fireGrad = ctx.createRadialGradient(px, py, tileSize * 0.08, px, py, glowR);
+      fireGrad.addColorStop(0, 'rgba(255, 198, 92, 0.56)');
+      fireGrad.addColorStop(0.42, 'rgba(235, 118, 36, 0.28)');
+      fireGrad.addColorStop(1, 'rgba(235, 92, 24, 0)');
+      ctx.fillStyle = fireGrad;
+      ctx.beginPath();
+      ctx.arc(px, py, glowR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 2. Charred ash ring & crossed campfire logs
+      ctx.fillStyle = 'rgba(18, 12, 10, 0.65)';
+      ctx.beginPath();
+      ctx.ellipse(px, py + 3, tileSize * 0.48, tileSize * 0.38, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      const logAngles = [0.25, 1.32, 2.38];
+      for (const ang of logAngles) {
+        ctx.save();
+        ctx.translate(px, py + 2);
+        ctx.rotate(ang);
+        ctx.fillStyle = '#3b2416';
+        ctx.strokeStyle = '#1c1009';
+        ctx.lineWidth = 1.2;
+        ctx.fillRect(-tileSize * 0.34, -3.5, tileSize * 0.68, 7);
+        ctx.strokeRect(-tileSize * 0.34, -3.5, tileSize * 0.68, 7);
+        // Glowing charred tips near center
+        ctx.fillStyle = 'rgba(255, 120, 32, 0.72)';
+        ctx.fillRect(-tileSize * 0.12, -2, tileSize * 0.24, 4);
+        ctx.restore();
+      }
+
+      // 3. Flickering campfire flames licking up beneath the stew pot
+      for (let f = 0; f < 5; f++) {
+        const ang = (f / 5) * Math.PI * 2 + Math.sin(timeSec * 8 + f * 1.7) * 0.35;
+        const dist = tileSize * (0.14 + 0.08 * Math.sin(timeSec * 13 + f * 2.1));
+        const fx = px + Math.cos(ang) * dist;
+        const fy = py + Math.sin(ang) * dist * 0.72;
+        const fr = tileSize * (0.16 + 0.04 * Math.sin(timeSec * 16 + f));
+        const fg = ctx.createRadialGradient(fx, fy, 1, fx, fy, fr);
+        fg.addColorStop(0, 'rgba(255, 248, 192, 0.92)');
+        fg.addColorStop(0.45, 'rgba(255, 152, 42, 0.78)');
+        fg.addColorStop(1, 'rgba(220, 62, 18, 0)');
+        ctx.fillStyle = fg;
+        ctx.beginPath();
+        ctx.arc(fx, fy, fr, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 4. Filled Iron Stew Pot simmering over the flames
+      const potImg = this.assets.getFurniture('camp_pot');
+      const potSize = tileSize * 0.92;
+      const simmerBob = Math.sin(timeSec * 7.5) * 0.8;
+      if (potImg) {
+        ctx.drawImage(potImg, px - potSize * 0.5, py - potSize * 0.5 + simmerBob, potSize, potSize);
+      }
+
+      // 5. Ashen Wooden Tripod pitched cleanly over the pot
+      const tripodImg = this.assets.getFurniture('camp_tripod');
+      const tripodSize = tileSize * 1.62;
+      if (tripodImg) {
+        ctx.drawImage(tripodImg, px - tripodSize * 0.5, py - tripodSize * 0.5, tripodSize, tripodSize);
+      }
+
+      // 6. Soft rising savory steam curls
+      for (let s = 0; s < 3; s++) {
+        const cycle = (timeSec * 0.65 + s * 0.33) % 1;
+        const sx = px + Math.sin(timeSec * 2.4 + s * 2.1) * (tileSize * 0.14);
+        const sy = py - tileSize * (0.1 + cycle * 0.62);
+        const sr = tileSize * (0.09 + cycle * 0.13);
+        const alpha = Math.sin(cycle * Math.PI) * 0.34;
+        ctx.fillStyle = `rgba(246, 238, 224, ${alpha.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (craft.kind === 'field_alchemy') {
+      const isMana = craft.recipe === 'mp_potion';
+      const glowRGB = isMana ? '78, 168, 255' : '236, 76, 94';
+      const accentHex = isMana ? '#7cc4ff' : '#ff7b8a';
+      const pulse = 1 + Math.sin(timeSec * 5.2) * 0.05;
+
+      // 1. Soft crimson (Health) or sapphire (Mana) alchemical glow beneath workbench
+      const glowR = tileSize * 1.42 * pulse;
+      const alcGrad = ctx.createRadialGradient(px, py, tileSize * 0.12, px, py, glowR);
+      alcGrad.addColorStop(0, `rgba(${glowRGB}, 0.32)`);
+      alcGrad.addColorStop(0.55, `rgba(${glowRGB}, 0.12)`);
+      alcGrad.addColorStop(1, `rgba(${glowRGB}, 0)`);
+      ctx.fillStyle = alcGrad;
+      ctx.beginPath();
+      ctx.arc(px, py, glowR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 2. Ground shadow beneath workbench
+      const tableW = tileSize * 1.92;
+      const tableH = tileSize * 1.28;
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.44)';
+      ctx.beginPath();
+      ctx.ellipse(px, py + tableH * 0.08, tableW * 0.52, tableH * 0.48, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 3. Dark-Wood Alchemist Table (horizontal 3x2)
+      const tableImg = this.assets.getFurniture('alchemy_table');
+      if (tableImg) {
+        ctx.drawImage(tableImg, px - tableW * 0.5, py - tableH * 0.5, tableW, tableH);
+      }
+
+      // 4. Alchemy Glassware & Condenser Arrangement (vertical 1x2 rotated 90° along tabletop)
+      const kitImg = this.assets.getFurniture('alchemy_kit');
+      if (kitImg) {
+        const kitW = tileSize * 0.82;
+        const kitH = tileSize * 1.64;
+        ctx.save();
+        ctx.translate(px, py - tileSize * 0.02);
+        ctx.rotate(Math.PI / 2);
+        ctx.drawImage(kitImg, -kitW * 0.5, -kitH * 0.5, kitW, kitH);
+        ctx.restore();
+      }
+
+      // 5. Bubbling crimson/sapphire vapor motes above the distillation flasks
+      for (let b = 0; b < 4; b++) {
+        const cycle = (timeSec * 0.85 + b * 0.25) % 1;
+        const bx = px + (b - 1.5) * (tileSize * 0.24) + Math.sin(timeSec * 4 + b) * 3;
+        const by = py - tileSize * (0.04 + cycle * 0.48);
+        const br = 2.2 + (1 - cycle) * 2.4;
+        const alpha = Math.sin(cycle * Math.PI) * 0.78;
+        ctx.fillStyle = `rgba(${glowRGB}, ${alpha.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(bx, by, br, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.strokeStyle = accentHex;
+    }
+
+    // World-space channel progress bar & countdown floating neatly above the station
+    const isAlchemy = craft.kind === 'field_alchemy';
+    const isMana = craft.recipe === 'mp_potion';
+    const shortLabel = isAlchemy
+      ? isMana
+        ? `Brewing Power Vial · ${remaining}s`
+        : `Brewing Health Vial · ${remaining}s`
+      : `Cooking Ration · ${remaining}s`;
+
+    const barW = 132;
+    const barH = 7;
+    const pillW = Math.max(barW + 18, 156);
+    const pillH = 29;
+    const pillX = px - pillW * 0.5;
+    const playerAbove = player && player.y < craft.y - 0.15;
+    const pillY = playerAbove ? py + tileSize * 0.82 : py - tileSize * 1.02 - pillH;
+
+    // Pill background
+    ctx.fillStyle = 'rgba(12, 9, 10, 0.88)';
+    ctx.strokeStyle = isAlchemy
+      ? isMana
+        ? 'rgba(110, 186, 255, 0.78)'
+        : 'rgba(240, 102, 118, 0.78)'
+      : 'rgba(236, 178, 86, 0.82)';
+    ctx.lineWidth = 1.25;
+    ctx.beginPath();
+    if (ctx.roundRect) {
+      ctx.roundRect(pillX, pillY, pillW, pillH, 5);
+    } else {
+      ctx.rect(pillX, pillY, pillW, pillH);
+    }
+    ctx.fill();
+    ctx.stroke();
+
+    // Label text
+    ctx.font = '700 10.5px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = isAlchemy ? (isMana ? '#b8e0ff' : '#ffb8c0') : '#f6dc9b';
+    ctx.fillText(shortLabel, px, pillY + 4);
+
+    // Progress bar track + fill
+    const bx = px - barW * 0.5;
+    const by = pillY + 18;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.fillRect(bx, by, barW, barH);
+
+    const fillGrad = ctx.createLinearGradient(bx, by, bx + barW, by);
+    if (isAlchemy) {
+      if (isMana) {
+        fillGrad.addColorStop(0, '#2c74d6');
+        fillGrad.addColorStop(1, '#7cd2ff');
+      } else {
+        fillGrad.addColorStop(0, '#a62638');
+        fillGrad.addColorStop(1, '#ff7a8a');
+      }
+    } else {
+      fillGrad.addColorStop(0, '#c86a22');
+      fillGrad.addColorStop(1, '#f8d26c');
+    }
+    ctx.fillStyle = fillGrad;
+    ctx.fillRect(bx, by, Math.max(2, barW * progress), barH);
+
+    ctx.restore();
   }
 }
