@@ -4590,6 +4590,40 @@ kbd {
   border-color: rgba(132, 220, 255, 0.65);
 }
 
+/* Wizbang's Expanded Battle Smith Ability Icons (Slots 9–12) */
+.skill-icon--defend-whistle,
+.skill-icon--rail-shot,
+.skill-icon--sunforger,
+.skill-icon--infusor {
+  width: 28px;
+  height: 28px;
+  border-radius: 5px;
+  background-size: cover;
+  background-position: center;
+  border: 1px solid rgba(244, 188, 92, 0.56);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.8), 0 0 8px rgba(212, 134, 48, 0.35);
+}
+
+.skill-icon--defend-whistle {
+  background-image: url('../assets/icons/wizbang/defend_whistle.webp');
+  border-color: rgba(116, 224, 255, 0.68);
+}
+
+.skill-icon--rail-shot {
+  background-image: url('../assets/icons/wizbang/rail_shot.webp');
+  border-color: rgba(255, 166, 66, 0.72);
+}
+
+.skill-icon--sunforger {
+  background-image: url('../assets/icons/wizbang/sunforger_hurl.webp');
+  border-color: rgba(255, 134, 48, 0.72);
+}
+
+.skill-icon--infusor {
+  background-image: url('../assets/icons/wizbang/elemental_infusor.webp');
+  border-color: rgba(114, 206, 255, 0.72);
+}
+
 /* Tactical Pause Cast Banner */
 .tactical-banner {
   position: absolute;

@@ -2665,6 +2665,25 @@ export class Renderer {
       ctx.fill();
     }
 
+    if (companion.hasAegis) {
+      const aegisPulse = 0.78 + Math.sin(timeSec * 8) * 0.2;
+      const rad = tileSize * 0.56;
+      const grad = ctx.createRadialGradient(px, py + bob, rad * 0.25, px, py + bob, rad);
+      grad.addColorStop(0, 'rgba(122, 232, 255, 0.08)');
+      grad.addColorStop(0.75, `rgba(92, 216, 255, ${(0.28 * aegisPulse).toFixed(2)})`);
+      grad.addColorStop(1, 'rgba(56, 178, 240, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(px, py + bob, rad, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = `rgba(142, 240, 255, ${(0.9 * aegisPulse).toFixed(2)})`;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(px, py + bob, rad * 0.94, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
     // Compact K-9 HP & remaining deploy-time bar above head
     const bw = 34;
     const bx = px - bw / 2;
@@ -3241,6 +3260,59 @@ export class Renderer {
 
     if (player.hasFireShield && !player.isIncapacitated) {
       this._drawFireShieldOverlay(ctx, px, py + bob, tileSize, timeSec, 1.0);
+    }
+
+    if (player.hasAegisProtocol && !player.isIncapacitated) {
+      const aegisPulse = 0.78 + Math.sin(timeSec * 8) * 0.2;
+      const rad = tileSize * (player.isMounted ? 0.76 : 0.62);
+      ctx.save();
+      const grad = ctx.createRadialGradient(px, py + bob, rad * 0.2, px, py + bob, rad);
+      grad.addColorStop(0, 'rgba(130, 232, 255, 0.06)');
+      grad.addColorStop(0.75, `rgba(92, 214, 255, ${(0.28 * aegisPulse).toFixed(2)})`);
+      grad.addColorStop(1, 'rgba(56, 178, 240, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(px, py + bob, rad, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Rotating hexagonal brass-and-cyan Aegis barrier
+      ctx.translate(px, py + bob);
+      ctx.rotate(timeSec * 1.1);
+      ctx.strokeStyle = `rgba(146, 242, 255, ${(0.92 * aegisPulse).toFixed(2)})`;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      for (let s = 0; s < 6; s++) {
+        const a = (Math.PI * 2 * s) / 6;
+        const hx = Math.cos(a) * rad * 0.94;
+        const hy = Math.sin(a) * rad * 0.94;
+        if (s === 0) ctx.moveTo(hx, hy);
+        else ctx.lineTo(hx, hy);
+      }
+      ctx.closePath();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    if (player.hasElementalInfusor && !player.isIncapacitated) {
+      const rad = tileSize * (player.isMounted ? 0.68 : 0.54);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(116, 216, 255, 0.85)';
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.arc(px, py + bob, rad, timeSec * 4.5, timeSec * 4.5 + Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      for (let s = 0; s < 4; s++) {
+        const a = timeSec * 7.5 + s * (Math.PI / 2);
+        const sx = px + Math.cos(a) * rad;
+        const sy = py + bob + Math.sin(a) * rad;
+        ctx.fillStyle = s % 2 === 0 ? '#e4f8ff' : '#68d4ff';
+        ctx.beginPath();
+        ctx.arc(sx, sy, 2.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
     }
   }
 
@@ -3854,6 +3926,113 @@ export class Renderer {
         ctx.beginPath();
         ctx.arc(px, py, radius, 0, Math.PI * 2);
         ctx.stroke();
+        ctx.restore();
+      } else if (fx.kind === 'muzzle_flash') {
+        const sheet = this.assets.getVfx('muzzle_flash_vfx');
+        if (sheet) {
+          const frameIdx = Math.min(sheet.frames - 1, Math.floor(t * sheet.frames));
+          const w = tileSize * 1.45 * (fx.scale || 1.0);
+          const h = w * 0.5;
+          ctx.save();
+          ctx.translate(px, py);
+          ctx.rotate(fx.angle || 0);
+          ctx.globalAlpha = t < 0.78 ? 0.96 : ((1 - t) / 0.22) * 0.96;
+          this._drawVfxFrame(ctx, sheet, frameIdx, -w * 0.08, -h / 2, w, h);
+          ctx.restore();
+        }
+      } else if (fx.kind === 'bullet_volley') {
+        const sheet = this.assets.getVfx('bullet_volley_vfx');
+        const lenPx = (fx.length || 4.8) * tileSize;
+        const hPx = tileSize * 1.75;
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(fx.angle || 0);
+        if (sheet) {
+          const frameIdx = Math.min(sheet.frames - 1, Math.floor(t * sheet.frames));
+          ctx.globalAlpha = t < 0.75 ? 0.96 : ((1 - t) / 0.25) * 0.96;
+          this._drawVfxFrame(ctx, sheet, frameIdx, -tileSize * 0.15, -hPx / 2, lenPx, hPx);
+        }
+        ctx.restore();
+      } else if (fx.kind === 'rail_shot') {
+        const fx0 = fx.fromX * tileSize - cam.x;
+        const fy0 = fx.fromY * tileSize - cam.y;
+        const dx = px - fx0;
+        const dy = py - fy0;
+        const distPx = Math.max(tileSize * 0.6, Math.hypot(dx, dy));
+        const ang = Math.atan2(dy, dx);
+        const sheet = this.assets.getVfx('rail_shot_vfx');
+
+        ctx.save();
+        ctx.translate(fx0, fy0);
+        ctx.rotate(ang);
+        // Core blinding brass-orange tracer line
+        const alpha = Math.max(0, 1 - t);
+        ctx.strokeStyle = `rgba(255, 224, 148, ${(alpha * 0.95).toFixed(2)})`;
+        ctx.lineWidth = Math.max(1.5, (1 - t) * 5.5);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(distPx, 0);
+        ctx.stroke();
+
+        if (sheet) {
+          const frameIdx = Math.min(sheet.frames - 1, Math.floor(t * sheet.frames));
+          const hPx = tileSize * 1.85;
+          ctx.globalAlpha = t < 0.76 ? 0.98 : ((1 - t) / 0.24) * 0.98;
+          this._drawVfxFrame(ctx, sheet, frameIdx, -tileSize * 0.15, -hPx / 2, distPx + tileSize * 0.45, hPx);
+        }
+        ctx.restore();
+      } else if (fx.kind === 'electric_arc') {
+        const fx0 = fx.fromX * tileSize - cam.x;
+        const fy0 = fx.fromY * tileSize - cam.y;
+        const dx = px - fx0;
+        const dy = py - fy0;
+        const distPx = Math.max(tileSize * 0.45, Math.hypot(dx, dy));
+        const ang = Math.atan2(dy, dx);
+        const sheet = this.assets.getVfx('electric_arc_vfx');
+
+        ctx.save();
+        ctx.translate(fx0, fy0);
+        ctx.rotate(ang);
+        if (sheet) {
+          const frameIdx = Math.min(sheet.frames - 1, Math.floor(t * sheet.frames));
+          const hPx = Math.max(tileSize * 0.95, Math.min(tileSize * 1.55, distPx * 0.48));
+          ctx.globalAlpha = t < 0.75 ? 0.96 : ((1 - t) / 0.25) * 0.96;
+          this._drawVfxFrame(ctx, sheet, frameIdx, 0, -hPx / 2, distPx, hPx);
+        } else {
+          ctx.strokeStyle = `rgba(116, 224, 255, ${(1 - t).toFixed(2)})`;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(distPx, 0);
+          ctx.stroke();
+        }
+        ctx.restore();
+      } else if (fx.kind === 'sunforger_hammer') {
+        const sprite = this.assets.getItem('sunforger_hammer');
+        const glowR = tileSize * 0.72;
+        ctx.save();
+        ctx.translate(px, py);
+        // Blazing fiery trail halo around the spinning warhammer
+        const grad = ctx.createRadialGradient(0, 0, 2, 0, 0, glowR);
+        grad.addColorStop(0, 'rgba(255, 228, 134, 0.72)');
+        grad.addColorStop(0.55, 'rgba(255, 128, 28, 0.36)');
+        grad.addColorStop(1, 'rgba(220, 62, 12, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(0, 0, glowR, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.rotate(fx.spin || 0);
+        if (sprite) {
+          const sz = tileSize * 1.15;
+          ctx.drawImage(sprite, -sz / 2, -sz / 2, sz, sz);
+        } else {
+          ctx.fillStyle = '#f2b84b';
+          ctx.fillRect(-10, -14, 20, 10);
+          ctx.fillStyle = '#5c4028';
+          ctx.fillRect(-2.5, -4, 5, 18);
+        }
         ctx.restore();
       } else if (fx.kind === 'melee_slash') {
         const r = (fx.radius || 1.45) * tileSize;

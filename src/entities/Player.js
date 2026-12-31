@@ -98,6 +98,10 @@ export class Player {
 
     this.shieldTimer = 0;
     this.shieldCharges = 0;
+    this.aegisTimer = 0;
+    this.infusorTimer = 0;
+    this.calibratedTimer = 0;
+    this.calibratedMaxDuration = 0;
     this.tempHp = 0;
     this.maxTempHp = 0;
     this.wellFedTimer = 0;
@@ -150,6 +154,18 @@ export class Player {
 
   get hasFireShield() {
     return this.fireShieldTimer > 0 && !this.isIncapacitated;
+  }
+
+  get hasAegisProtocol() {
+    return this.aegisTimer > 0 && !this.isIncapacitated;
+  }
+
+  get hasElementalInfusor() {
+    return this.infusorTimer > 0 && !this.isIncapacitated;
+  }
+
+  get isCalibrated() {
+    return this.calibratedTimer > 0 && !this.isIncapacitated;
   }
 
   get isMounted() {
@@ -284,6 +300,8 @@ export class Player {
     this.hiddenStepTimer = 0;
     this.hiddenStepCritReady = false;
     this.fireShieldTimer = 0;
+    this.aegisTimer = 0;
+    this.infusorTimer = 0;
     this.crackCrawlAnim = null;
     this.dashTimer = 0;
     this.disengageCooldown = 0;
@@ -332,6 +350,16 @@ export class Player {
     if (this.fireShieldTimer > 0) {
       this.fireShieldTimer = Math.max(0, this.fireShieldTimer - dt);
     }
+    if (this.aegisTimer > 0) {
+      this.aegisTimer = Math.max(0, this.aegisTimer - dt);
+    }
+    if (this.infusorTimer > 0) {
+      this.infusorTimer = Math.max(0, this.infusorTimer - dt);
+    }
+    if (this.calibratedTimer > 0) {
+      this.calibratedTimer = Math.max(0, this.calibratedTimer - dt);
+      if (this.calibratedTimer === 0) this.calibratedMaxDuration = 0;
+    }
     if (this.biteLungeTimer > 0) {
       this.biteLungeTimer = Math.max(0, this.biteLungeTimer - dt);
     }
@@ -362,7 +390,7 @@ export class Player {
     // Slow ambient mana trickle so Mana Vials & Resting with Rations genuinely matter
     if (!this.isIncapacitated && this.mp < this.maxMp) {
       const baseRegen = this.hero.stats.mpRegen ?? 0.34;
-      const wellFedMult = this.wellFedTimer > 0 ? 1.65 : 1.0;
+      const wellFedMult = this.wellFedTimer > 0 ? 1.65 : this.calibratedTimer > 0 ? 1.45 : 1.0;
       this.mp = Math.min(this.maxMp, this.mp + baseRegen * wellFedMult * dt);
     }
 
@@ -524,7 +552,8 @@ export class Player {
       };
     }
     const baseCrit = this.hero.stats.baseCrit ?? 0.18;
-    const critChance = Math.min(0.45, baseCrit + (this.level - 1) * 0.02);
+    const calibBonus = this.isCalibrated ? (this.hero.utility && this.hero.utility.critBonus) || 0.16 : 0;
+    const critChance = Math.min(0.62, baseCrit + calibBonus + (this.level - 1) * 0.02);
     const crit = Math.random() < critChance;
     return {
       amount: crit ? Math.round(base * 1.6) : base,
@@ -615,27 +644,32 @@ export class Player {
       return { taken: chip, tempAbsorbed: 0, evaded: false, formReverted: false, blocked: true, deflected: false, fatal: false, invulnerable: false };
     }
 
-    // Mounted K-9 Deflect Attack or Wild Shape natural resilience mitigates incoming strikes
+    // Mounted K-9 Deflect Attack, Wizbang Aegis Protocol, or Wild Shape natural resilience mitigates incoming strikes
     let finalAmount = amount;
     let deflected = false;
     let fireShielded = false;
+    let aegisDeflected = false;
+    if (this.hasAegisProtocol) {
+      finalAmount = Math.max(1, Math.round(finalAmount * 0.55));
+      aegisDeflected = true;
+    }
     if (this.isMounted) {
-      finalAmount = Math.max(1, Math.round(amount * 0.7));
+      finalAmount = Math.max(1, Math.round(finalAmount * 0.7));
       deflected = true;
     } else if (this.isEarthElemental) {
-      finalAmount = Math.max(1, Math.round(amount * 0.5));
+      finalAmount = Math.max(1, Math.round(finalAmount * 0.5));
       deflected = true;
     } else if (this.isWaterElemental) {
-      finalAmount = Math.max(1, Math.round(amount * 0.62));
+      finalAmount = Math.max(1, Math.round(finalAmount * 0.62));
       deflected = true;
     } else if (this.isFireElemental) {
-      finalAmount = Math.max(1, Math.round(amount * 0.7));
+      finalAmount = Math.max(1, Math.round(finalAmount * 0.7));
       deflected = true;
     } else if (this.isAirElemental) {
-      finalAmount = Math.max(1, Math.round(amount * 0.72));
+      finalAmount = Math.max(1, Math.round(finalAmount * 0.72));
       deflected = true;
     } else if (this.isConstrictorSnake) {
-      finalAmount = Math.max(1, Math.round(amount * 0.76));
+      finalAmount = Math.max(1, Math.round(finalAmount * 0.76));
       deflected = true;
     }
 
@@ -644,7 +678,7 @@ export class Player {
       fireShielded = true;
     }
 
-    // Temporary HP (e.g. Solana's Chef Bolstering Treats / Replenishing Meal) absorbs damage first
+    // Temporary HP (e.g. Solana's Chef Bolstering Treats / Wizbang's Calibration) absorbs damage first
     let tempAbsorbed = 0;
     if (this.tempHp > 0 && finalAmount > 0) {
       tempAbsorbed = Math.min(this.tempHp, finalAmount);
@@ -673,6 +707,10 @@ export class Player {
       this.hiddenStepTimer = 0;
       this.hiddenStepCritReady = false;
       this.fireShieldTimer = 0;
+      this.aegisTimer = 0;
+      this.infusorTimer = 0;
+      this.calibratedTimer = 0;
+      this.calibratedMaxDuration = 0;
       this.tempHp = 0;
       this.maxTempHp = 0;
       this.wellFedTimer = 0;
@@ -691,6 +729,7 @@ export class Player {
       blocked: false,
       deflected,
       fireShielded,
+      aegisDeflected,
       fatal,
       invulnerable: false,
     };
@@ -708,6 +747,10 @@ export class Player {
     this.hiddenStepTimer = 0;
     this.hiddenStepCritReady = false;
     this.fireShieldTimer = 0;
+    this.aegisTimer = 0;
+    this.infusorTimer = 0;
+    this.calibratedTimer = 0;
+    this.calibratedMaxDuration = 0;
     this.tempHp = 0;
     this.maxTempHp = 0;
     this.wellFedTimer = 0;

@@ -28,6 +28,7 @@ export class SteelDefender {
 
     this.life = duration;
     this.maxLife = duration;
+    this.aegisTimer = 0;
     this.hitFlash = 0;
     this.biteFlash = 0;
     this.animPhase = 0;
@@ -47,6 +48,17 @@ export class SteelDefender {
     this.lastCheckY = y;
   }
 
+  get hasAegis() {
+    return this.aegisTimer > 0 && !this.dead;
+  }
+
+  recallToPlayer(player, map, aegisDuration = 5.5) {
+    if (this.dead) return;
+    this._rejoinPlayer(player, map);
+    this.aegisTimer = Math.max(this.aegisTimer, aegisDuration);
+    this.life = Math.min(this.maxLife, this.life + 4.0);
+  }
+
   heal(amount) {
     if (this.dead || amount <= 0) return 0;
     const before = this.hp;
@@ -56,7 +68,8 @@ export class SteelDefender {
 
   takeDamage(amount) {
     if (this.dead) return false;
-    this.hp = Math.max(0, this.hp - amount);
+    const finalDmg = this.hasAegis ? Math.max(1, Math.round(amount * 0.5)) : amount;
+    this.hp = Math.max(0, this.hp - finalDmg);
     this.hitFlash = 0.16;
     if (this.hp <= 0) {
       this.dead = true;
@@ -314,6 +327,7 @@ export class SteelDefender {
     if (this.dead) return;
     if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt);
     if (this.biteFlash > 0) this.biteFlash = Math.max(0, this.biteFlash - dt);
+    if (this.aegisTimer > 0) this.aegisTimer = Math.max(0, this.aegisTimer - dt);
     if (this.attackCooldown > 0) this.attackCooldown = Math.max(0, this.attackCooldown - dt);
     if (this.barkTimer > 0) this.barkTimer = Math.max(0, this.barkTimer - dt);
     if (this.repathTimer > 0) this.repathTimer = Math.max(0, this.repathTimer - dt);

@@ -944,7 +944,12 @@ export class HUD {
       }
     } else if (this.el.familiarPanel && player.hero && player.hero.utility) {
       const utilSpec = player.hero.utility;
-      const buffSec = player.wellFedTimer > 0.05 ? Math.ceil(player.wellFedTimer) : 0;
+      const isChime = utilSpec.kind === 'chime_opening';
+      const activeTimer = isChime ? player.calibratedTimer : player.wellFedTimer;
+      const activeMax = isChime
+        ? player.calibratedMaxDuration || utilSpec.buffDuration || 35
+        : player.wellFedMaxDuration || utilSpec.buffDuration || 45;
+      const buffSec = activeTimer > 0.05 ? Math.ceil(activeTimer) : 0;
       const cdSec = familiarCooldown > 0.05 ? Math.ceil(familiarCooldown) : 0;
       const tempVal = Math.ceil(player.tempHp || 0);
       const famKey = `util:${utilSpec.kind}|${buffSec}|${cdSec}|${tempVal}`;
@@ -955,21 +960,28 @@ export class HUD {
         this.el.familiarBtn.classList.toggle('familiar-btn--utility-active', isBuffed);
         this.el.familiarBtn.classList.toggle('familiar-btn--cooling', !isBuffed && cdSec > 0);
         if (isBuffed) {
-          this.el.familiarLabel.textContent =
-            tempVal > 0 ? `Well-Fed · +${tempVal}` : `Well-Fed · ${buffSec}s`;
-          this.el.familiarSub.textContent =
-            cdSec > 0 ? `+65% MP · CD ${cdSec}s` : `+65% MP · ${buffSec}s`;
+          if (isChime) {
+            this.el.familiarLabel.textContent =
+              tempVal > 0 ? `Calibrated · +${tempVal}` : `Calibrated · ${buffSec}s`;
+            this.el.familiarSub.textContent =
+              cdSec > 0 ? `+16% Crit · CD ${cdSec}s` : `+16% Crit · ${buffSec}s`;
+          } else {
+            this.el.familiarLabel.textContent =
+              tempVal > 0 ? `Well-Fed · +${tempVal}` : `Well-Fed · ${buffSec}s`;
+            this.el.familiarSub.textContent =
+              cdSec > 0 ? `+65% MP · CD ${cdSec}s` : `+65% MP · ${buffSec}s`;
+          }
           this.el.familiarBarTrack.classList.remove('hidden');
-          const maxDur = Math.max(1, player.wellFedMaxDuration || utilSpec.buffDuration || 45);
-          const pct = Math.max(0, Math.min(100, (player.wellFedTimer / maxDur) * 100));
+          const maxDur = Math.max(1, activeMax);
+          const pct = Math.max(0, Math.min(100, (activeTimer / maxDur) * 100));
           this.el.familiarBarFill.style.width = `${pct.toFixed(1)}%`;
         } else if (cdSec > 0) {
           this.el.familiarLabel.textContent = `${utilSpec.buttonLabel || utilSpec.name} (${cdSec}s)`;
-          this.el.familiarSub.textContent = 'Simmering…';
+          this.el.familiarSub.textContent = isChime ? 'Recharging…' : 'Simmering…';
           this.el.familiarBarTrack.classList.add('hidden');
         } else {
           this.el.familiarLabel.textContent = utilSpec.buttonLabel || utilSpec.name;
-          this.el.familiarSub.textContent = `${utilSpec.spellName || 'Chef Feat'} · Safe`;
+          this.el.familiarSub.textContent = `${utilSpec.spellName || 'Utility'} · Safe`;
           this.el.familiarBarTrack.classList.add('hidden');
         }
       }

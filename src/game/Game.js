@@ -1094,6 +1094,82 @@ export class Game {
         `Chef Feat — Bolstering Treat: ${this.player.hero.name} prepares spiced Cloakwood hearth treats (+${activeTemp} Temp HP${healed > 0 ? `, +${healed} HP` : ''}, Well-Fed +65% MP regen for ${Math.round(buffDur)}s).`,
         'system'
       );
+      return;
+    }
+
+    if (spec.kind === 'chime_opening') {
+      if (this.familiarCooldown > 0.05) {
+        this._spawnFloatingText(
+          this.player.x,
+          this.player.y - 0.58,
+          `${spec.name} (${Math.ceil(this.familiarCooldown)}s)`,
+          '#8be6ff',
+          false
+        );
+        return;
+      }
+
+      if (this._hasReachableThreat(8)) {
+        this._spawnFloatingText(this.player.x, this.player.y - 0.65, 'IN COMBAT!', '#eb6660', true);
+        this.hud.log(
+          'Cannot ring Chime of Opening & calibrate gear while constructs can reach you! Clear the room or shut the door first.',
+          'danger'
+        );
+        return;
+      }
+
+      const radius = spec.unlockRadius || 4.5;
+      let unlockedDoors = 0;
+      if (this.map.lockedDoors) {
+        for (const lock of this.map.lockedDoors.values()) {
+          if (lock.unlocked) continue;
+          const dist = Math.hypot(lock.x + 0.5 - this.player.x, lock.y + 0.5 - this.player.y);
+          if (dist <= radius) {
+            this.map.unlockDoor(lock.x, lock.y);
+            unlockedDoors += 1;
+            this.effects.push({
+              kind: 'jolt_ring',
+              x: lock.x + 0.5,
+              y: lock.y + 0.5,
+              maxRadius: 1.5,
+              life: 0.5,
+              maxLife: 0.5,
+            });
+            this._spawnFloatingText(lock.x + 0.5, lock.y + 0.15, 'CHIME UNLOCKED!', '#ffe48a', true);
+          }
+        }
+        if (unlockedDoors > 0) {
+          this._refreshVisibility(true);
+        }
+      }
+
+      const tempHpAmt = (spec.tempHpBase || 16) + (this.player.level - 1) * (spec.tempHpPerLevel || 3);
+      const activeTemp = this.player.grantTempHp(tempHpAmt);
+      const buffDur = spec.buffDuration || 35;
+      this.player.calibratedTimer = Math.max(this.player.calibratedTimer, buffDur);
+      this.player.calibratedMaxDuration = Math.max(this.player.calibratedMaxDuration, buffDur);
+      this.familiarCooldown = spec.cooldown || 50;
+
+      this.effects.push({
+        kind: 'jolt_ring',
+        x: this.player.x,
+        y: this.player.y,
+        maxRadius: 2.1,
+        life: 0.56,
+        maxLife: 0.56,
+      });
+
+      const floatLabel =
+        unlockedDoors > 0
+          ? `CHIME UNLOCKED (${unlockedDoors})! +${activeTemp} TEMP`
+          : `GEAR CALIBRATED! +${activeTemp} TEMP`;
+      this._spawnFloatingText(this.player.x, this.player.y - 0.74, floatLabel, '#84e8ff', true);
+      this.hud.log(
+        unlockedDoors > 0
+          ? `Chime of Opening rings with a clear bronze tone — remotely unlocking ${unlockedDoors} iron door(s) without a key and calibrating Wizbang’s gear (+${activeTemp} Temp HP, +16% Crit & +45% power regen for ${Math.round(buffDur)}s)!`
+          : `Chime of Opening & Tinker’s Calibration: Wizbang tunes his Coppertop gear (+${activeTemp} Temp HP, +16% Crit & +45% power regen for ${Math.round(buffDur)}s).`,
+        unlockedDoors > 0 ? 'loot' : 'system'
+      );
     }
   }
 
@@ -1289,6 +1365,10 @@ export class Game {
       brandingShot: () => this.castBrandingShot(),
       fieldRepair: () => this.castFieldRepair(),
       conjureBarrage: () => this.castConjureBarrage(),
+      defendWhistle: () => this.castDefendWhistle(),
+      railShot: () => this.castRailShot(),
+      sunforgerHurl: () => this.castSunforgerHurl(),
+      elementalInfusor: () => this.castElementalInfusor(),
       wildShape: () => this.castWildShapePicker(),
       wildShapeConstrictor: () => this.castWildShapeConstrictor(),
       wildShapeFire: () => this.castWildShapeFire(),
@@ -1358,9 +1438,11 @@ export class Game {
     const speed = opts.speed ?? spec.speed;
     const dmg = opts.damage ?? this.player.rollDamage().amount;
     const crit = opts.crit ?? false;
+    const sx = this.player.x + Math.cos(angle) * 0.42;
+    const sy = this.player.y + Math.sin(angle) * 0.42;
     this.projectiles.push({
-      x: this.player.x + Math.cos(angle) * 0.42,
-      y: this.player.y + Math.sin(angle) * 0.42,
+      x: sx,
+      y: sy,
       vx: Math.cos(angle) * speed,
       vy: Math.sin(angle) * speed,
       damage: dmg,
@@ -1374,6 +1456,17 @@ export class Game {
       staggerDuration: opts.staggerDuration || 0,
       life: opts.life ?? 0.56,
     });
+    if (!opts.noMuzzleFlash) {
+      this.effects.push({
+        kind: 'muzzle_flash',
+        x: sx,
+        y: sy,
+        angle,
+        scale: opts.muzzleScale || 1.0,
+        life: 0.2,
+        maxLife: 0.2,
+      });
+    }
   }
 
   castDeployK9() {
@@ -1616,12 +1709,420 @@ export class Game {
         speed: 16.0 + (i % 2) * 1.4,
         staggerDuration: 0.25,
         life: 0.44,
+        noMuzzleFlash: true,
+      });
+    }
+
+    const bx = this.player.x + Math.cos(baseAngle) * 0.45;
+    const by = this.player.y + Math.sin(baseAngle) * 0.45;
+    this.effects.push({
+      kind: 'muzzle_flash',
+      x: bx,
+      y: by,
+      angle: baseAngle,
+      scale: 1.45,
+      life: 0.22,
+      maxLife: 0.22,
+    });
+    // Animated orange-gold bullet volley fans across the scattergun cone
+    for (const spreadOff of [-0.26, 0, 0.26]) {
+      this.effects.push({
+        kind: 'bullet_volley',
+        x: bx,
+        y: by,
+        angle: baseAngle + spreadOff,
+        length: 4.8,
+        life: 0.38,
+        maxLife: 0.38,
       });
     }
 
     this.camera.triggerShake(6.5, 0.18);
     this._spawnFloatingText(this.player.x, this.player.y - 0.72, 'CONJURE BARRAGE!', '#ffb84d', true);
     this.hud.log('Conjure Barrage! Wizbang unleashes a thunderous 7-slug scattergun cone!', 'combat');
+  }
+
+  castDefendWhistle() {
+    if (this.player.isIncapacitated || this.player.heroId !== 'wizbang') return;
+    if (!this._checkSpellUnlocked('defendWhistle')) return;
+    if (this.player.getCooldown('defendWhistleCooldown') > 0) return;
+
+    const spec = this.player.hero.abilities.defendWhistle;
+    if (this.player.mp < spec.cost) {
+      this.hud.log(`Not enough power for ${spec.name}.`, 'danger');
+      return;
+    }
+
+    const dur = spec.duration || 5.5;
+    this.player.mp -= spec.cost;
+    this.player.setCooldown('defendWhistleCooldown', spec.cooldown);
+    this.player.aegisTimer = dur;
+    this.player.grappleTimer = 0;
+    this.player.castFlash = 0.24;
+
+    this.effects.push({
+      kind: 'jolt_ring',
+      x: this.player.x,
+      y: this.player.y,
+      maxRadius: 2.1,
+      life: 0.48,
+      maxLife: 0.48,
+    });
+
+    let k9Guarded = false;
+    if (this.companion && !this.companion.dead) {
+      this.companion.recallToPlayer(this.player, this.map, dur);
+      k9Guarded = true;
+      this.effects.push({
+        kind: 'jolt_ring',
+        x: this.companion.x,
+        y: this.companion.y,
+        maxRadius: 1.4,
+        life: 0.42,
+        maxLife: 0.42,
+      });
+      this._spawnFloatingText(this.companion.x, this.companion.y - 0.74, '“Right beside you, sir!”', '#8ceeff', false);
+    }
+
+    // Brief defensive shock-pulse + taunt nearby constructs onto K-9 / Wizbang's shield
+    const tauntR = spec.tauntRadius || 3.6;
+    for (const foe of this.enemies) {
+      if (foe.dead) continue;
+      const dx = foe.x - this.player.x;
+      const dy = foe.y - this.player.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist <= tauntR) {
+        foe.alerted = true;
+        if (dist <= 1.75) {
+          foe.knockback(dx || Math.cos(this.player.facingAngle), dy || Math.sin(this.player.facingAngle), 0.9, this.map);
+          foe.applyStagger(0.35);
+        }
+      }
+    }
+
+    this.camera.triggerShake(3.8, 0.12);
+    this._spawnFloatingText(this.player.x, this.player.y - 0.76, 'AEGIS PROTOCOL!', '#7ee8ff', true);
+    this.hud.log(
+      k9Guarded
+        ? `Defend Whistle! Wizbang raises his +1 Shield Aegis (-45% dmg, ${dur}s) and K-9 snaps to his side in defensive formation!`
+        : `Defend Whistle! Wizbang snaps up his infused +1 Shield Aegis (-45% dmg taken & deflects melee for ${dur}s)!`,
+      'combat'
+    );
+  }
+
+  castRailShot() {
+    if (this.player.isIncapacitated || this.player.heroId !== 'wizbang') return;
+    if (!this._checkSpellUnlocked('railShot')) return;
+    if (this.player.getCooldown('railShotCooldown') > 0) return;
+
+    const spec = this.player.hero.abilities.railShot;
+    if (this.player.mp < spec.cost) {
+      this.hud.log(`Not enough power for ${spec.name}.`, 'danger');
+      return;
+    }
+
+    this.beginTacticalGroundCast({
+      abilityId: 'railShot',
+      title: 'Piercing Rail-Shot',
+      subtitle: 'Left-Click to fire a hyper-velocity piercing Revolver line (7.5 tiles) · Right-Click / Esc to Cancel',
+      range: spec.range || 7.5,
+      radius: spec.width || 0.65,
+      color: 'rgba(255, 168, 66, 0.96)',
+      fillColor: 'rgba(255, 124, 28, 0.24)',
+      requireOpenFloor: false,
+      onConfirm: (wx, wy) => this._executeRailShotAt(wx, wy),
+    });
+  }
+
+  _executeRailShotAt(wx, wy) {
+    const spec = this.player.hero.abilities.railShot;
+    if (this.player.mp < spec.cost) return;
+
+    this.player.mp -= spec.cost;
+    this.player.setCooldown('railShotCooldown', spec.cooldown);
+
+    const maxRange = spec.range || 7.5;
+    const angle = Math.atan2(wy - this.player.y, wx - this.player.x);
+    this.player.facingAngle = angle;
+    this.player.castFlash = 0.28;
+
+    const dx = Math.cos(angle);
+    const dy = Math.sin(angle);
+    const startX = this.player.x + dx * 0.42;
+    const startY = this.player.y + dy * 0.42;
+
+    // Trace piercing beam until wall/closed door or maxRange
+    let beamLen = maxRange;
+    const step = 0.14;
+    for (let d = 0.3; d <= maxRange; d += step) {
+      const tx = Math.floor(this.player.x + dx * d);
+      const ty = Math.floor(this.player.y + dy * d);
+      if (!this.map.inBounds(tx, ty) || blocksSightTile(this.map.getTile(tx, ty))) {
+        beamLen = d;
+        break;
+      }
+    }
+    const endX = this.player.x + dx * beamLen;
+    const endY = this.player.y + dy * beamLen;
+
+    // Pierce every construct & Brood Nest along the ray!
+    const halfWidth = (spec.width || 0.65) + 0.12;
+    let hits = 0;
+    const hitTargets = [];
+    for (const foe of this._getCombatTargets()) {
+      if (foe.dead) continue;
+      const rx = foe.x - this.player.x;
+      const ry = foe.y - this.player.y;
+      const proj = rx * dx + ry * dy;
+      if (proj < 0.15 || proj > beamLen + (foe.radius || 0.25)) continue;
+      const perp = Math.abs(rx * -dy + ry * dx);
+      if (perp <= halfWidth + (foe.radius || 0.25)) {
+        const roll = this.player.rollDamage();
+        const baseAmt = roll.crit ? roll.amount : Math.round(roll.amount * 1.6);
+        const brandMult = foe.isBranded ? 1.35 : 1.0;
+        const dmg = Math.round((baseAmt * 1.18 + this.player.level * 2.2) * brandMult);
+        this._damageEnemy(foe, dmg, true, 'fire');
+        if (!foe.dead) {
+          if (foe.applyStagger) foe.applyStagger(0.45);
+          if (foe.knockback) foe.knockback(dx, dy, 0.9, this.map);
+        }
+        this.effects.push({
+          kind: 'impact',
+          x: foe.x,
+          y: foe.y,
+          color: '#ffb448',
+          smoky: false,
+          life: 0.24,
+          maxLife: 0.24,
+        });
+        hitTargets.push(foe);
+        hits += 1;
+      }
+    }
+
+    if (this.player.hasElementalInfusor && hitTargets.length > 0) {
+      this._triggerElectricArc(hitTargets[0], Math.round(this.player.maxDamage * 0.9), new Set(hitTargets));
+    }
+
+    this.effects.push({
+      kind: 'muzzle_flash',
+      x: startX,
+      y: startY,
+      angle,
+      scale: 1.5,
+      life: 0.22,
+      maxLife: 0.22,
+    });
+    this.effects.push({
+      kind: 'rail_shot',
+      fromX: startX,
+      fromY: startY,
+      x: endX,
+      y: endY,
+      angle,
+      life: 0.36,
+      maxLife: 0.36,
+    });
+
+    this.camera.triggerShake(6.2, 0.16);
+    this._spawnFloatingText(this.player.x, this.player.y - 0.76, 'RAIL-SHOT!', '#ffb84d', true);
+    this.hud.log(
+      hits > 0
+        ? `Flash of Genius: Piercing Rail-Shot punches cleanly through ${hits} target(s) with a guaranteed Crit!`
+        : 'Flash of Genius: Piercing Rail-Shot streaks across the chamber!',
+      'combat'
+    );
+  }
+
+  castSunforgerHurl() {
+    if (this.player.isIncapacitated || this.player.heroId !== 'wizbang') return;
+    if (!this._checkSpellUnlocked('sunforgerHurl')) return;
+    if (this.player.getCooldown('sunforgerCooldown') > 0) return;
+
+    const spec = this.player.hero.abilities.sunforgerHurl;
+    if (this.player.mp < spec.cost) {
+      this.hud.log(`Not enough power for ${spec.name}.`, 'danger');
+      return;
+    }
+
+    this.beginTacticalGroundCast({
+      abilityId: 'sunforgerHurl',
+      title: 'Sunforger Hurl',
+      subtitle: 'Left-Click to hurl Sunforger for a 2.75-tile fiery detonation · Right-Click / Esc to Cancel',
+      range: spec.range || 6.0,
+      radius: spec.radius || 2.75,
+      color: 'rgba(255, 146, 52, 0.96)',
+      fillColor: 'rgba(232, 92, 24, 0.24)',
+      requireOpenFloor: false,
+      onConfirm: (wx, wy) => this._executeSunforgerAt(wx, wy),
+    });
+  }
+
+  _executeSunforgerAt(wx, wy) {
+    const spec = this.player.hero.abilities.sunforgerHurl;
+    if (this.player.mp < spec.cost) return;
+
+    this.player.mp -= spec.cost;
+    this.player.setCooldown('sunforgerCooldown', spec.cooldown);
+    this.player.facingAngle = Math.atan2(wy - this.player.y, wx - this.player.x);
+    this.player.castFlash = 0.28;
+
+    const dist = Math.hypot(wx - this.player.x, wy - this.player.y);
+    const flightDur = Math.max(0.18, Math.min(0.32, dist * 0.052));
+    this.effects.push({
+      kind: 'sunforger_hammer',
+      phase: 'outbound',
+      fromX: this.player.x,
+      fromY: this.player.y,
+      targetX: wx,
+      targetY: wy,
+      x: this.player.x,
+      y: this.player.y,
+      blastRadius: spec.radius || 2.75,
+      spin: 0,
+      life: flightDur,
+      maxLife: flightDur,
+    });
+
+    this._spawnFloatingText(this.player.x, this.player.y - 0.74, 'SUNFORGER!', '#ff9d3b', true);
+    this.hud.log('Wizbang hurls his attuned warhammer Sunforger spinning through the air!', 'combat');
+  }
+
+  _detonateSunforger(x, y, radius = 2.75) {
+    this.effects.push({
+      kind: 'brand_blast',
+      x,
+      y,
+      maxRadius: radius,
+      life: 0.52,
+      maxLife: 0.52,
+    });
+    for (let i = 0; i < 16; i++) {
+      const ang = (Math.PI * 2 * i) / 16 + (Math.random() - 0.5) * 0.25;
+      const spd = 1.2 + Math.random() * 2.2;
+      this.effects.push({
+        kind: 'fire_ember',
+        x: x + Math.cos(ang) * 0.3,
+        y: y + Math.sin(ang) * 0.3,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 0.6,
+        life: 0.42 + Math.random() * 0.3,
+        maxLife: 0.72,
+      });
+    }
+
+    let hits = 0;
+    for (const foe of this._getCombatTargets()) {
+      if (foe.dead) continue;
+      const dx = foe.x - x;
+      const dy = foe.y - y;
+      const dist = Math.hypot(dx, dy);
+      if (dist <= radius + (foe.radius || 0.25)) {
+        const roll = this.player.rollDamage();
+        const brandMult = foe.isBranded ? 1.25 : 1.0;
+        const dmg = Math.round((roll.amount * 1.75 + this.player.level * 2.6) * brandMult);
+        this._damageEnemy(foe, dmg, true, 'fire');
+        if (!foe.dead) {
+          if (foe.applyBurn) foe.applyBurn(4.0, Math.max(6, Math.round(5 + this.player.level * 1.5)));
+          if (foe.applyStagger) foe.applyStagger(0.65);
+          if (foe.knockback) foe.knockback(dx || 0.1, dy || 0.1, 1.35, this.map);
+        }
+        hits += 1;
+      }
+    }
+
+    this.camera.triggerShake(8.0, 0.22);
+    this._spawnFloatingText(x, y - 0.68, 'SUNFORGER BLAST!', '#ffae42', true);
+    this.hud.log(
+      hits > 0
+        ? `Sunforger detonates in a roaring fiery blast — scorching ${hits} construct(s) before snapping back to Wizbang!`
+        : 'Sunforger detonates in a fiery shockwave and snaps cleanly back to Wizbang’s belt!',
+      'combat'
+    );
+  }
+
+  castElementalInfusor() {
+    if (this.player.isIncapacitated || this.player.heroId !== 'wizbang') return;
+    if (!this._checkSpellUnlocked('elementalInfusor')) return;
+    if (this.player.getCooldown('infusorCooldown') > 0) return;
+
+    const spec = this.player.hero.abilities.elementalInfusor;
+    if (this.player.mp < spec.cost) {
+      this.hud.log(`Not enough power for ${spec.name}.`, 'danger');
+      return;
+    }
+
+    const dur = spec.duration || 8.5;
+    this.player.mp -= spec.cost;
+    this.player.setCooldown('infusorCooldown', spec.cooldown);
+    this.player.infusorTimer = dur;
+    this.player.castFlash = 0.28;
+
+    this.effects.push({
+      kind: 'jolt_ring',
+      x: this.player.x,
+      y: this.player.y,
+      maxRadius: 2.2,
+      life: 0.48,
+      maxLife: 0.48,
+    });
+    if (this.companion && !this.companion.dead) {
+      this.effects.push({
+        kind: 'electric_arc',
+        fromX: this.player.x,
+        fromY: this.player.y,
+        x: this.companion.x,
+        y: this.companion.y,
+        life: 0.34,
+        maxLife: 0.34,
+      });
+    }
+
+    this.camera.triggerShake(4.2, 0.12);
+    this._spawnFloatingText(this.player.x, this.player.y - 0.78, 'ELEMENTAL INFUSOR!', '#78dcff', true);
+    this.hud.log(
+      `Elemental Infusor Overdrive (${dur}s): Revolver fires +35% faster and every shot (plus K-9’s bites) chains crackling blue Arc Lightning!`,
+      'combat'
+    );
+  }
+
+  _triggerElectricArc(originTarget, baseDamage, alreadyHit = new Set()) {
+    if (!originTarget || !this.player || !this.player.hasElementalInfusor) return;
+    const spec = (this.player.hero.abilities && this.player.hero.abilities.elementalInfusor) || {};
+    const chainRange = spec.chainRange || 3.1;
+    const maxChains = spec.maxChains || 2;
+    alreadyHit.add(originTarget);
+
+    let prev = originTarget;
+    for (let step = 0; step < maxChains; step++) {
+      let best = null;
+      let bestD = Infinity;
+      for (const foe of this._getCombatTargets()) {
+        if (foe.dead || alreadyHit.has(foe)) continue;
+        const d = Math.hypot(foe.x - prev.x, foe.y - prev.y);
+        if (d <= chainRange && d < bestD) {
+          bestD = d;
+          best = foe;
+        }
+      }
+      if (!best) break;
+      alreadyHit.add(best);
+      const chainDmg = Math.max(5, Math.round(baseDamage * (step === 0 ? 0.58 : 0.44)));
+      this._damageEnemy(best, chainDmg, false, 'thunder');
+      if (!best.dead && best.applyStagger) {
+        best.applyStagger(0.22);
+      }
+      this.effects.push({
+        kind: 'electric_arc',
+        fromX: prev.x,
+        fromY: prev.y,
+        x: best.x,
+        y: best.y,
+        life: 0.34,
+        maxLife: 0.34,
+      });
+      prev = best;
+    }
   }
 
   _relocateOutOfObstacle() {
@@ -4717,15 +5218,15 @@ export class Game {
         maxLife: 0.36,
       });
     } else if (spec.bullet) {
-      // Crisp brass muzzle flash on Repeating Shot Revolver
+      // Animated yellow muzzle flash & gunsmoke at Repeating Shot Revolver barrel
       this.effects.push({
-        kind: 'impact',
+        kind: 'muzzle_flash',
         x: startX,
         y: startY,
-        color: '#ffce66',
-        smoky: false,
-        life: 0.11,
-        maxLife: 0.11,
+        angle,
+        scale: this.player.hasElementalInfusor ? 1.25 : 1.0,
+        life: 0.2,
+        maxLife: 0.2,
       });
     } else if (spec.thornWhip) {
       // Animated green Vine Whip lash stretching toward cursor / target
@@ -4859,19 +5360,23 @@ export class Game {
       }
     }
 
-    const cdScale = this.player.hasMetamagic
-      ? 0.75
-      : this.player.isTinyWildShaped
-        ? 0.72
-        : this.player.isMounted || this.player.isFireElemental || this.player.isAirElemental
-          ? 0.8
-          : this.player.isWaterElemental
-            ? 0.9
-            : this.player.isConstrictorSnake
-              ? 0.94
-              : this.player.isEarthElemental
-                ? 1.08
-                : 1.0;
+    const cdScale = this.player.hasElementalInfusor
+      ? this.player.isMounted
+        ? 0.58
+        : 0.65
+      : this.player.hasMetamagic
+        ? 0.75
+        : this.player.isTinyWildShaped
+          ? 0.72
+          : this.player.isMounted || this.player.isFireElemental || this.player.isAirElemental
+            ? 0.8
+            : this.player.isWaterElemental
+              ? 0.9
+              : this.player.isConstrictorSnake
+                ? 0.94
+                : this.player.isEarthElemental
+                  ? 1.08
+                  : 1.0;
     this.player.attackCooldown = this.player.attackCooldownMax * cdScale;
     this.player.facingAngle = angle;
     this.player.castFlash = 0.16;
@@ -5446,8 +5951,12 @@ export class Game {
           this._getCombatTargets(),
           this.map,
           (k9, target, baseDmg, crit) => {
-            const dmg = target.isBranded ? Math.round(baseDmg * 1.25) : baseDmg;
-            this._damageEnemy(target, dmg, crit, 'force');
+            const infusorMult = this.player.hasElementalInfusor ? 1.2 : 1.0;
+            const dmg = Math.round((target.isBranded ? baseDmg * 1.25 : baseDmg) * infusorMult);
+            this._damageEnemy(target, dmg, crit, this.player.hasElementalInfusor ? 'thunder' : 'force');
+            if (this.player.hasElementalInfusor) {
+              this._triggerElectricArc(target, dmg);
+            }
             this.effects.push({
               kind: 'impact',
               x: target.x,
@@ -5894,6 +6403,21 @@ export class Game {
               this._spawnFloatingText(this.player.x, this.player.y - 1.08, 'FIRE SHIELD!', '#ff9638', false);
             }
 
+            if (result.aegisDeflected && attacker && !attacker.dead) {
+              attacker.knockback(attacker.x - this.player.x, attacker.y - this.player.y, 0.9, this.map);
+              if (attacker.applyStagger) attacker.applyStagger(0.3);
+              this.effects.push({
+                kind: 'impact',
+                x: attacker.x,
+                y: attacker.y,
+                color: '#72e6ff',
+                smoky: false,
+                life: 0.24,
+                maxLife: 0.24,
+              });
+              this._spawnFloatingText(this.player.x, this.player.y - 1.04, 'AEGIS SHIELD!', '#84ecff', false);
+            }
+
             if (result.tempAbsorbed > 0 && result.taken === 0) {
               this.camera.triggerShake(2.2, 0.08);
               this._spawnFloatingText(
@@ -6026,6 +6550,25 @@ export class Game {
       } else if (fx.kind === 'enervation_beam' && fx.target && !fx.target.dead) {
         fx.x = fx.target.x;
         fx.y = fx.target.y;
+      } else if (fx.kind === 'sunforger_hammer') {
+        fx.spin = (fx.spin || 0) + simDt * 24;
+        const p = 1 - Math.max(0, fx.life) / Math.max(0.01, fx.maxLife);
+        if (fx.phase === 'outbound') {
+          fx.x = fx.fromX + (fx.targetX - fx.fromX) * p;
+          fx.y = fx.fromY + (fx.targetY - fx.fromY) * p;
+          if (fx.life <= 0) {
+            this._detonateSunforger(fx.targetX, fx.targetY, fx.blastRadius || 2.75);
+            fx.phase = 'return';
+            fx.fromX = fx.targetX;
+            fx.fromY = fx.targetY;
+            fx.maxLife = 0.24;
+            fx.life = 0.24;
+            continue;
+          }
+        } else {
+          fx.x = fx.fromX + (this.player.x - fx.fromX) * p;
+          fx.y = fx.fromY + (this.player.y - fx.fromY) * p;
+        }
       }
       if (fx.life <= 0) this.effects.splice(i, 1);
     }
@@ -6136,11 +6679,24 @@ export class Game {
         if (Math.hypot(enemy.x - p.x, enemy.y - p.y) <= enemy.radius + 0.24) {
           if (p.brandingBlast) {
             this._detonateBrandingShot(enemy.x, enemy.y, p.damage, p.splashRadius || 1.85, enemy);
+            if (this.player.hasElementalInfusor) {
+              this._triggerElectricArc(enemy, p.damage);
+            }
           } else {
             const finalDmg =
               p.bullet && enemy.isBranded ? Math.round(p.damage * 1.25) : p.damage;
-            const dmgType = p.appliesMindSliver ? 'psychic' : p.thornWhip ? 'nature' : 'default';
+            const infusedBullet = p.bullet && this.player.hasElementalInfusor;
+            const dmgType = p.appliesMindSliver
+              ? 'psychic'
+              : p.thornWhip
+                ? 'nature'
+                : infusedBullet
+                  ? 'thunder'
+                  : 'default';
             this._damageEnemy(enemy, finalDmg, p.crit, dmgType);
+            if (infusedBullet) {
+              this._triggerElectricArc(enemy, finalDmg);
+            }
             if (p.thornWhip && !enemy.dead && enemy.applyEntangle) {
               enemy.applyEntangle(1.05, 0.55);
             }
