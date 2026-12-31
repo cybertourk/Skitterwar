@@ -945,7 +945,10 @@ export class HUD {
       }
     } else if (this.el.familiarPanel && player.hero && player.hero.utility) {
       const utilSpec = player.hero.utility;
-      const isCraft = utilSpec.kind === 'camp_cook' || utilSpec.kind === 'field_alchemy';
+      const isCraft =
+        utilSpec.kind === 'camp_cook' ||
+        utilSpec.kind === 'field_alchemy' ||
+        utilSpec.kind === 'goodberry_forage';
       const crafting = Boolean(isCraft && craftChannel);
       const remSec = crafting ? Math.max(0, Math.ceil(craftChannel.duration - craftChannel.elapsed)) : 0;
       const cdSec = !crafting && familiarCooldown > 0.05 ? Math.ceil(familiarCooldown) : 0;
@@ -961,7 +964,9 @@ export class HUD {
               ? 'Brewing HP'
               : craftChannel.recipe === 'mp_potion'
                 ? 'Brewing MP'
-                : 'Cooking';
+                : craftChannel.recipe === 'goodberry'
+                  ? 'Foraging'
+                  : 'Cooking';
           this.el.familiarLabel.textContent = `${shortTitle} · ${remSec}s`;
           this.el.familiarSub.textContent = 'Q or Move to cancel';
           this.el.familiarBarTrack.classList.remove('hidden');
@@ -971,12 +976,21 @@ export class HUD {
           const cdFmt =
             cdSec >= 60 ? `${Math.floor(cdSec / 60)}:${String(cdSec % 60).padStart(2, '0')}` : `${cdSec}s`;
           this.el.familiarLabel.textContent = `${utilSpec.buttonLabel || utilSpec.name} (${cdFmt})`;
-          this.el.familiarSub.textContent = utilSpec.kind === 'field_alchemy' ? 'Cooling alembics…' : 'Resting hearth…';
+          this.el.familiarSub.textContent =
+            utilSpec.kind === 'field_alchemy'
+              ? 'Cooling alembics…'
+              : utilSpec.kind === 'goodberry_forage'
+                ? 'Re-sprouting herbs…'
+                : 'Resting hearth…';
           this.el.familiarBarTrack.classList.add('hidden');
         } else {
           this.el.familiarLabel.textContent = utilSpec.buttonLabel || utilSpec.name;
           this.el.familiarSub.textContent =
-            utilSpec.kind === 'field_alchemy' ? '20s · HP or MP Vial' : '20s · +1 Ration';
+            utilSpec.kind === 'field_alchemy'
+              ? '20s · HP or MP Vial'
+              : utilSpec.kind === 'goodberry_forage'
+                ? '15s · Heal 40% HP'
+                : '20s · +1 Ration';
           this.el.familiarBarTrack.classList.add('hidden');
         }
       }

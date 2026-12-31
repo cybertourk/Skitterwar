@@ -60,7 +60,8 @@ export class Game {
     this.companion = null; // Active combat companion (Steel Defender K-9 for Wizbang)
     this.aberration = null; // Active Summon Aberration manifestation (The Brute / Chaos / Sadness for Corval)
     this.summons = []; // Multi-unit conjured allies (e.g., Solana's Conjure Animals Deinonychus pack)
-    this.groundZones = []; // Persistent ground spells (Entangle vines, Hunger of Hadar void spheres)
+    this.groundZones = []; // Persistent ground spells (Entangle vines, Hunger of Hadar void spheres, Wildfire zones)
+    this.pendingRays = []; // Queued rapid-fire Scorching Ray beams
     this.familiar = null; // Active non-combat familiar (e.g., Corval's cat Ash)
     this.familiarCooldown = 0; // Shared cooldown for Q non-combat familiar / hero utility
     this.craftChannel = null; // Active out-of-combat cooking / alchemy station channel
@@ -210,6 +211,7 @@ export class Game {
     this.aberration = null;
     this.summons = [];
     this.groundZones = [];
+    this.pendingRays = [];
     this.familiar = null;
     this.familiarCooldown = 0;
     this.craftChannel = null;
@@ -309,6 +311,7 @@ export class Game {
     this.projectiles = [];
     this.effects = [];
     this.groundZones = [];
+    this.pendingRays = [];
     this.floatingTexts = [];
     this.orrinNpc = null;
     this.companion = null;
@@ -1076,15 +1079,18 @@ export class Game {
     this.player.path = [];
 
     const isAlchemy = spec.kind === 'field_alchemy';
+    const isGoodberry = spec.kind === 'goodberry_forage';
     const label =
       recipe === 'hp_potion'
         ? 'Brewing Crimson Health Vial'
         : recipe === 'mp_potion'
           ? 'Brewing Sapphire Power Vial'
-          : 'Cooking Travel Ration';
+          : recipe === 'goodberry'
+            ? 'Cultivating Goodberries'
+            : 'Cooking Travel Ration';
 
-    const duration = spec.channelDuration || 20.0;
-    const cooldown = spec.cooldown || (isAlchemy ? 210.0 : 240.0);
+    const duration = spec.channelDuration || (isGoodberry ? 15.0 : 20.0);
+    const cooldown = spec.cooldown || (isGoodberry ? 180.0 : isAlchemy ? 210.0 : 240.0);
 
     this.craftChannel = {
       kind: spec.kind,
@@ -1095,6 +1101,7 @@ export class Game {
       elapsed: 0,
       duration,
       cooldown,
+      healPct: spec.healPct || 0.4,
       particleTimer: 0,
     };
 
@@ -1109,14 +1116,16 @@ export class Game {
     this._spawnFloatingText(
       spot.x,
       spot.y - 0.72,
-      isAlchemy ? 'WORKBENCH SET!' : 'CAMPFIRE LIT!',
-      isAlchemy ? '#8be8ff' : '#ffd078',
+      isAlchemy ? 'WORKBENCH SET!' : isGoodberry ? 'HERBS SPROUTING!' : 'CAMPFIRE LIT!',
+      isAlchemy ? '#8be8ff' : isGoodberry ? '#94f29e' : '#ffd078',
       true
     );
     this.hud.log(
       isAlchemy
         ? `Field Alchemy: Wizbang unfolds his portable Alchemist Workbench — ${label.toLowerCase()} (${Math.round(duration)}s). Stand still until finished (moving or pressing Q cancels with no cooldown).`
-        : `Campfire Cooking: Solana pitches her wooden tripod and stew pot — ${label.toLowerCase()} (${Math.round(duration)}s). Stand still until finished (moving or pressing Q cancels with no cooldown).`,
+        : isGoodberry
+          ? `Goodberry Poultice: Crimson Rose kneels to cultivate fresh Goodberries (${Math.round(duration)}s — restores 40% HP out of combat). Stand still until finished (moving or pressing Q cancels with no cooldown).`
+          : `Campfire Cooking: Solana pitches her wooden tripod and stew pot — ${label.toLowerCase()} (${Math.round(duration)}s). Stand still until finished (moving or pressing Q cancels with no cooldown).`,
       'system'
     );
   }
@@ -1124,6 +1133,7 @@ export class Game {
   _cancelCraftChannel(reason = '') {
     if (!this.craftChannel) return;
     const wasAlchemy = this.craftChannel.kind === 'field_alchemy';
+    const wasGoodberry = this.craftChannel.kind === 'goodberry_forage';
     const sx = this.craftChannel.x;
     const sy = this.craftChannel.y;
     this.craftChannel = null;
@@ -1141,7 +1151,9 @@ export class Game {
       this.hud.log(
         wasAlchemy
           ? `Wizbang quickly packs away his Alchemist Workbench (${reason.toLowerCase()} — cooldown refunded).`
-          : `Solana douses the campfire and packs her stew pot (${reason.toLowerCase()} — cooldown refunded).`,
+          : wasGoodberry
+            ? `Crimson Rose tucks away their Herbalism Kit (${reason.toLowerCase()} — cooldown refunded).`
+            : `Solana douses the campfire and packs her stew pot (${reason.toLowerCase()} — cooldown refunded).`,
         'default'
       );
     }
@@ -1174,6 +1186,17 @@ export class Game {
           life: 0.55,
           maxLife: 0.55,
         });
+      } else if (craft.kind === 'goodberry_forage') {
+        // Rising emerald-and-crimson herbalism motes
+        this.effects.push({
+          kind: 'impact',
+          x: craft.x + (Math.random() - 0.5) * 0.65,
+          y: craft.y + (Math.random() - 0.5) * 0.4,
+          color: Math.random() < 0.5 ? '#7ef28e' : '#ff687c',
+          smoky: false,
+          life: 0.32,
+          maxLife: 0.32,
+        });
       } else {
         // Bubbling crimson or sapphire alchemical motes above the glassware
         this.effects.push({
@@ -1189,7 +1212,7 @@ export class Game {
     }
 
     if (craft.elapsed >= craft.duration) {
-      const { kind, recipe, x, y, cooldown } = craft;
+      const { kind, recipe, x, y, cooldown, healPct } = craft;
       this.craftChannel = null;
       this.familiarCooldown = cooldown;
 
@@ -1207,6 +1230,27 @@ export class Game {
         this._spawnFloatingText(this.player.x, this.player.y - 0.78, '+1 TRAVEL RATION!', '#f8d878', true);
         this.hud.log(
           `Campfire Cooking complete! Solana packs a fresh Travel Ration (+1 Ration · ${this.player.rations} total).`,
+          'loot'
+        );
+      } else if (recipe === 'goodberry') {
+        const healAmt = Math.max(12, Math.round(this.player.maxHp * (healPct || 0.4)));
+        const beforeHp = this.player.hp;
+        this.player.hp = Math.min(this.player.maxHp, this.player.hp + healAmt);
+        const restored = Math.round(this.player.hp - beforeHp);
+        if (this.aberration && !this.aberration.dead && this.aberration.form === 'sparky') {
+          this.aberration.heal(Math.round(this.aberration.maxHp * 0.4));
+        }
+        this._spawnFloatingText(
+          this.player.x,
+          this.player.y - 0.78,
+          restored > 0 ? `+${restored} HP (GOODBERRY)` : 'GOODBERRY FULL!',
+          '#8cf59a',
+          true
+        );
+        this.hud.log(
+          restored > 0
+            ? `Goodberry Poultice complete! Crimson Rose eats the fresh berries, restoring +${restored} HP without spending a Health Vial or Ration.`
+            : 'Goodberry Poultice complete! Crimson Rose was already at full health.',
           'loot'
         );
       } else if (recipe === 'hp_potion') {
@@ -1241,7 +1285,7 @@ export class Game {
         this.player.x,
         this.player.y - 0.58,
         `${spec.name} (${this._formatCooldown(this.familiarCooldown)})`,
-        spec.kind === 'field_alchemy' ? '#8be6ff' : '#f2c978',
+        spec.kind === 'field_alchemy' ? '#8be6ff' : spec.kind === 'goodberry_forage' ? '#8cf59a' : '#f2c978',
         false
       );
       return;
@@ -1258,6 +1302,16 @@ export class Game {
 
     if (spec.kind === 'camp_cook') {
       this._startCraftChannel(spec, 'ration');
+      return;
+    }
+
+    if (spec.kind === 'goodberry_forage') {
+      if (this.player.hp >= this.player.maxHp - 0.5) {
+        this._spawnFloatingText(this.player.x, this.player.y - 0.62, 'FULL HEALTH', '#8cf59a', false);
+        this.hud.log('Crimson Rose is already at full health — save Goodberry Poultice for after a scrap!', 'default');
+        return;
+      }
+      this._startCraftChannel(spec, 'goodberry');
       return;
     }
 
@@ -1512,6 +1566,16 @@ export class Game {
       moonbeam: () => this.castMoonbeam(),
       fireShield: () => this.castFireShield(),
       iceStorm: () => this.castIceStorm(),
+      summonSparky: () => this.castSummonSparky(),
+      burningHands: () => this.castBurningHands(),
+      scorchingRay: () => this.castScorchingRay(),
+      fieryTeleport: () => this.castFieryTeleport(),
+      healingSpirit: () => this.castHealingSpirit(),
+      flamingSphere: () => this.castFlamingSphere(),
+      wallOfFire: () => this.castWallOfFire(),
+      faerieFire: () => this.castFaerieFire(),
+      cauterizingFlames: () => this.castCauterizingFlames(),
+      flameStrike: () => this.castFlameStrike(),
     };
     const fn = handlers[abilityId];
     if (fn) {
@@ -3415,6 +3479,762 @@ export class Game {
     this._spawnFloatingText(wx, wy - 0.65, 'ICE STORM!', '#8ce8ff', true);
     this.hud.log(
       `Ice Storm pounds the chamber with rock-hard hail (${hits} struck) and leaves a freezing sleet vortex (${dur}s, -58% speed)!`,
+      'combat'
+    );
+  }
+
+  // ===== Crimson Rose (Circle of Wildfire Druid) Helpers & 10-Slot Kit =====
+
+  _isSparkyActive() {
+    return Boolean(this.aberration && !this.aberration.dead && this.aberration.form === 'sparky');
+  }
+
+  _getCrimsonFireMult() {
+    // Elemental Adept (Fire) raised floor (+12%) + Enhanced Bond (+20% while Sparky is active)
+    return 1.12 * (this._isSparkyActive() ? 1.2 : 1.0);
+  }
+
+  _getCrimsonHealMult() {
+    // Moon Sickle (+1) healing boost (+15%) + Enhanced Bond (+20% while Sparky is active)
+    return 1.15 * (this._isSparkyActive() ? 1.2 : 1.0);
+  }
+
+  _spawnWildfireEmbers(x, y, count = 8, speedMax = 2.2) {
+    for (let i = 0; i < count; i++) {
+      if (this.effects.length >= 210) break;
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 0.45 + Math.random() * speedMax;
+      this.effects.push({
+        kind: 'fire_ember',
+        x: x + (Math.random() - 0.5) * 0.25,
+        y: y + (Math.random() - 0.5) * 0.25,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 0.35,
+        life: 0.36 + Math.random() * 0.26,
+        maxLife: 0.62,
+      });
+    }
+  }
+
+  castSummonSparky() {
+    if (this.player.isIncapacitated || this.player.heroId !== 'crimson') return;
+    if (!this._checkSpellUnlocked('summonSparky')) return;
+    if (this.player.getCooldown('summonSparkyCooldown') > 0) return;
+
+    const spec = this.player.hero.abilities.summonSparky;
+    if (this.player.mp < spec.cost) {
+      this.hud.log('Not enough mana to summon Sparky.', 'danger');
+      return;
+    }
+
+    this.beginTacticalGroundCast({
+      abilityId: 'summonSparky',
+      title: 'Summon Sparky (Wildfire Spirit)',
+      subtitle: 'Left-Click to call Sparky in a fiery 10-ft burst (+Enhanced Bond) · Right-Click / Esc to Cancel',
+      range: spec.range || 5.5,
+      radius: spec.burstRadius || 2.35,
+      color: 'rgba(255, 148, 56, 0.96)',
+      fillColor: 'rgba(240, 88, 28, 0.26)',
+      requireOpenFloor: true,
+      onConfirm: (wx, wy) => this._executeSummonSparkyAt(wx, wy),
+    });
+  }
+
+  _executeSummonSparkyAt(wx, wy) {
+    const spec = this.player.hero.abilities.summonSparky;
+    if (this.player.mp < spec.cost) return;
+
+    this.player.mp -= spec.cost;
+    this.player.setCooldown('summonSparkyCooldown', spec.cooldown);
+    this.player.facingAngle = Math.atan2(wy - this.player.y, wx - this.player.x);
+    this.player.castFlash = 0.28;
+
+    const dur = spec.duration || 45.0;
+    const radius = spec.burstRadius || 2.35;
+
+    this.aberration = new AberrationSummon(wx, wy, 'sparky', this.player.level, dur);
+    this.aberration.facingAngle = this.player.facingAngle;
+
+    // 10-ft fiery eruption when Sparky manifests
+    const fireMult = this._getCrimsonFireMult();
+    let hits = 0;
+    for (const foe of this._getCombatTargets()) {
+      if (foe.dead) continue;
+      const dx = foe.x - wx;
+      const dy = foe.y - wy;
+      if (Math.hypot(dx, dy) <= radius + (foe.radius || 0.25)) {
+        const roll = this.player.rollDamage();
+        const dmg = Math.round((roll.amount * 1.1 + this.player.level * 2.0) * fireMult);
+        this._damageEnemy(foe, dmg, roll.crit, 'fire');
+        if (!foe.dead) {
+          if (foe.knockback) foe.knockback(dx, dy, 0.9, this.map);
+          if (foe.applyBurn) foe.applyBurn(3.0, Math.max(4, Math.round(3 + this.player.level * 0.9)));
+        }
+        hits += 1;
+      }
+    }
+
+    this.effects.push({
+      kind: 'fiery_teleport_ring',
+      x: wx,
+      y: wy,
+      maxRadius: radius,
+      life: 0.48,
+      maxLife: 0.48,
+    });
+    this._spawnWildfireEmbers(wx, wy, 14, 2.6);
+    this.camera.triggerShake(5.5, 0.16);
+    this._spawnFloatingText(wx, wy - 0.78, 'SPARKY!', '#ffb048', true);
+    this.hud.log(
+      `Summon Wildfire Spirit! Sparky erupts in a burst of flame (${hits} scorched) and hovers into battle (${dur}s — Enhanced Bond active: +20% fire & healing)!`,
+      'combat'
+    );
+  }
+
+  castBurningHands() {
+    if (this.player.isIncapacitated || this.player.heroId !== 'crimson') return;
+    if (!this._checkSpellUnlocked('burningHands')) return;
+    if (this.player.getCooldown('burningHandsCooldown') > 0) return;
+
+    const spec = this.player.hero.abilities.burningHands;
+    if (this.player.mp < spec.cost) {
+      this.hud.log('Not enough mana to cast Burning Hands.', 'danger');
+      return;
+    }
+
+    const aim = this._getCursorAim();
+    const angle = aim.angle;
+    this.player.mp -= spec.cost;
+    this.player.setCooldown('burningHandsCooldown', spec.cooldown);
+    this.player.facingAngle = angle;
+    this.player.castFlash = 0.24;
+
+    const range = spec.range || 3.45;
+    const coneAngle = spec.coneAngle || 1.12;
+    const halfCone = coneAngle * 0.5;
+    const fireMult = this._getCrimsonFireMult();
+
+    let hits = 0;
+    for (const foe of this._getCombatTargets()) {
+      if (foe.dead) continue;
+      const dx = foe.x - this.player.x;
+      const dy = foe.y - this.player.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > range + (foe.radius || 0.25)) continue;
+      const toFoe = Math.atan2(dy, dx);
+      let diff = toFoe - angle;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      if (Math.abs(diff) > halfCone) continue;
+      if (!hasWorldLineOfSight(this.map, this.player.x, this.player.y, foe.x, foe.y)) continue;
+
+      const roll = this.player.rollDamage();
+      const dmg = Math.round((roll.amount * 1.28 + this.player.level * 1.8) * fireMult);
+      this._damageEnemy(foe, dmg, roll.crit, 'fire');
+      if (!foe.dead && foe.applyBurn) {
+        foe.applyBurn(3.2, Math.max(4, Math.round(3 + this.player.level * 0.9)));
+      }
+      hits += 1;
+    }
+
+    this.effects.push({
+      kind: 'burning_hands_cone',
+      x: this.player.x + Math.cos(angle) * 0.35,
+      y: this.player.y + Math.sin(angle) * 0.35,
+      angle,
+      range,
+      coneAngle,
+      life: 0.38,
+      maxLife: 0.38,
+    });
+    this._spawnWildfireEmbers(
+      this.player.x + Math.cos(angle) * 1.2,
+      this.player.y + Math.sin(angle) * 1.2,
+      9,
+      2.2
+    );
+    this.camera.triggerShake(4.2, 0.12);
+    this._spawnFloatingText(this.player.x, this.player.y - 0.72, 'BURNING HANDS!', '#ff9238', true);
+    this.hud.log(
+      hits > 0
+        ? `Burning Hands sweeps a roaring fan of flame across ${hits} target${hits > 1 ? 's' : ''}!`
+        : 'Burning Hands erupts in a scorching fan of flame!',
+      'combat'
+    );
+  }
+
+  castScorchingRay() {
+    if (this.player.isIncapacitated || this.player.heroId !== 'crimson') return;
+    if (!this._checkSpellUnlocked('scorchingRay')) return;
+    if (this.player.getCooldown('scorchingRayCooldown') > 0) return;
+
+    const spec = this.player.hero.abilities.scorchingRay;
+    if (this.player.mp < spec.cost) {
+      this.hud.log('Not enough mana to cast Scorching Ray.', 'danger');
+      return;
+    }
+
+    const rayCount = (spec.baseRays || 3) + (this.player.level >= 5 ? 1 : 0) + (this.player.level >= 8 ? 1 : 0);
+    this.beginTacticalTargetCast({
+      abilityId: 'scorchingRay',
+      title: `Scorching Ray (${rayCount} Beams)`,
+      subtitle: `Left-Click a Construct or Nest to blast with ${rayCount} rapid fire rays · Right-Click / Esc to Cancel`,
+      range: spec.range || 7.4,
+      color: 'rgba(255, 134, 48, 0.96)',
+      fillColor: 'rgba(242, 86, 28, 0.24)',
+      onConfirm: (target) => this._executeScorchingRay(target, rayCount),
+    });
+  }
+
+  _executeScorchingRay(target, rayCount = 3) {
+    const spec = this.player.hero.abilities.scorchingRay;
+    if (!target || target.dead || this.player.mp < spec.cost) return;
+
+    this.player.mp -= spec.cost;
+    this.player.setCooldown('scorchingRayCooldown', spec.cooldown);
+    this.player.facingAngle = Math.atan2(target.y - this.player.y, target.x - this.player.x);
+    this.player.castFlash = 0.28;
+
+    // Fire the first ray immediately and queue the rest at crisp 0.11s intervals
+    this._fireSingleScorchingRay(target, 0);
+    for (let r = 1; r < rayCount; r++) {
+      this.pendingRays.push({
+        delay: r * 0.11,
+        target,
+        rayIndex: r,
+        range: spec.range || 7.4,
+      });
+    }
+
+    this._spawnFloatingText(this.player.x, this.player.y - 0.78, `SCORCHING RAY ×${rayCount}!`, '#ff9c3b', true);
+    this.hud.log(
+      `Scorching Ray unleashes ${rayCount} searing beams of wildfire at ${target.name}!`,
+      'combat'
+    );
+  }
+
+  _fireSingleScorchingRay(preferredTarget, rayIndex = 0, maxRange = 7.4) {
+    let target = preferredTarget;
+    if (!target || target.dead || !hasWorldLineOfSight(this.map, this.player.x, this.player.y, target.x, target.y)) {
+      // Auto-redirect remaining rays to the closest visible construct or nest
+      let best = null;
+      let bestDist = maxRange + 1.2;
+      for (const foe of this._getCombatTargets()) {
+        if (foe.dead) continue;
+        const d = Math.hypot(foe.x - this.player.x, foe.y - this.player.y);
+        if (d < bestDist && hasWorldLineOfSight(this.map, this.player.x, this.player.y, foe.x, foe.y)) {
+          bestDist = d;
+          best = foe;
+        }
+      }
+      target = best;
+    }
+    if (!target || target.dead) return;
+
+    this.player.facingAngle = Math.atan2(target.y - this.player.y, target.x - this.player.x);
+    this.player.castFlash = 0.16;
+
+    const fireMult = this._getCrimsonFireMult();
+    const roll = this.player.rollDamage();
+    const dmg = Math.round((roll.amount * 0.88 + this.player.level * 1.15) * fireMult);
+    this._damageEnemy(target, dmg, roll.crit, 'fire');
+    if (!target.dead && target.applyBurn) {
+      target.applyBurn(3.5, Math.max(4, Math.round(3 + this.player.level * 0.85)));
+    }
+
+    // Slight hand-offset alternation so rapid beams look lively and distinct
+    const ang = Math.atan2(target.y - this.player.y, target.x - this.player.x);
+    const side = rayIndex % 2 === 0 ? 1 : -1;
+    const fromX = this.player.x + Math.cos(ang) * 0.35 - Math.sin(ang) * 0.16 * side;
+    const fromY = this.player.y + Math.sin(ang) * 0.35 + Math.cos(ang) * 0.16 * side;
+
+    this.effects.push({
+      kind: 'scorching_ray_beam',
+      fromX,
+      fromY,
+      x: target.x,
+      y: target.y,
+      life: 0.28,
+      maxLife: 0.28,
+    });
+    this._spawnWildfireEmbers(target.x, target.y, 4, 1.8);
+    this.camera.triggerShake(2.4, 0.06);
+  }
+
+  castFieryTeleport() {
+    if (this.player.isIncapacitated || this.player.heroId !== 'crimson') return;
+    if (!this._checkSpellUnlocked('fieryTeleport')) return;
+    if (this.player.getCooldown('fieryTeleportCooldown') > 0) return;
+
+    const spec = this.player.hero.abilities.fieryTeleport;
+    if (this.player.mp < spec.cost) {
+      this.hud.log('Not enough mana for Fiery Teleportation.', 'danger');
+      return;
+    }
+
+    this.beginTacticalGroundCast({
+      abilityId: 'fieryTeleport',
+      title: 'Fiery Teleportation',
+      subtitle: 'Left-Click a visible floor tile to blink there & blast foes left behind · Right-Click / Esc to Cancel',
+      range: spec.range || 5.2,
+      radius: 0.65,
+      color: 'rgba(255, 162, 68, 0.96)',
+      fillColor: 'rgba(246, 98, 34, 0.24)',
+      requireOpenFloor: true,
+      onConfirm: (wx, wy) => this._executeFieryTeleportAt(wx, wy),
+    });
+  }
+
+  _executeFieryTeleportAt(wx, wy) {
+    const spec = this.player.hero.abilities.fieryTeleport;
+    if (this.player.mp < spec.cost) return;
+
+    const originX = this.player.x;
+    const originY = this.player.y;
+    const radius = spec.burstRadius || 2.35;
+
+    this.player.mp -= spec.cost;
+    this.player.setCooldown('fieryTeleportCooldown', spec.cooldown);
+    this.player.grappleTimer = 0;
+    this.player.invulnTimer = Math.max(this.player.invulnTimer, 0.3);
+    this.player.path = [];
+
+    // Detonate wildfire ring at departure point
+    const fireMult = this._getCrimsonFireMult();
+    let hits = 0;
+    for (const foe of this._getCombatTargets()) {
+      if (foe.dead) continue;
+      const dx = foe.x - originX;
+      const dy = foe.y - originY;
+      if (Math.hypot(dx, dy) <= radius + (foe.radius || 0.25)) {
+        const roll = this.player.rollDamage();
+        const dmg = Math.round((roll.amount * 1.15 + this.player.level * 1.9) * fireMult);
+        this._damageEnemy(foe, dmg, roll.crit, 'fire');
+        if (!foe.dead) {
+          if (foe.knockback) foe.knockback(dx, dy, 1.0, this.map);
+          if (foe.applyBurn) foe.applyBurn(3.2, Math.max(4, Math.round(3 + this.player.level * 0.9)));
+        }
+        hits += 1;
+      }
+    }
+
+    this.player.x = wx;
+    this.player.y = wy;
+    this.player.facingAngle = Math.atan2(wy - originY, wx - originX);
+    this.player.castFlash = 0.24;
+
+    // Bring Sparky along in the fiery blink!
+    if (this._isSparkyActive()) {
+      const ang = this.player.facingAngle + Math.PI * 0.75;
+      const sx = wx + Math.cos(ang) * 0.75;
+      const sy = wy + Math.sin(ang) * 0.75;
+      this.aberration.x = this.map.collidesWithStructure && this.map.collidesWithStructure(sx, sy, 0.25) ? wx : sx;
+      this.aberration.y = this.map.collidesWithStructure && this.map.collidesWithStructure(sx, sy, 0.25) ? wy : sy;
+      this.aberration.path = [];
+    }
+
+    this.effects.push({
+      kind: 'fiery_teleport_ring',
+      x: originX,
+      y: originY,
+      maxRadius: radius,
+      life: 0.45,
+      maxLife: 0.45,
+    });
+    this.effects.push({
+      kind: 'fiery_teleport_ring',
+      x: wx,
+      y: wy,
+      maxRadius: 1.25,
+      life: 0.34,
+      maxLife: 0.34,
+    });
+    this._spawnWildfireEmbers(originX, originY, 12, 2.5);
+    this._spawnWildfireEmbers(wx, wy, 8, 1.8);
+    this.camera.triggerShake(4.8, 0.14);
+    this._spawnFloatingText(wx, wy - 0.75, 'FIERY TELEPORT!', '#ffb24c', true);
+    this.hud.log(
+      `Fiery Teleportation blinks Crimson Rose across the chamber in a burst of flame (${hits} scorched behind them)!`,
+      'combat'
+    );
+    this._updateVisibility();
+  }
+
+  castHealingSpirit() {
+    if (this.player.isIncapacitated || this.player.heroId !== 'crimson') return;
+    if (!this._checkSpellUnlocked('healingSpirit')) return;
+    if (this.player.getCooldown('healingSpiritCooldown') > 0) return;
+
+    const spec = this.player.hero.abilities.healingSpirit;
+    if (this.player.mp < spec.cost) {
+      this.hud.log('Not enough mana to conjure Healing Spirit.', 'danger');
+      return;
+    }
+
+    this.beginTacticalGroundCast({
+      abilityId: 'healingSpirit',
+      title: 'Healing Spirit',
+      subtitle: 'Left-Click to conjure a restorative spirit zone (8.5s) · Right-Click / Esc to Cancel',
+      range: spec.range || 5.4,
+      radius: spec.radius || 2.15,
+      color: 'rgba(128, 244, 152, 0.96)',
+      fillColor: 'rgba(54, 178, 96, 0.24)',
+      requireOpenFloor: false,
+      onConfirm: (wx, wy) => this._executeHealingSpiritAt(wx, wy),
+    });
+  }
+
+  _executeHealingSpiritAt(wx, wy) {
+    const spec = this.player.hero.abilities.healingSpirit;
+    if (this.player.mp < spec.cost) return;
+
+    this.player.mp -= spec.cost;
+    this.player.setCooldown('healingSpiritCooldown', spec.cooldown);
+    this.player.facingAngle = Math.atan2(wy - this.player.y, wx - this.player.x);
+    this.player.castFlash = 0.24;
+
+    const dur = spec.duration || 8.5;
+    const radius = spec.radius || 2.15;
+    const healBase = Math.round((8 + this.player.level * 2.2) * this._getCrimsonHealMult());
+
+    this.groundZones.push({
+      kind: 'healing_spirit',
+      x: wx,
+      y: wy,
+      radius,
+      life: dur,
+      maxLife: dur,
+      tickTimer: 0.15,
+      tickInterval: spec.tickInterval || 1.1,
+      healAmount: healBase,
+      tickDamage: 0,
+    });
+
+    this.effects.push({
+      kind: 'rest_glow',
+      x: wx,
+      y: wy,
+      maxRadius: radius,
+      life: 0.5,
+      maxLife: 0.5,
+    });
+    this._spawnFloatingText(wx, wy - 0.72, 'HEALING SPIRIT!', '#92f8a4', true);
+    this.hud.log(
+      `Healing Spirit shimmers into view (${dur}s) — stand near it to restore +${healBase} HP per pulse to Crimson Rose and Sparky!`,
+      'system'
+    );
+  }
+
+  castFlamingSphere() {
+    if (this.player.isIncapacitated || this.player.heroId !== 'crimson') return;
+    if (!this._checkSpellUnlocked('flamingSphere')) return;
+    if (this.player.getCooldown('flamingSphereCooldown') > 0) return;
+
+    const spec = this.player.hero.abilities.flamingSphere;
+    if (this.player.mp < spec.cost) {
+      this.hud.log('Not enough mana to conjure Flaming Sphere.', 'danger');
+      return;
+    }
+
+    this.beginTacticalGroundCast({
+      abilityId: 'flamingSphere',
+      title: 'Flaming Sphere',
+      subtitle: 'Left-Click to conjure a rolling orb of fire (10s) that hunts foes · Right-Click / Esc to Cancel',
+      range: spec.range || 6.0,
+      radius: spec.radius || 1.18,
+      color: 'rgba(255, 134, 42, 0.96)',
+      fillColor: 'rgba(236, 78, 20, 0.28)',
+      requireOpenFloor: true,
+      onConfirm: (wx, wy) => this._executeFlamingSphereAt(wx, wy),
+    });
+  }
+
+  _executeFlamingSphereAt(wx, wy) {
+    const spec = this.player.hero.abilities.flamingSphere;
+    if (this.player.mp < spec.cost) return;
+
+    this.player.mp -= spec.cost;
+    this.player.setCooldown('flamingSphereCooldown', spec.cooldown);
+    this.player.facingAngle = Math.atan2(wy - this.player.y, wx - this.player.x);
+    this.player.castFlash = 0.26;
+
+    const dur = spec.duration || 10.0;
+    const radius = spec.radius || 1.18;
+    const fireMult = this._getCrimsonFireMult();
+    const tickDamage = Math.round((10 + this.player.level * 2.2) * fireMult);
+
+    this.groundZones.push({
+      kind: 'flaming_sphere',
+      x: wx,
+      y: wy,
+      radius,
+      life: dur,
+      maxLife: dur,
+      speed: spec.speed || 3.65,
+      tickTimer: 0.12,
+      tickInterval: spec.tickInterval || 0.72,
+      tickDamage,
+      spinPhase: 0,
+    });
+
+    this._spawnWildfireEmbers(wx, wy, 10, 2.0);
+    this.camera.triggerShake(3.6, 0.1);
+    this._spawnFloatingText(wx, wy - 0.7, 'FLAMING SPHERE!', '#ff9632', true);
+    this.hud.log(
+      `Flaming Sphere ignites on the flagstones (${dur}s) and rolls eagerly toward nearby constructs!`,
+      'combat'
+    );
+  }
+
+  castWallOfFire() {
+    if (this.player.isIncapacitated || this.player.heroId !== 'crimson') return;
+    if (!this._checkSpellUnlocked('wallOfFire')) return;
+    if (this.player.getCooldown('wallOfFireCooldown') > 0) return;
+
+    const spec = this.player.hero.abilities.wallOfFire;
+    if (this.player.mp < spec.cost) {
+      this.hud.log('Not enough mana to raise Wall of Fire.', 'danger');
+      return;
+    }
+
+    this.beginTacticalGroundCast({
+      abilityId: 'wallOfFire',
+      title: 'Wall of Fire',
+      subtitle: 'Left-Click to raise a blazing curtain perpendicular to your aim (9s) · Right-Click / Esc to Cancel',
+      range: spec.range || 6.2,
+      radius: spec.halfLen || 1.9,
+      color: 'rgba(255, 114, 36, 0.96)',
+      fillColor: 'rgba(232, 68, 18, 0.22)',
+      requireOpenFloor: false,
+      onConfirm: (wx, wy) => this._executeWallOfFireAt(wx, wy),
+    });
+  }
+
+  _executeWallOfFireAt(wx, wy) {
+    const spec = this.player.hero.abilities.wallOfFire;
+    if (this.player.mp < spec.cost) return;
+
+    this.player.mp -= spec.cost;
+    this.player.setCooldown('wallOfFireCooldown', spec.cooldown);
+    const aimAngle = Math.atan2(wy - this.player.y, wx - this.player.x);
+    this.player.facingAngle = aimAngle;
+    this.player.castFlash = 0.28;
+
+    const halfLen = spec.halfLen || 1.9;
+    const perp = aimAngle + Math.PI / 2;
+    const x1 = wx - Math.cos(perp) * halfLen;
+    const y1 = wy - Math.sin(perp) * halfLen;
+    const x2 = wx + Math.cos(perp) * halfLen;
+    const y2 = wy + Math.sin(perp) * halfLen;
+
+    const dur = spec.duration || 9.0;
+    const fireMult = this._getCrimsonFireMult();
+    const tickDamage = Math.round((11 + this.player.level * 2.1) * fireMult);
+
+    this.groundZones.push({
+      kind: 'wall_of_fire',
+      x: wx,
+      y: wy,
+      x1,
+      y1,
+      x2,
+      y2,
+      angle: perp,
+      halfLen,
+      thickness: spec.thickness || 0.78,
+      radius: halfLen + 0.5,
+      life: dur,
+      maxLife: dur,
+      tickTimer: 0.08,
+      tickInterval: spec.tickInterval || 0.55,
+      tickDamage,
+    });
+
+    this._spawnWildfireEmbers(wx, wy, 14, 2.4);
+    this.camera.triggerShake(5.0, 0.14);
+    this._spawnFloatingText(wx, wy - 0.72, 'WALL OF FIRE!', '#ff7d28', true);
+    this.hud.log(
+      `Wall of Fire roars upward across the passage (${dur}s), scorching every construct that dares cross!`,
+      'combat'
+    );
+  }
+
+  castFaerieFire() {
+    if (this.player.isIncapacitated || this.player.heroId !== 'crimson') return;
+    if (!this._checkSpellUnlocked('faerieFire')) return;
+    if (this.player.getCooldown('faerieFireCooldown') > 0) return;
+
+    const spec = this.player.hero.abilities.faerieFire;
+    if (this.player.mp < spec.cost) {
+      this.hud.log('Not enough mana to cast Faerie Fire.', 'danger');
+      return;
+    }
+
+    this.beginTacticalGroundCast({
+      abilityId: 'faerieFire',
+      title: 'Faerie Fire',
+      subtitle: 'Left-Click to illuminate constructs (+25% damage taken for 8.5s) · Right-Click / Esc to Cancel',
+      range: spec.range || 6.4,
+      radius: spec.radius || 2.7,
+      color: 'rgba(222, 134, 255, 0.96)',
+      fillColor: 'rgba(196, 86, 232, 0.24)',
+      requireOpenFloor: false,
+      onConfirm: (wx, wy) => this._executeFaerieFireAt(wx, wy),
+    });
+  }
+
+  _executeFaerieFireAt(wx, wy) {
+    const spec = this.player.hero.abilities.faerieFire;
+    if (this.player.mp < spec.cost) return;
+
+    this.player.mp -= spec.cost;
+    this.player.setCooldown('faerieFireCooldown', spec.cooldown);
+    this.player.facingAngle = Math.atan2(wy - this.player.y, wx - this.player.x);
+    this.player.castFlash = 0.24;
+
+    const radius = spec.radius || 2.7;
+    const dur = spec.duration || 8.5;
+    let marked = 0;
+
+    for (const foe of this._getCombatTargets()) {
+      if (foe.dead) continue;
+      if (Math.hypot(foe.x - wx, foe.y - wy) <= radius + (foe.radius || 0.25)) {
+        if (foe.applyFaerieFire) {
+          foe.applyFaerieFire(dur);
+          this._spawnFloatingText(foe.x, foe.y - 0.72, 'FAERIE FIRE!', '#e89eff', false);
+          marked += 1;
+        }
+      }
+    }
+
+    this.effects.push({
+      kind: 'faerie_fire_burst',
+      x: wx,
+      y: wy,
+      maxRadius: radius,
+      life: 0.52,
+      maxLife: 0.52,
+    });
+    this._spawnFloatingText(wx, wy - 0.65, marked > 0 ? `ILLUMINATED ×${marked}` : 'FAERIE FIRE!', '#e69cff', true);
+    this.hud.log(
+      marked > 0
+        ? `Faerie Fire outlines ${marked} target${marked > 1 ? 's' : ''} in shimmering ember-violet light (+25% damage taken for ${dur}s)!`
+        : 'Faerie Fire showers the chamber in shimmering ember-violet motes.',
+      'combat'
+    );
+  }
+
+  castCauterizingFlames() {
+    if (this.player.isIncapacitated || this.player.heroId !== 'crimson') return;
+    if (!this._checkSpellUnlocked('cauterizingFlames')) return;
+    if (this.player.getCooldown('cauterizingFlamesCooldown') > 0) return;
+
+    const spec = this.player.hero.abilities.cauterizingFlames;
+    if (this.player.mp < spec.cost) {
+      this.hud.log('Not enough mana to awaken Cauterizing Flames.', 'danger');
+      return;
+    }
+
+    const dur = spec.duration || 15.0;
+    this.player.mp -= spec.cost;
+    this.player.setCooldown('cauterizingFlamesCooldown', spec.cooldown);
+    this.player.buffs.cauterizingFlames = dur;
+    this.player.castFlash = 0.28;
+
+    this.effects.push({
+      kind: 'fiery_teleport_ring',
+      x: this.player.x,
+      y: this.player.y,
+      maxRadius: 1.7,
+      life: 0.44,
+      maxLife: 0.44,
+    });
+    this._spawnWildfireEmbers(this.player.x, this.player.y, 10, 2.0);
+    this._spawnFloatingText(this.player.x, this.player.y - 0.8, 'CAUTERIZING FLAMES!', '#ffbb66', true);
+    this.hud.log(
+      `Cauterizing Flames active (${dur}s): Slain foes leave spectral embers — step through them to heal Crimson Rose, or let constructs walk into them to detonate!`,
+      'combat'
+    );
+  }
+
+  castFlameStrike() {
+    if (this.player.isIncapacitated || this.player.heroId !== 'crimson') return;
+    if (!this._checkSpellUnlocked('flameStrike')) return;
+    if (this.player.getCooldown('flameStrikeCooldown') > 0) return;
+
+    const spec = this.player.hero.abilities.flameStrike;
+    if (this.player.mp < spec.cost) {
+      this.hud.log('Not enough mana to call down Flame Strike.', 'danger');
+      return;
+    }
+
+    this.beginTacticalGroundCast({
+      abilityId: 'flameStrike',
+      title: 'Flame Strike',
+      subtitle: 'Left-Click to call down a towering pillar of divine & wildfire flame · Right-Click / Esc to Cancel',
+      range: spec.range || 6.6,
+      radius: spec.radius || 2.75,
+      color: 'rgba(255, 198, 92, 0.98)',
+      fillColor: 'rgba(255, 102, 28, 0.30)',
+      requireOpenFloor: false,
+      onConfirm: (wx, wy) => this._executeFlameStrikeAt(wx, wy),
+    });
+  }
+
+  _executeFlameStrikeAt(wx, wy) {
+    const spec = this.player.hero.abilities.flameStrike;
+    if (this.player.mp < spec.cost) return;
+
+    this.player.mp -= spec.cost;
+    this.player.setCooldown('flameStrikeCooldown', spec.cooldown);
+    this.player.facingAngle = Math.atan2(wy - this.player.y, wx - this.player.x);
+    this.player.castFlash = 0.34;
+
+    const radius = spec.radius || 2.75;
+    const fireMult = this._getCrimsonFireMult();
+
+    let hits = 0;
+    for (const foe of this._getCombatTargets()) {
+      if (foe.dead) continue;
+      if (Math.hypot(foe.x - wx, foe.y - wy) <= radius + (foe.radius || 0.25)) {
+        const roll = this.player.rollDamage();
+        const totalDmg = Math.round((roll.amount * 2.15 + this.player.level * 3.4) * fireMult);
+        this._damageEnemy(foe, totalDmg, true, 'fire');
+        if (!foe.dead) {
+          if (foe.applyBurn) foe.applyBurn(4.0, Math.max(5, Math.round(4 + this.player.level * 1.1)));
+          if (foe.applyStagger) foe.applyStagger(0.45);
+        }
+        hits += 1;
+      }
+    }
+
+    // Leave smoldering crater embers for a few seconds
+    const scorchDur = spec.scorchDuration || 3.8;
+    this.groundZones.push({
+      kind: 'flame_strike_scorch',
+      x: wx,
+      y: wy,
+      radius: radius * 0.85,
+      life: scorchDur,
+      maxLife: scorchDur,
+      tickTimer: 0.55,
+      tickInterval: 0.65,
+      tickDamage: Math.round((6 + this.player.level * 1.4) * fireMult),
+    });
+
+    this.effects.push({
+      kind: 'flame_strike_pillar',
+      x: wx,
+      y: wy,
+      radius,
+      life: 0.72,
+      maxLife: 0.72,
+    });
+    this._spawnWildfireEmbers(wx, wy, 20, 3.2);
+    this.camera.triggerShake(9.2, 0.26);
+    this._spawnFloatingText(wx, wy - 0.82, 'FLAME STRIKE!', '#ffe078', true);
+    this.hud.log(
+      `Flame Strike roars down from above in a pillar of wildfire and golden radiance (${hits} devastated)!`,
       'combat'
     );
   }
@@ -5348,6 +6168,8 @@ export class Game {
       usesArcVfx: isCorval,
       bullet: Boolean(spec.bullet),
       thornWhip: Boolean(spec.thornWhip),
+      magicStone: Boolean(spec.magicStone),
+      staggerDuration: spec.magicStone && crit ? 0.28 : 0,
       appliesMindSliver: isCorval,
       smokeTimer: 0,
       life,
@@ -5668,7 +6490,8 @@ export class Game {
   }
 
   _damageEnemy(enemy, amount, crit, damageType = 'default') {
-    const killed = enemy.takeDamage(amount);
+    const finalAmount = enemy.isFaerieFired ? Math.round(amount * 1.25) : amount;
+    const killed = enemy.takeDamage(finalAmount);
     const dmgColor = crit
       ? '#ffcf5c'
       : damageType === 'fire'
@@ -5693,10 +6516,41 @@ export class Game {
     this._spawnFloatingText(
       enemy.x,
       enemy.y - 0.45,
-      crit ? `${amount}!` : `${amount}`,
+      crit ? `${finalAmount}!` : `${finalAmount}`,
       dmgColor,
       crit
     );
+
+    // Circle of Wildfire Lv 10: Cauterizing Flames leaves a spectral ember where a foe falls
+    if (
+      killed &&
+      this.player.heroId === 'crimson' &&
+      (this.player.buffs.cauterizingFlames || 0) > 0
+    ) {
+      const nearHero = Math.hypot(enemy.x - this.player.x, enemy.y - this.player.y) <= 8.5;
+      const nearSparky =
+        this._isSparkyActive() &&
+        Math.hypot(enemy.x - this.aberration.x, enemy.y - this.aberration.y) <= 8.5;
+      if (nearHero || nearSparky) {
+        const wispDur = (this.player.hero.abilities.cauterizingFlames && this.player.hero.abilities.cauterizingFlames.wispDuration) || 20.0;
+        const healAmt = Math.round((14 + this.player.level * 2.6) * this._getCrimsonHealMult());
+        const blastDmg = Math.round((16 + this.player.level * 3.0) * this._getCrimsonFireMult());
+        this.groundZones.push({
+          kind: 'cauterizing_flame',
+          x: enemy.x,
+          y: enemy.y,
+          radius: 0.92,
+          life: wispDur,
+          maxLife: wispDur,
+          tickTimer: 0.15,
+          tickInterval: 0.12,
+          healAmount: healAmt,
+          detonateDamage: blastDmg,
+          tickDamage: 0,
+        });
+        this._spawnFloatingText(enemy.x, enemy.y - 0.78, 'SPECTRAL EMBER', '#ffcb74', false);
+      }
+    }
 
     if (enemy.isNest) {
       if (killed) {
@@ -6223,63 +7077,203 @@ export class Game {
         }
       }
 
-      // Persistent ground spell zones (Entangle, Hunger of Hadar, Moonbeam, Ice Storm)
+      // Queued rapid-fire Scorching Ray beams
+      if (this.pendingRays.length > 0 && !this.player.isIncapacitated) {
+        for (let i = this.pendingRays.length - 1; i >= 0; i--) {
+          const ray = this.pendingRays[i];
+          ray.delay -= simDt;
+          if (ray.delay <= 0) {
+            this.pendingRays.splice(i, 1);
+            this._fireSingleScorchingRay(ray.target, ray.rayIndex, ray.range);
+          }
+        }
+      }
+
+      // Persistent ground spell zones (Entangle, Hunger of Hadar, Moonbeam, Ice Storm, Wildfire zones)
       for (let i = this.groundZones.length - 1; i >= 0; i--) {
         const z = this.groundZones[i];
         z.life -= simDt;
+
+        // Autonomous Flaming Sphere movement: rolls toward the closest visible construct
+        if (z.kind === 'flaming_sphere') {
+          z.spinPhase = (z.spinPhase || 0) + simDt * 7.5;
+          let chaseTarget = null;
+          let bestDist = 7.5;
+          for (const foe of this._getCombatTargets()) {
+            if (foe.dead) continue;
+            const d = Math.hypot(foe.x - z.x, foe.y - z.y);
+            if (d < bestDist && hasWorldLineOfSight(this.map, z.x, z.y, foe.x, foe.y)) {
+              bestDist = d;
+              chaseTarget = foe;
+            }
+          }
+          if (chaseTarget && bestDist > 0.42) {
+            const dx = chaseTarget.x - z.x;
+            const dy = chaseTarget.y - z.y;
+            const step = Math.min(bestDist - 0.35, (z.speed || 3.65) * simDt);
+            const nx = z.x + (dx / bestDist) * step;
+            const ny = z.y + (dy / bestDist) * step;
+            if (!this.map.collidesWithStructure || !this.map.collidesWithStructure(nx, z.y, 0.24)) {
+              z.x = nx;
+            }
+            if (!this.map.collidesWithStructure || !this.map.collidesWithStructure(z.x, ny, 0.24)) {
+              z.y = ny;
+            }
+          }
+          if (Math.random() < simDt * 9 && this.effects.length < 200) {
+            this.effects.push({
+              kind: 'fire_ember',
+              x: z.x + (Math.random() - 0.5) * 0.35,
+              y: z.y + (Math.random() - 0.5) * 0.35,
+              vx: (Math.random() - 0.5) * 0.5,
+              vy: -0.6 - Math.random() * 0.5,
+              life: 0.32,
+              maxLife: 0.32,
+            });
+          }
+        }
+
         z.tickTimer -= simDt;
         if (z.tickTimer <= 0) {
           z.tickTimer = z.tickInterval || 0.55;
-          const isHadar = z.kind === 'hunger_hadar';
-          const isMoonbeam = z.kind === 'moonbeam';
-          const isIceStorm = z.kind === 'ice_storm';
-          const dmgType = isHadar
-            ? 'necrotic'
-            : isMoonbeam
-              ? 'radiant'
-              : isIceStorm
-                ? 'cold'
-                : 'nature';
-          for (const foe of this._getCombatTargets()) {
-            if (foe.dead) continue;
-            if (Math.hypot(foe.x - z.x, foe.y - z.y) <= z.radius + (foe.radius || 0.2)) {
-              if (!isMoonbeam && foe.applyEntangle) {
-                foe.applyEntangle(0.95, z.slowFactor || (isHadar || isIceStorm ? 0.42 : 0.28));
+
+          if (z.kind === 'healing_spirit') {
+            if (!this.player.isIncapacitated && Math.hypot(this.player.x - z.x, this.player.y - z.y) <= z.radius) {
+              const before = this.player.hp;
+              this.player.hp = Math.min(this.player.maxHp, this.player.hp + (z.healAmount || 10));
+              const gained = Math.round(this.player.hp - before);
+              if (gained > 0) {
+                this._spawnFloatingText(this.player.x, this.player.y - 0.62, `+${gained} HP`, '#8cf8a0', false);
               }
-              if (z.tickDamage > 0) {
-                const dmg =
-                  isHadar && foe.isMindSlivered
-                    ? Math.round(z.tickDamage * 1.25)
-                    : z.tickDamage;
-                this._damageEnemy(foe, dmg, false, dmgType);
-                if (isHadar) {
-                  this._spawnTenebrisSmoke(foe.x, foe.y, 2, {
-                    speedMin: 0.2,
-                    speedMax: 0.8,
-                    sizeMin: 0.14,
-                    sizeMax: 0.26,
-                    embers: 1,
-                  });
-                } else if (isMoonbeam) {
+            }
+            if (this._isSparkyActive() && Math.hypot(this.aberration.x - z.x, this.aberration.y - z.y) <= z.radius + 0.3) {
+              const spGained = this.aberration.heal(z.healAmount || 10);
+              if (spGained > 0) {
+                this._spawnFloatingText(this.aberration.x, this.aberration.y - 0.6, `+${spGained}`, '#8cf8a0', false);
+              }
+            }
+          } else if (z.kind === 'cauterizing_flame') {
+            // Check Crimson Rose step-in heal first, then enemy detonation
+            let consumed = false;
+            if (
+              !this.player.isIncapacitated &&
+              this.player.hp < this.player.maxHp - 0.5 &&
+              Math.hypot(this.player.x - z.x, this.player.y - z.y) <= 0.98
+            ) {
+              const before = this.player.hp;
+              this.player.hp = Math.min(this.player.maxHp, this.player.hp + (z.healAmount || 18));
+              const gained = Math.round(this.player.hp - before);
+              this._spawnFloatingText(this.player.x, this.player.y - 0.72, `+${gained} CAUTERIZE!`, '#98ffad', true);
+              this.effects.push({ kind: 'rest_glow', x: z.x, y: z.y, maxRadius: 1.2, life: 0.36, maxLife: 0.36 });
+              consumed = true;
+            }
+            if (!consumed) {
+              for (const foe of this._getCombatTargets()) {
+                if (foe.dead) continue;
+                if (Math.hypot(foe.x - z.x, foe.y - z.y) <= 0.92 + (foe.radius || 0.22)) {
+                  this._damageEnemy(foe, z.detonateDamage || 22, true, 'fire');
+                  if (!foe.dead && foe.applyBurn) {
+                    foe.applyBurn(3.0, Math.max(4, Math.round(3 + this.player.level * 0.9)));
+                  }
                   this.effects.push({
-                    kind: 'impact',
-                    x: foe.x,
-                    y: foe.y,
-                    color: '#e8f4ff',
-                    smoky: false,
-                    life: 0.2,
-                    maxLife: 0.2,
+                    kind: 'fiery_teleport_ring',
+                    x: z.x,
+                    y: z.y,
+                    maxRadius: 1.45,
+                    life: 0.36,
+                    maxLife: 0.36,
                   });
-                } else if (isIceStorm) {
-                  this.effects.push({
-                    kind: 'impact',
-                    x: foe.x,
-                    y: foe.y,
-                    color: '#8ce6ff',
-                    smoky: false,
-                    life: 0.18,
-                    maxLife: 0.18,
-                  });
+                  this._spawnWildfireEmbers(z.x, z.y, 8, 2.0);
+                  consumed = true;
+                  break;
+                }
+              }
+            }
+            if (consumed) {
+              this.groundZones.splice(i, 1);
+              continue;
+            }
+          } else if (z.kind === 'wall_of_fire') {
+            const dxSeg = z.x2 - z.x1;
+            const dySeg = z.y2 - z.y1;
+            const segLenSq = dxSeg * dxSeg + dySeg * dySeg || 1;
+            for (const foe of this._getCombatTargets()) {
+              if (foe.dead) continue;
+              const t = Math.max(0, Math.min(1, ((foe.x - z.x1) * dxSeg + (foe.y - z.y1) * dySeg) / segLenSq));
+              const cx = z.x1 + dxSeg * t;
+              const cy = z.y1 + dySeg * t;
+              const dist = Math.hypot(foe.x - cx, foe.y - cy);
+              if (dist <= (z.thickness || 0.78) + (foe.radius || 0.22)) {
+                this._damageEnemy(foe, z.tickDamage || 14, false, 'fire');
+                if (!foe.dead && foe.applyBurn) {
+                  foe.applyBurn(2.8, Math.max(4, Math.round(3 + this.player.level * 0.85)));
+                }
+                this.effects.push({ kind: 'impact', x: foe.x, y: foe.y, color: '#ff8a32', smoky: false, life: 0.18, maxLife: 0.18 });
+              }
+            }
+          } else if (z.kind === 'flaming_sphere' || z.kind === 'flame_strike_scorch') {
+            for (const foe of this._getCombatTargets()) {
+              if (foe.dead) continue;
+              if (Math.hypot(foe.x - z.x, foe.y - z.y) <= z.radius + (foe.radius || 0.22)) {
+                this._damageEnemy(foe, z.tickDamage || 12, false, 'fire');
+                if (!foe.dead && foe.applyBurn) {
+                  foe.applyBurn(2.8, Math.max(4, Math.round(3 + this.player.level * 0.85)));
+                }
+                this.effects.push({ kind: 'impact', x: foe.x, y: foe.y, color: '#ff9438', smoky: false, life: 0.18, maxLife: 0.18 });
+              }
+            }
+          } else {
+            const isHadar = z.kind === 'hunger_hadar';
+            const isMoonbeam = z.kind === 'moonbeam';
+            const isIceStorm = z.kind === 'ice_storm';
+            const dmgType = isHadar
+              ? 'necrotic'
+              : isMoonbeam
+                ? 'radiant'
+                : isIceStorm
+                  ? 'cold'
+                  : 'nature';
+            for (const foe of this._getCombatTargets()) {
+              if (foe.dead) continue;
+              if (Math.hypot(foe.x - z.x, foe.y - z.y) <= z.radius + (foe.radius || 0.2)) {
+                if (!isMoonbeam && foe.applyEntangle) {
+                  foe.applyEntangle(0.95, z.slowFactor || (isHadar || isIceStorm ? 0.42 : 0.28));
+                }
+                if (z.tickDamage > 0) {
+                  const dmg =
+                    isHadar && foe.isMindSlivered
+                      ? Math.round(z.tickDamage * 1.25)
+                      : z.tickDamage;
+                  this._damageEnemy(foe, dmg, false, dmgType);
+                  if (isHadar) {
+                    this._spawnTenebrisSmoke(foe.x, foe.y, 2, {
+                      speedMin: 0.2,
+                      speedMax: 0.8,
+                      sizeMin: 0.14,
+                      sizeMax: 0.26,
+                      embers: 1,
+                    });
+                  } else if (isMoonbeam) {
+                    this.effects.push({
+                      kind: 'impact',
+                      x: foe.x,
+                      y: foe.y,
+                      color: '#e8f4ff',
+                      smoky: false,
+                      life: 0.2,
+                      maxLife: 0.2,
+                    });
+                  } else if (isIceStorm) {
+                    this.effects.push({
+                      kind: 'impact',
+                      x: foe.x,
+                      y: foe.y,
+                      color: '#8ce6ff',
+                      smoky: false,
+                      life: 0.18,
+                      maxLife: 0.18,
+                    });
+                  }
                 }
               }
             }
@@ -6320,7 +7314,7 @@ export class Game {
         }
       }
 
-      // Corval's Summon Aberration manifestation (The Brute / The Chaos / The Sadness)
+      // Active Summon: Corval's Aberration (Brute / Chaos / Sadness) OR Crimson Rose's Wildfire Spirit (Sparky)
       if (this.aberration && !this.aberration.dead && !this.player.isIncapacitated) {
         this.aberration.update(simDt, this.player, this._getCombatTargets(), this.map, {
           onRegen: (ab, gained) => {
@@ -6337,6 +7331,23 @@ export class Game {
             }
           },
           onAttack: (ab, target, dmg, crit, attackKind) => {
+            if (attackKind === 'flame_seed' || ab.form === 'sparky') {
+              this._damageEnemy(target, dmg, crit, 'fire');
+              if (!target.dead && crit && target.applyBurn) {
+                target.applyBurn(2.5, Math.max(4, Math.round(3 + this.player.level * 0.75)));
+              }
+              this.effects.push({
+                kind: 'flame_seed_bolt',
+                fromX: ab.x,
+                fromY: ab.y,
+                x: target.x,
+                y: target.y,
+                life: 0.22,
+                maxLife: 0.22,
+              });
+              this._spawnWildfireEmbers(target.x, target.y, 4, 1.5);
+              return;
+            }
             const finalDmg = target.isMindSlivered ? Math.round(dmg * 1.25) : dmg;
             this._damageEnemy(target, finalDmg, crit, attackKind === 'psychic_slam' ? 'psychic' : 'necrotic');
             if (!target.dead && ab.staggerDuration > 0 && target.applyStagger) {
@@ -6373,15 +7384,23 @@ export class Game {
 
         if (this.aberration.dead) {
           const abName = this.aberration.name;
-          this._spawnTenebrisSmoke(this.aberration.x, this.aberration.y, 12, {
-            speedMin: 0.4,
-            speedMax: 1.8,
-            sizeMin: 0.16,
-            sizeMax: 0.34,
-            embers: 4,
-          });
-          if (this.aberration.expired) {
-            this.hud.log(`${abName} dissolves back into the smoky pages of The Tenebris Devoratem.`, 'system');
+          const wasSparky = this.aberration.form === 'sparky';
+          if (wasSparky) {
+            this._spawnWildfireEmbers(this.aberration.x, this.aberration.y, 12, 2.2);
+            if (this.aberration.expired) {
+              this.hud.log('Sparky flares warmly and drifts back into Crimson Rose’s hearth-embers.', 'system');
+            }
+          } else {
+            this._spawnTenebrisSmoke(this.aberration.x, this.aberration.y, 12, {
+              speedMin: 0.4,
+              speedMax: 1.8,
+              sizeMin: 0.16,
+              sizeMax: 0.34,
+              embers: 4,
+            });
+            if (this.aberration.expired) {
+              this.hud.log(`${abName} dissolves back into the smoky pages of The Tenebris Devoratem.`, 'system');
+            }
           }
           this.aberration = null;
         }
@@ -6648,7 +7667,13 @@ export class Game {
           (attacker, ally, hit) => {
             const defeated = ally.takeDamage(hit.damage);
             const txtColor =
-              ally.kind === 'k9' ? '#7ed6ff' : ally === this.aberration ? '#d09eff' : '#a8ee82';
+              ally.kind === 'k9'
+                ? '#7ed6ff'
+                : ally === this.aberration
+                  ? ally.form === 'sparky'
+                    ? '#ffb24c'
+                    : '#d09eff'
+                  : '#a8ee82';
             this._spawnFloatingText(ally.x, ally.y - 0.5, `-${hit.damage}`, txtColor, false);
             if (defeated) {
               if (ally === this.companion) {
@@ -6659,12 +7684,21 @@ export class Game {
                 );
                 this.companion = null;
               } else if (ally === this.aberration) {
-                this._spawnTenebrisSmoke(ally.x, ally.y, 12, { speedMax: 1.8, embers: 4 });
-                this._spawnFloatingText(ally.x, ally.y - 0.78, 'BANISHED!', '#d09eff', true);
-                this.hud.log(
-                  `${ally.name} is torn apart and dissolves back into smoky pages.`,
-                  'system'
-                );
+                if (ally.form === 'sparky') {
+                  this._spawnWildfireEmbers(ally.x, ally.y, 12, 2.2);
+                  this._spawnFloatingText(ally.x, ally.y - 0.78, 'EXTINGUISHED!', '#ffb048', true);
+                  this.hud.log(
+                    'Sparky pops into a swirl of warm cinders and retreats to Crimson Rose’s hearth-spirit!',
+                    'system'
+                  );
+                } else {
+                  this._spawnTenebrisSmoke(ally.x, ally.y, 12, { speedMax: 1.8, embers: 4 });
+                  this._spawnFloatingText(ally.x, ally.y - 0.78, 'BANISHED!', '#d09eff', true);
+                  this.hud.log(
+                    `${ally.name} is torn apart and dissolves back into smoky pages.`,
+                    'system'
+                  );
+                }
                 this.aberration = null;
               } else {
                 this._spawnFloatingText(ally.x, ally.y - 0.72, 'DISPERSED', '#a4e898', false);

@@ -80,6 +80,7 @@ export class BroodNest {
     this.mindSliverTimer = 0;
     this.brandedTimer = 0;
     this.heatMetalTimer = 0;
+    this.faerieFireTimer = 0;
     this.pulsePhase = Math.random() * Math.PI * 2;
     this.dead = false;
   }
@@ -96,6 +97,10 @@ export class BroodNest {
     return this.heatMetalTimer > 0;
   }
 
+  get isFaerieFired() {
+    return this.faerieFireTimer > 0;
+  }
+
   applyMindSliver(duration = 4.5) {
     if (this.dead) return;
     this.mindSliverTimer = Math.max(this.mindSliverTimer, duration);
@@ -109,6 +114,11 @@ export class BroodNest {
   applyHeatMetal(duration = 6.5) {
     if (this.dead) return;
     this.heatMetalTimer = Math.max(this.heatMetalTimer, duration);
+  }
+
+  applyFaerieFire(duration = 8.5) {
+    if (this.dead) return;
+    this.faerieFireTimer = Math.max(this.faerieFireTimer, duration);
   }
 
   applyStagger() {
@@ -136,6 +146,7 @@ export class BroodNest {
     if (this.mindSliverTimer > 0) this.mindSliverTimer = Math.max(0, this.mindSliverTimer - dt);
     if (this.brandedTimer > 0) this.brandedTimer = Math.max(0, this.brandedTimer - dt);
     if (this.heatMetalTimer > 0) this.heatMetalTimer = Math.max(0, this.heatMetalTimer - dt);
+    if (this.faerieFireTimer > 0) this.faerieFireTimer = Math.max(0, this.faerieFireTimer - dt);
     this.pulsePhase += dt * 3.4;
 
     if (this.spawnedTotal >= this.maxSpawns) return;

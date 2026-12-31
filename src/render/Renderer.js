@@ -1990,6 +1990,23 @@ export class Renderer {
       ctx.restore();
     }
 
+    if (nest.isFaerieFired) {
+      const fPulse = 0.72 + Math.sin(timeSec * 8.5) * 0.25;
+      ctx.save();
+      ctx.strokeStyle = `rgba(226, 134, 255, ${(0.92 * fPulse).toFixed(2)})`;
+      ctx.lineWidth = 2.4;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.arc(px, py, r + 5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = `rgba(218, 126, 255, ${(0.18 * fPulse).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(px, py, r * 1.05, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
     // Faint golden glint if a hidden Third Eye Tome is buried inside this nest
     if (nest.tome) {
       const sp = 4.5 + Math.sin(timeSec * 5 + nest.id) * 1.6;
@@ -2246,6 +2263,26 @@ export class Renderer {
       ctx.restore();
     }
 
+    if (enemy.isFaerieFired) {
+      const fPulse = 0.74 + Math.sin(timeSec * 9.0) * 0.24;
+      ctx.save();
+      ctx.strokeStyle = `rgba(228, 136, 255, ${(0.92 * fPulse).toFixed(2)})`;
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([5, 3]);
+      ctx.beginPath();
+      ctx.arc(px, py + bob, r + 6, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      for (let s = 0; s < 3; s++) {
+        const ang = timeSec * 4.5 + s * 2.1;
+        ctx.fillStyle = s % 2 === 0 ? 'rgba(242, 174, 255, 0.92)' : 'rgba(255, 186, 108, 0.9)';
+        ctx.beginPath();
+        ctx.arc(px + Math.cos(ang) * (r + 5), py + bob + Math.sin(ang) * (r + 5), 2.3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
     if (enemy.isEnraged) {
       ctx.strokeStyle = 'rgba(235, 118, 42, 0.88)';
       ctx.lineWidth = 2;
@@ -2319,22 +2356,158 @@ export class Renderer {
         z.kind !== 'entangle' &&
         z.kind !== 'hunger_hadar' &&
         z.kind !== 'moonbeam' &&
-        z.kind !== 'ice_storm'
+        z.kind !== 'ice_storm' &&
+        z.kind !== 'healing_spirit' &&
+        z.kind !== 'flaming_sphere' &&
+        z.kind !== 'wall_of_fire' &&
+        z.kind !== 'cauterizing_flame' &&
+        z.kind !== 'flame_strike_scorch'
       ) {
         continue;
       }
       const px = z.x * tileSize - cam.x;
       const py = z.y * tileSize - cam.y;
-      const rad = z.radius * tileSize;
+      const rad = (z.radius || 1.5) * tileSize;
       const age = Math.max(0, (z.maxLife || 5.5) - z.life);
-      const fadeIn = Math.min(1, age / 0.28);
-      const fadeOut = Math.min(1, z.life / 0.85);
+      const fadeIn = Math.min(1, age / 0.25);
+      const fadeOut = Math.min(1, z.life / 0.8);
       const alpha = fadeIn * fadeOut;
 
       ctx.save();
       ctx.globalAlpha = alpha;
 
-      if (z.kind === 'hunger_hadar') {
+      if (z.kind === 'healing_spirit') {
+        const pulse = 0.78 + Math.sin(timeSec * 5.2) * 0.2;
+        const healGrad = ctx.createRadialGradient(px, py, rad * 0.08, px, py, rad);
+        healGrad.addColorStop(0, 'rgba(182, 255, 198, 0.45)');
+        healGrad.addColorStop(0.55, 'rgba(72, 212, 114, 0.24)');
+        healGrad.addColorStop(1, 'rgba(38, 132, 68, 0)');
+        ctx.fillStyle = healGrad;
+        ctx.beginPath();
+        ctx.arc(px, py, rad, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = `rgba(146, 252, 166, ${(0.72 * pulse).toFixed(2)})`;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        ctx.arc(px, py, rad * 0.94, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Floating luminous spirit orb at center
+        const orbY = py + Math.sin(timeSec * 4.2) * 4;
+        const orbGrad = ctx.createRadialGradient(px, orbY, 2, px, orbY, tileSize * 0.42);
+        orbGrad.addColorStop(0, 'rgba(246, 255, 224, 0.95)');
+        orbGrad.addColorStop(0.5, 'rgba(116, 245, 152, 0.72)');
+        orbGrad.addColorStop(1, 'rgba(56, 188, 96, 0)');
+        ctx.fillStyle = orbGrad;
+        ctx.beginPath();
+        ctx.arc(px, orbY, tileSize * 0.42, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (z.kind === 'flaming_sphere') {
+        const pulse = 0.88 + Math.sin(timeSec * 14) * 0.12;
+        const coreR = tileSize * 0.48 * pulse;
+        const auraGrad = ctx.createRadialGradient(px, py, coreR * 0.2, px, py, rad * 1.15);
+        auraGrad.addColorStop(0, 'rgba(255, 248, 196, 0.95)');
+        auraGrad.addColorStop(0.35, 'rgba(255, 146, 36, 0.82)');
+        auraGrad.addColorStop(0.7, 'rgba(228, 68, 18, 0.34)');
+        auraGrad.addColorStop(1, 'rgba(180, 32, 0, 0)');
+        ctx.fillStyle = auraGrad;
+        ctx.beginPath();
+        ctx.arc(px, py, rad * 1.15, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Swirling magma streaks on rolling sphere
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(z.spinPhase || timeSec * 7);
+        ctx.strokeStyle = 'rgba(255, 232, 132, 0.85)';
+        ctx.lineWidth = 2.4;
+        for (let k = 0; k < 3; k++) {
+          const a = (k * Math.PI * 2) / 3;
+          ctx.beginPath();
+          ctx.arc(0, 0, coreR * 0.72, a, a + 1.1);
+          ctx.stroke();
+        }
+        ctx.restore();
+      } else if (z.kind === 'wall_of_fire') {
+        const x1 = z.x1 * tileSize - cam.x;
+        const y1 = z.y1 * tileSize - cam.y;
+        const x2 = z.x2 * tileSize - cam.x;
+        const y2 = z.y2 * tileSize - cam.y;
+
+        // Broad fiery floor glow along the curtain
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = 'rgba(232, 72, 18, 0.42)';
+        ctx.lineWidth = tileSize * 0.95;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(255, 152, 38, 0.78)';
+        ctx.lineWidth = tileSize * 0.46;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(255, 242, 178, 0.92)';
+        ctx.lineWidth = tileSize * 0.16;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+
+        // Dancing flame tongues along the wall
+        const segs = 9;
+        for (let s = 0; s <= segs; s++) {
+          const frac = s / segs;
+          const fx = x1 + (x2 - x1) * frac;
+          const fy = y1 + (y2 - y1) * frac;
+          const flick = Math.sin(timeSec * 15 + s * 1.7) * 5;
+          const fr = tileSize * (0.26 + 0.06 * Math.sin(timeSec * 12 + s));
+          const fg = ctx.createRadialGradient(fx, fy - 4 + flick * 0.4, 2, fx, fy - 4, fr);
+          fg.addColorStop(0, 'rgba(255, 250, 206, 0.92)');
+          fg.addColorStop(0.5, 'rgba(255, 134, 28, 0.76)');
+          fg.addColorStop(1, 'rgba(218, 48, 12, 0)');
+          ctx.fillStyle = fg;
+          ctx.beginPath();
+          ctx.arc(fx, fy - 4 + flick * 0.4, fr, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (z.kind === 'cauterizing_flame') {
+        const hoverY = py + Math.sin(timeSec * 6.0 + z.x) * 3.5;
+        const pulse = 0.8 + Math.sin(timeSec * 8.5 + z.y) * 0.2;
+        const g = ctx.createRadialGradient(px, hoverY, 2, px, hoverY, tileSize * 0.65);
+        g.addColorStop(0, 'rgba(255, 250, 210, 0.96)');
+        g.addColorStop(0.38, `rgba(255, 148, 66, ${(0.82 * pulse).toFixed(2)})`);
+        g.addColorStop(0.72, `rgba(136, 242, 152, ${(0.34 * pulse).toFixed(2)})`);
+        g.addColorStop(1, 'rgba(255, 92, 32, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(px, hoverY, tileSize * 0.65, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Crisp spectral flame teardrop core
+        ctx.fillStyle = '#fff6c8';
+        ctx.beginPath();
+        ctx.moveTo(px, hoverY - 11);
+        ctx.quadraticCurveTo(px + 8, hoverY + 2, px, hoverY + 7);
+        ctx.quadraticCurveTo(px - 8, hoverY + 2, px, hoverY - 11);
+        ctx.fill();
+      } else if (z.kind === 'flame_strike_scorch') {
+        const pulse = 0.8 + Math.sin(timeSec * 9.5) * 0.2;
+        const sg = ctx.createRadialGradient(px, py, rad * 0.1, px, py, rad);
+        sg.addColorStop(0, `rgba(255, 178, 68, ${(0.42 * pulse).toFixed(2)})`);
+        sg.addColorStop(0.55, `rgba(218, 72, 18, ${(0.28 * pulse).toFixed(2)})`);
+        sg.addColorStop(1, 'rgba(120, 24, 6, 0)');
+        ctx.fillStyle = sg;
+        ctx.beginPath();
+        ctx.arc(px, py, rad, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (z.kind === 'hunger_hadar') {
         // Pitch-black Tenebris void pool beneath writhing dark-purple tentacles
         const voidGrad = ctx.createRadialGradient(px, py, rad * 0.08, px, py, rad * 1.06);
         voidGrad.addColorStop(0, 'rgba(6, 2, 12, 0.88)');
@@ -2512,8 +2685,10 @@ export class Renderer {
     const isChaos = ab.form === 'chaos';
     const isBrute = ab.form === 'brute';
     const isSadness = ab.form === 'sadness';
-    const bob = isChaos
-      ? Math.sin(timeSec * 4.6) * 4.5 - 4
+    const isSparky = ab.form === 'sparky';
+    const isHoverer = isChaos || isSparky;
+    const bob = isHoverer
+      ? Math.sin(timeSec * (isSparky ? 5.6 : 4.6)) * 4.5 - 4
       : Math.sin(ab.animPhase || timeSec * 8) * 1.6;
     const fade = Math.min(1, ab.life / 1.0);
     const spec = getNpcSpriteSpec(ab.spriteKind || 'aberration_brute');
@@ -2544,10 +2719,14 @@ export class Renderer {
       ctx.setLineDash([]);
     }
 
-    // Smoky violet manifestation aura beneath the Aberration
-    const baseR = tileSize * (isBrute ? 0.56 : 0.44);
-    const glow = ctx.createRadialGradient(px, py, 3, px, py, baseR * 1.35);
-    if (isBrute) {
+    // Aura beneath the summon (Wildfire flames for Sparky; smoky violet for Corval's Aberrations)
+    const baseR = tileSize * (isBrute ? 0.56 : isSparky ? 0.52 : 0.44);
+    const glow = ctx.createRadialGradient(px, py, 3, px, py, baseR * 1.4);
+    if (isSparky) {
+      glow.addColorStop(0, 'rgba(255, 210, 96, 0.54)');
+      glow.addColorStop(0.5, 'rgba(255, 112, 30, 0.30)');
+      glow.addColorStop(1, 'rgba(218, 48, 10, 0)');
+    } else if (isBrute) {
       glow.addColorStop(0, 'rgba(220, 48, 76, 0.42)');
       glow.addColorStop(0.55, 'rgba(116, 28, 168, 0.24)');
       glow.addColorStop(1, 'rgba(28, 8, 48, 0)');
@@ -2562,51 +2741,54 @@ export class Renderer {
     }
     ctx.fillStyle = glow;
     ctx.beginPath();
-    ctx.arc(px, py, baseR * 1.35, 0, Math.PI * 2);
+    ctx.arc(px, py, baseR * 1.4, 0, Math.PI * 2);
     ctx.fill();
 
-    // Hover shadow for The Chaos
-    if (isChaos) {
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.46)';
+    // Hover shadow for flying summons (Sparky & The Chaos)
+    if (isHoverer) {
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.44)';
       ctx.beginPath();
-      ctx.ellipse(px, py + tileSize * 0.22, tileSize * 0.3, tileSize * 0.14, 0, 0, Math.PI * 2);
+      ctx.ellipse(px, py + tileSize * 0.22, tileSize * 0.32, tileSize * 0.14, 0, 0, Math.PI * 2);
       ctx.fill();
     }
 
     if (sprite) {
-      const lungePx = !isChaos && ab.attackFlash > 0 ? tileSize * 0.16 : 0;
+      const lungePx = !isHoverer && ab.attackFlash > 0 ? tileSize * 0.16 : 0;
       const drawSize = tileSize * (spec.drawScale || 1.4);
+      const wingPulse = isSparky ? 1 + Math.sin(timeSec * 11.0) * 0.045 : 1;
+      const drawW = isSparky ? drawSize * 1.24 * wingPulse : drawSize;
+      const drawH = isSparky ? drawSize : drawSize;
       ctx.save();
       ctx.translate(
         px + Math.cos(ab.facingAngle) * lungePx,
         py + Math.sin(ab.facingAngle) * lungePx + bob
       );
       ctx.rotate(ab.facingAngle - (spec.facingOffset ?? HALF_PI));
-      ctx.drawImage(sprite, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
+      ctx.drawImage(sprite, -drawW / 2, -drawH / 2, drawW, drawH);
       ctx.restore();
 
       if (ab.hitFlash > 0) {
-        ctx.fillStyle = 'rgba(255, 224, 245, 0.5)';
+        ctx.fillStyle = isSparky ? 'rgba(255, 240, 192, 0.55)' : 'rgba(255, 224, 245, 0.5)';
         ctx.beginPath();
         ctx.arc(px, py + bob, tileSize * 0.32, 0, Math.PI * 2);
         ctx.fill();
       }
     } else {
-      ctx.fillStyle = '#9c4dff';
+      ctx.fillStyle = isSparky ? '#ff8826' : '#9c4dff';
       ctx.beginPath();
       ctx.arc(px, py + bob, tileSize * 0.28, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Name tag + HP & remaining duration bar above the Aberration
+    // HP & remaining duration bar above the summon
     const bw = 38;
     const bx = px - bw / 2;
-    const by = py - tileSize * (isBrute ? 0.64 : 0.56);
+    const by = py - tileSize * (isBrute ? 0.64 : isSparky ? 0.62 : 0.56);
     ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
     ctx.fillRect(bx - 1, by - 1, bw + 2, 6);
-    ctx.fillStyle = isBrute ? '#e25668' : isChaos ? '#c880ff' : '#a878f8';
+    ctx.fillStyle = isSparky ? '#ff9432' : isBrute ? '#e25668' : isChaos ? '#c880ff' : '#a878f8';
     ctx.fillRect(bx, by, Math.max(0, (ab.hp / ab.maxHp) * bw), 3);
-    ctx.fillStyle = '#e8c468';
+    ctx.fillStyle = isSparky ? '#ffe486' : '#e8c468';
     ctx.fillRect(bx, by + 3.5, Math.max(0, (ab.life / ab.maxLife) * bw), 1.5);
 
     ctx.restore();
@@ -3397,6 +3579,44 @@ export class Renderer {
         continue;
       }
 
+      if (p.magicStone) {
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = 'rgba(255, 168, 72, 0.58)';
+        ctx.lineWidth = 4.2;
+        ctx.beginPath();
+        ctx.moveTo(tailX, tailY);
+        ctx.lineTo(px, py);
+        ctx.stroke();
+
+        const glow = ctx.createRadialGradient(px, py, 1, px, py, 11);
+        glow.addColorStop(0, 'rgba(255, 240, 186, 0.92)');
+        glow.addColorStop(0.5, 'rgba(255, 146, 52, 0.55)');
+        glow.addColorStop(1, 'rgba(255, 112, 24, 0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(px, py, 11, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Faceted glowing stone core
+        ctx.translate(px, py);
+        ctx.rotate(Math.atan2(p.vy, p.vx) + p.life * 14);
+        ctx.fillStyle = '#b9a68c';
+        ctx.strokeStyle = '#ffdf92';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(5.5, 0);
+        ctx.lineTo(1.5, 4.5);
+        ctx.lineTo(-4.8, 3.2);
+        ctx.lineTo(-5.2, -2.8);
+        ctx.lineTo(1.2, -4.6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+        continue;
+      }
+
       if (p.bullet) {
         ctx.save();
         ctx.lineCap = 'round';
@@ -3792,6 +4012,176 @@ export class Renderer {
         ctx.beginPath();
         ctx.moveTo(sx, sy);
         ctx.lineTo(px, py);
+        ctx.stroke();
+        ctx.restore();
+      } else if (fx.kind === 'flame_seed_bolt') {
+        const sx = fx.fromX * tileSize - cam.x;
+        const sy = fx.fromY * tileSize - cam.y;
+        const alpha = Math.max(0, 1 - t);
+        const bx = sx + (px - sx) * Math.min(1, t * 1.45);
+        const by = sy + (py - sy) * Math.min(1, t * 1.45);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = 'rgba(255, 112, 24, 0.76)';
+        ctx.lineWidth = 6.5;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(bx, by);
+        ctx.stroke();
+        ctx.strokeStyle = '#fff2b0';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(bx, by);
+        ctx.stroke();
+        const g = ctx.createRadialGradient(bx, by, 1, bx, by, 13);
+        g.addColorStop(0, '#fff9d6');
+        g.addColorStop(0.5, 'rgba(255, 134, 32, 0.85)');
+        g.addColorStop(1, 'rgba(220, 52, 12, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(bx, by, 13, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      } else if (fx.kind === 'scorching_ray_beam') {
+        const sx = fx.fromX * tileSize - cam.x;
+        const sy = fx.fromY * tileSize - cam.y;
+        const alpha = Math.max(0, 1 - t * 0.92);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.lineCap = 'round';
+        // Outer blazing halo
+        ctx.strokeStyle = 'rgba(242, 68, 16, 0.62)';
+        ctx.lineWidth = 14 * (1 - t * 0.35);
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(px, py);
+        ctx.stroke();
+        // Mid orange-gold beam
+        ctx.strokeStyle = 'rgba(255, 162, 42, 0.92)';
+        ctx.lineWidth = 7.2 * (1 - t * 0.3);
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(px, py);
+        ctx.stroke();
+        // White-hot core
+        ctx.strokeStyle = '#fff9d8';
+        ctx.lineWidth = 2.8;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(px, py);
+        ctx.stroke();
+        // Impact flare at target
+        const ir = (18 + t * 14) * (1 - t * 0.4);
+        const ig = ctx.createRadialGradient(px, py, 2, px, py, ir);
+        ig.addColorStop(0, '#fffbe0');
+        ig.addColorStop(0.45, 'rgba(255, 132, 28, 0.88)');
+        ig.addColorStop(1, 'rgba(218, 42, 10, 0)');
+        ctx.fillStyle = ig;
+        ctx.beginPath();
+        ctx.arc(px, py, ir, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      } else if (fx.kind === 'burning_hands_cone') {
+        const alpha = Math.max(0, 1 - t * 0.92);
+        const reach = (fx.range || 3.45) * tileSize * (0.45 + Math.min(1, t * 2.4) * 0.58);
+        const halfA = (fx.coneAngle || 1.12) * 0.5;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.translate(px, py);
+        ctx.rotate(fx.angle || 0);
+        const cg = ctx.createRadialGradient(0, 0, 4, 0, 0, reach);
+        cg.addColorStop(0, 'rgba(255, 250, 198, 0.95)');
+        cg.addColorStop(0.42, 'rgba(255, 146, 36, 0.82)');
+        cg.addColorStop(0.8, 'rgba(228, 58, 16, 0.46)');
+        cg.addColorStop(1, 'rgba(180, 28, 6, 0)');
+        ctx.fillStyle = cg;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.arc(0, 0, reach, -halfA, halfA);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255, 224, 128, 0.85)';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(0, 0, reach * 0.92, -halfA, halfA);
+        ctx.stroke();
+        ctx.restore();
+      } else if (fx.kind === 'fiery_teleport_ring') {
+        const rad = (fx.maxRadius || 2.35) * tileSize * (0.25 + Math.pow(t, 0.65) * 0.82);
+        const alpha = Math.max(0, 1 - t);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        const rg = ctx.createRadialGradient(px, py, rad * 0.12, px, py, rad);
+        rg.addColorStop(0, 'rgba(255, 248, 196, 0.65)');
+        rg.addColorStop(0.55, 'rgba(255, 128, 28, 0.36)');
+        rg.addColorStop(1, 'rgba(224, 48, 12, 0)');
+        ctx.fillStyle = rg;
+        ctx.beginPath();
+        ctx.arc(px, py, rad, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255, 210, 96, 0.94)';
+        ctx.lineWidth = 4 * (1 - t) + 1.5;
+        ctx.beginPath();
+        ctx.arc(px, py, rad, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      } else if (fx.kind === 'faerie_fire_burst') {
+        const rad = (fx.maxRadius || 2.7) * tileSize * (0.3 + Math.pow(t, 0.65) * 0.78);
+        const alpha = Math.max(0, 1 - t);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        const fg = ctx.createRadialGradient(px, py, rad * 0.1, px, py, rad);
+        fg.addColorStop(0, 'rgba(248, 198, 255, 0.48)');
+        fg.addColorStop(0.6, 'rgba(208, 98, 248, 0.24)');
+        fg.addColorStop(1, 'rgba(148, 42, 210, 0)');
+        ctx.fillStyle = fg;
+        ctx.beginPath();
+        ctx.arc(px, py, rad, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(238, 152, 255, 0.92)';
+        ctx.lineWidth = 2.6;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        ctx.arc(px, py, rad, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      } else if (fx.kind === 'flame_strike_pillar') {
+        const rad = (fx.radius || 2.75) * tileSize;
+        const alpha = t < 0.72 ? 1 : Math.max(0, (1 - t) / 0.28);
+        const widthScale = t < 0.22 ? 0.55 + (t / 0.22) * 0.52 : 1.07 - (t - 0.22) * 0.35;
+        const colW = rad * 1.12 * widthScale;
+        const colH = tileSize * 7.5;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        // Ground fiery impact shockwave
+        const gGrad = ctx.createRadialGradient(px, py, rad * 0.1, px, py, rad * 1.15);
+        gGrad.addColorStop(0, 'rgba(255, 252, 214, 0.94)');
+        gGrad.addColorStop(0.45, 'rgba(255, 146, 36, 0.72)');
+        gGrad.addColorStop(0.82, 'rgba(224, 54, 14, 0.32)');
+        gGrad.addColorStop(1, 'rgba(180, 28, 6, 0)');
+        ctx.fillStyle = gGrad;
+        ctx.beginPath();
+        ctx.arc(px, py, rad * 1.15, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Towering vertical Fire + Radiant column from the sky
+        const pGrad = ctx.createLinearGradient(px - colW * 0.5, py, px + colW * 0.5, py);
+        pGrad.addColorStop(0, 'rgba(232, 62, 16, 0)');
+        pGrad.addColorStop(0.22, 'rgba(255, 128, 28, 0.78)');
+        pGrad.addColorStop(0.5, 'rgba(255, 252, 212, 0.96)');
+        pGrad.addColorStop(0.78, 'rgba(255, 128, 28, 0.78)');
+        pGrad.addColorStop(1, 'rgba(232, 62, 16, 0)');
+        ctx.fillStyle = pGrad;
+        ctx.fillRect(px - colW * 0.5, py - colH, colW, colH);
+
+        // Bright ring around crater rim
+        ctx.strokeStyle = 'rgba(255, 232, 134, 0.95)';
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.arc(px, py, rad * (0.45 + t * 0.65), 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
       } else if (fx.kind === 'enervation_beam') {
@@ -4581,20 +4971,89 @@ export class Renderer {
         ctx.fill();
       }
       ctx.strokeStyle = accentHex;
+    } else if (craft.kind === 'goodberry_forage') {
+      // 1. Warm emerald-gold druidic aura under the sprouting Goodberry patch
+      const pulse = 1 + Math.sin(timeSec * 5.8) * 0.06;
+      const glowR = tileSize * 1.25 * pulse;
+      const gGrad = ctx.createRadialGradient(px, py, tileSize * 0.08, px, py, glowR);
+      gGrad.addColorStop(0, 'rgba(136, 246, 152, 0.42)');
+      gGrad.addColorStop(0.55, 'rgba(56, 178, 86, 0.2)');
+      gGrad.addColorStop(1, 'rgba(28, 92, 48, 0)');
+      ctx.fillStyle = gGrad;
+      ctx.beginPath();
+      ctx.arc(px, py, glowR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 2. Sprouting leafy Shadowblossom moss & leaves
+      const grow = 0.55 + progress * 0.45;
+      const leafAngles = [0.2, 1.45, 2.7, 3.95, 5.2];
+      for (let l = 0; l < leafAngles.length; l++) {
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(leafAngles[l]);
+        ctx.fillStyle = l % 2 === 0 ? '#2f7a3c' : '#3e964c';
+        ctx.strokeStyle = '#92f09c';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.ellipse(tileSize * 0.22 * grow, 0, tileSize * 0.24 * grow, tileSize * 0.11 * grow, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 3. Glowing crimson Goodberries ripening in the center
+      const berries = [
+        [-7, -5],
+        [7, -4],
+        [0, 5],
+        [-5, 6],
+        [6, 6],
+      ];
+      for (let b = 0; b < berries.length; b++) {
+        const bx = px + berries[b][0] * grow;
+        const by = py + berries[b][1] * grow;
+        const br = (3.4 + progress * 1.6) * (0.92 + Math.sin(timeSec * 6 + b) * 0.08);
+        ctx.fillStyle = '#e02c48';
+        ctx.strokeStyle = '#ffb0bc';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(bx, by, br, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fff2f4';
+        ctx.beginPath();
+        ctx.arc(bx - 1.1, by - 1.1, 1.1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 4. Rising herbal sparkles
+      for (let s = 0; s < 4; s++) {
+        const cycle = (timeSec * 0.78 + s * 0.25) % 1;
+        const sx = px + Math.sin(timeSec * 3.2 + s * 1.8) * (tileSize * 0.28);
+        const sy = py - tileSize * (0.06 + cycle * 0.52);
+        const alpha = Math.sin(cycle * Math.PI) * 0.85;
+        ctx.fillStyle = s % 2 === 0 ? `rgba(148, 252, 162, ${alpha.toFixed(3)})` : `rgba(255, 136, 154, ${alpha.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 2.3, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
 
-    // World-space channel progress bar & countdown floating neatly above the station
+    // World-space channel progress bar & countdown floating neatly above or below the station
     const isAlchemy = craft.kind === 'field_alchemy';
+    const isGoodberry = craft.kind === 'goodberry_forage';
     const isMana = craft.recipe === 'mp_potion';
     const shortLabel = isAlchemy
       ? isMana
         ? `Brewing Power Vial · ${remaining}s`
         : `Brewing Health Vial · ${remaining}s`
-      : `Cooking Ration · ${remaining}s`;
+      : isGoodberry
+        ? `Goodberry Poultice · ${remaining}s`
+        : `Cooking Ration · ${remaining}s`;
 
     const barW = 132;
     const barH = 7;
-    const pillW = Math.max(barW + 18, 156);
+    const pillW = Math.max(barW + 18, 158);
     const pillH = 29;
     const pillX = px - pillW * 0.5;
     const playerAbove = player && player.y < craft.y - 0.15;
@@ -4606,7 +5065,9 @@ export class Renderer {
       ? isMana
         ? 'rgba(110, 186, 255, 0.78)'
         : 'rgba(240, 102, 118, 0.78)'
-      : 'rgba(236, 178, 86, 0.82)';
+      : isGoodberry
+        ? 'rgba(126, 240, 148, 0.84)'
+        : 'rgba(236, 178, 86, 0.82)';
     ctx.lineWidth = 1.25;
     ctx.beginPath();
     if (ctx.roundRect) {
@@ -4621,7 +5082,13 @@ export class Renderer {
     ctx.font = '700 10.5px Georgia, serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
-    ctx.fillStyle = isAlchemy ? (isMana ? '#b8e0ff' : '#ffb8c0') : '#f6dc9b';
+    ctx.fillStyle = isAlchemy
+      ? isMana
+        ? '#b8e0ff'
+        : '#ffb8c0'
+      : isGoodberry
+        ? '#aef8b8'
+        : '#f6dc9b';
     ctx.fillText(shortLabel, px, pillY + 4);
 
     // Progress bar track + fill
@@ -4639,6 +5106,9 @@ export class Renderer {
         fillGrad.addColorStop(0, '#a62638');
         fillGrad.addColorStop(1, '#ff7a8a');
       }
+    } else if (isGoodberry) {
+      fillGrad.addColorStop(0, '#2d8a46');
+      fillGrad.addColorStop(1, '#8ef5a0');
     } else {
       fillGrad.addColorStop(0, '#c86a22');
       fillGrad.addColorStop(1, '#f8d26c');

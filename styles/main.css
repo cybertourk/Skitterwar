@@ -4624,6 +4624,68 @@ kbd {
   border-color: rgba(114, 206, 255, 0.72);
 }
 
+/* Crimson Rose's Circle of Wildfire Druid Ability Icons */
+.skill-icon--sparky,
+.skill-icon--burning-hands,
+.skill-icon--scorching-ray,
+.skill-icon--fiery-teleport,
+.skill-icon--healing-spirit,
+.skill-icon--flaming-sphere,
+.skill-icon--wall-of-fire,
+.skill-icon--faerie-fire,
+.skill-icon--cauterizing-flames,
+.skill-icon--flame-strike {
+  width: 28px;
+  height: 28px;
+  border-radius: 5px;
+  background-size: cover;
+  background-position: center;
+  border: 1px solid rgba(255, 142, 68, 0.68);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.8), 0 0 8px rgba(235, 96, 36, 0.42);
+}
+
+.skill-icon--sparky {
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='8' fill='%231d0b08'/><path d='M8 28 Q18 14 28 28 L32 22 L36 28 Q46 14 56 28 Q48 40 36 36 L32 48 L28 36 Q16 40 8 28 Z' fill='%23ff7624' stroke='%23ffe082' stroke-width='2.2'/><circle cx='32' cy='28' r='6' fill='%23fff0a8'/><circle cx='29.5' cy='27' r='1.5' fill='%23300a04'/><circle cx='34.5' cy='27' r='1.5' fill='%23300a04'/></svg>");
+}
+
+.skill-icon--burning-hands {
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='8' fill='%231e0a07'/><path d='M12 48 L26 14 L32 26 L42 10 L44 26 L56 20 L38 52 Z' fill='%23ff6a1c' stroke='%23ffda74' stroke-width='2.2' stroke-linejoin='round'/><path d='M20 48 L32 26 L40 34 L46 26 L36 50 Z' fill='%23ffe388'/></svg>");
+}
+
+.skill-icon--scorching-ray {
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='8' fill='%231b0907'/><line x1='10' y1='48' x2='54' y2='14' stroke='%23ff5e18' stroke-width='7' stroke-linecap='round'/><line x1='10' y1='48' x2='54' y2='14' stroke='%23fff0a2' stroke-width='2.6' stroke-linecap='round'/><line x1='10' y1='30' x2='44' y2='10' stroke='%23ff8826' stroke-width='4.5' stroke-linecap='round'/><line x1='22' y1='54' x2='56' y2='32' stroke='%23ff8826' stroke-width='4.5' stroke-linecap='round'/><circle cx='52' cy='15' r='5' fill='%23fff6c8'/></svg>");
+}
+
+.skill-icon--fiery-teleport {
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='8' fill='%231c0a0b'/><circle cx='22' cy='40' r='12' fill='none' stroke='%23ff7226' stroke-width='3' stroke-dasharray='5 3'/><path d='M22 40 Q34 18 46 20' fill='none' stroke='%23ffcf66' stroke-width='3.2' stroke-linecap='round'/><path d='M46 12 C52 18 52 26 46 30 C40 26 40 18 46 12 Z' fill='%23ff9432' stroke='%23fff2b2' stroke-width='2'/></svg>");
+}
+
+.skill-icon--healing-spirit {
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='8' fill='%230d1e14'/><circle cx='32' cy='32' r='18' fill='%232c8a4c' fill-opacity='0.45' stroke='%2388f5a2' stroke-width='2.4'/><path d='M32 18 L32 46 M18 32 L46 32' stroke='%23e8ffcf' stroke-width='6' stroke-linecap='round'/><circle cx='20' cy='18' r='3' fill='%23ffe68c'/><circle cx='46' cy='46' r='2.8' fill='%23ffe68c'/></svg>");
+  border-color: rgba(124, 240, 152, 0.72);
+}
+
+.skill-icon--flaming-sphere {
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='8' fill='%231d0b06'/><circle cx='34' cy='32' r='17' fill='%23e84d14' stroke='%23ffd46e' stroke-width='2.6'/><circle cx='36' cy='30' r='10' fill='%23ffaa2b'/><circle cx='38' cy='28' r='5' fill='%23fff6bf'/><path d='M10 24 L20 26 M8 34 L18 34 M12 44 L22 40' stroke='%23ff9436' stroke-width='3' stroke-linecap='round'/></svg>");
+}
+
+.skill-icon--wall-of-fire {
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='8' fill='%231c0907'/><path d='M8 52 L8 28 Q14 14 20 28 Q26 10 32 26 Q38 10 44 28 Q50 14 56 28 L56 52 Z' fill='%23ef5218' stroke='%23ffda78' stroke-width='2.2'/><path d='M14 52 L14 36 Q22 24 32 34 Q42 22 50 36 L50 52 Z' fill='%23ffc84c'/></svg>");
+}
+
+.skill-icon--faerie-fire {
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='8' fill='%231b0b22'/><path d='M32 10 L37 26 L54 32 L37 38 L32 54 L27 38 L10 32 L27 26 Z' fill='%23d872ff' stroke='%23ffe6a8' stroke-width='2'/><circle cx='18' cy='18' r='3.5' fill='%23ffaa62'/><circle cx='48' cy='18' r='2.8' fill='%23f5b2ff'/><circle cx='48' cy='48' r='3.5' fill='%23ffaa62'/></svg>");
+  border-color: rgba(218, 134, 255, 0.72);
+}
+
+.skill-icon--cauterizing-flames {
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='8' fill='%231b0c10'/><path d='M32 10 C44 22 48 36 42 48 C38 54 26 54 22 48 C16 36 20 22 32 10 Z' fill='%23ff5a36' stroke='%23ffe496' stroke-width='2.4'/><path d='M32 24 L32 44 M22 34 L42 34' stroke='%23fff8d6' stroke-width='4.5' stroke-linecap='round'/></svg>");
+}
+
+.skill-icon--flame-strike {
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='8' fill='%231c0a07'/><rect x='22' y='6' width='20' height='42' fill='%23ff7b24' stroke='%23fff2b2' stroke-width='2.2'/><rect x='27' y='6' width='10' height='42' fill='%23fff6cc'/><ellipse cx='32' cy='50' rx='22' ry='7' fill='%23ff5618' stroke='%23ffda78' stroke-width='2'/></svg>");
+}
+
 /* Tactical Pause Cast Banner */
 .tactical-banner {
   position: absolute;

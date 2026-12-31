@@ -74,6 +74,28 @@ const MANIFESTATION_SPECS = {
     auraRadius: 2.25,
     auraTick: 0.75,
   },
+  sparky: {
+    name: 'Sparky',
+    subtitle: 'Wildfire Spirit',
+    spriteKind: 'sparky',
+    hpBase: 58,
+    hpPerLevel: 12,
+    speed: 5.35,
+    radius: 0.25,
+    minDamage: 10,
+    maxDamage: 16,
+    dmgMinPerLevel: 2,
+    dmgMaxPerLevel: 3,
+    attackRange: 6.4,
+    preferredRange: 4.1,
+    attackCooldown: 0.86,
+    ranged: true,
+    fliesOverFurniture: true,
+    regenInterval: 0,
+    regenBase: 0,
+    staggerDuration: 0,
+    auraRadius: 0,
+  },
 };
 
 export function getAberrationSpec(form = 'brute') {
@@ -409,7 +431,7 @@ export class AberrationSummon {
             const crit = Math.random() < 0.22;
             const dmg = crit ? Math.round(base * 1.55) : base;
             if (callbacks.onAttack) {
-              callbacks.onAttack(this, target, dmg, crit, 'eye_ray');
+              callbacks.onAttack(this, target, dmg, crit, this.form === 'sparky' ? 'flame_seed' : 'eye_ray');
             }
           }
         }

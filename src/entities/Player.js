@@ -260,6 +260,7 @@ export class Player {
     if (!activeKey) return false;
     if (activeKey === 'k9Active') return Boolean(companion && !companion.dead);
     if (activeKey === 'aberrationActive') return Boolean(aberration && !aberration.dead);
+    if (activeKey === 'sparkyActive') return Boolean(aberration && !aberration.dead && aberration.form === 'sparky');
     if (activeKey === 'raptorsActive') {
       return Boolean(Array.isArray(summons) && summons.some((s) => !s.dead));
     }

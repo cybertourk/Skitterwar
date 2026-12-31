@@ -776,6 +776,142 @@ export const CUTSCENES = {
       },
     ],
   },
+
+  intro_crimson: {
+    npcId: 'aivenmore',
+    npcName: 'Great Reader A’lai Aivenmore',
+    npcTitle: 'Great Reader of Candlekeep · Inner Ward',
+    lines: [
+      {
+        speaker: 'npc',
+        text: 'Crimson Rose. Do kindly keep that—*ahem*—flamboyant red hat out of the aisle lamps, and for Deneir’s sake keep your fiery little spirit away from the dry vellum on the upper shelves.',
+      },
+      {
+        speaker: 'player',
+        text: 'Relax, Great Reader—Sparky only chars what tries to bite us. And Fearl wasn’t using this hat anyway. Where are the constructs nesting?',
+      },
+      {
+        speaker: 'npc',
+        text: 'Throughout the lower vaults beneath the Inner Ward. Stonky’s Skitterwidgets have built Brood Nests in the older chambers. Clear them out, and recover any displaced Candlekeep volumes you find along the way.',
+      },
+      {
+        speaker: 'player',
+        text: 'Got it—clear the nests, rescue the books, try not to scorch the bindings. Don’t worry, Shadowblossom remedies travel light, and Sparky loves a good cellar hunt.',
+      },
+      {
+        speaker: 'npc',
+        text: 'Take the time to read any volumes you recover—knowledge tends to repay those who look closely. Now go on, watch your step, and do *not* burn down my archive.',
+      },
+    ],
+  },
+
+  first_tome_crimson: {
+    npcId: 'aivenmore',
+    npcName: 'Great Reader A’lai Aivenmore',
+    npcTitle: 'Great Reader of Candlekeep · Inner Ward',
+    lines: [
+      {
+        speaker: 'npc',
+        text: 'Wait a moment—Crimson Rose, hold that binding closer to the speaking-stone! By Oghma’s quill, where did you unearth a volume stamped from the old Inner Ward shelves?!',
+      },
+      {
+        speaker: 'player',
+        text: 'Tucked away where nobody was supposed to look. Barely a singe mark on it, either—you’re welcome.',
+      },
+      {
+        speaker: 'npc',
+        text: 'That treatise has been missing from the catalogues for centuries! Wait… the Avowed did uncover one hidden cache of the heretical Benign Order of the Third Eye beneath the Court of Air recently, yet we believed it was the only one…',
+      },
+      {
+        speaker: 'player',
+        text: 'People who hoard secrets rarely stop at just one hiding spot. I’ll keep an eye out for the rest while Sparky and I clear the stacks.',
+      },
+      {
+        speaker: 'npc',
+        text: 'Please do—and keep your flames aimed squarely at the constructs! Every recovered volume will be entered into the Avowed ledger in your name.',
+      },
+    ],
+  },
+
+  floor_2_crimson: {
+    npcId: 'aivenmore',
+    npcName: 'Great Reader A’lai Aivenmore',
+    npcTitle: 'Great Reader of Candlekeep · Inner Ward',
+    lines: [
+      {
+        speaker: 'npc',
+        text: 'Crimson Rose. The ward-stones place you on the second underlevel. The stonework is older down there, and the Skitterwidget broods have grown bolder.',
+      },
+      {
+        speaker: 'player',
+        text: 'I can feel the chill already—good thing my Ring of Warmth still pulls its weight. Sparky’s itching to warm the place up.',
+      },
+      {
+        speaker: 'npc',
+        text: 'Warm it up *judiciously*. Keep gathering every stray volume you discover; there is a deliberate hand behind those hidden caches, and I intend to see the whole picture.',
+      },
+    ],
+  },
+
+  floor_tomes_complete_crimson: {
+    npcId: 'aivenmore',
+    npcName: 'Great Reader A’lai Aivenmore',
+    npcTitle: 'Great Reader of Candlekeep · Inner Ward',
+    lines: [
+      {
+        speaker: 'npc',
+        text: 'Well done, Crimson Rose—every last displaced volume on that tier recovered, and not a single page crisped! Look closely at the spine… yes, that pale ochre eye-mark.',
+      },
+      {
+        speaker: 'player',
+        text: 'A third-eye sigil tucked under the leather. Guess the Benign Order left more than one stash down here before they vanished.',
+      },
+      {
+        speaker: 'npc',
+        text: 'Precisely my fear. Their archivists hid caches across multiple lower vaults. I have raised your standing with the Avowed—catch your breath before heading deeper.',
+      },
+    ],
+  },
+
+  meet_modron_crimson: {
+    npcId: 'modron',
+    npcName: 'Monodrone-417',
+    npcTitle: 'Candlekeep Logistics Modron · Mechanus Detachment',
+    lines: [
+      {
+        speaker: 'npc',
+        text: 'GREETINGS, DESIGNATION: HALF-ELF PYROMANCER IN STATISTICALLY IMPROBABLE RED HEADWEAR. UNIT 417 OPERATES AN EVEN-TIER SUPPLY DEPOT.',
+      },
+      {
+        speaker: 'player',
+        text: 'Hey now—it’s a *very* good hat. And don’t worry, Sparky knows the difference between a friendly Modron and a Skitterwidget. What’ve you got in stock?',
+      },
+      {
+        speaker: 'npc',
+        text: 'RATIONS, EMBER DEW VIALS, IRON KEYS, AND FIELD UPGRADES ARE AVAILABLE FOR GOLD EXCHANGE. THERMAL EMISSIONS REMAIN WITHIN TOLERABLE PARAMETERS.',
+      },
+    ],
+  },
+
+  orrin_resurrect_crimson: {
+    npcId: 'orrin',
+    npcName: 'Avowed Adjutant Orrin Glass',
+    npcTitle: 'Priest of Deneir · Peculiar Periodicals Adjutant',
+    lines: [
+      {
+        speaker: 'npc',
+        text: 'Whew… my poor knees… smelled woodsmoke and rosemary all the way down the stairs and knew it had to be Crimson Rose! Hold still now—*by Deneir’s steady lamp, rise again, friend!*',
+      },
+      {
+        speaker: 'player',
+        text: 'Ugh… thanks, Orrin. Even a Shadowblossom healer needs a hand now and then. Is my hat still intact?',
+      },
+      {
+        speaker: 'npc',
+        text: 'Eh? *Did your cat get a snack?* Speak up, these vaults ring like a brass bell! Took me a good spell to hobble down here—you’re back at half strength, so chew a few berries or a ration before you press on!',
+      },
+    ],
+  },
 };
 
 export const K9_BRITISH_BARKS = [
