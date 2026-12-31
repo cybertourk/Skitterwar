@@ -1528,6 +1528,7 @@ export const VFX_MANIFEST = [
   { key: 'thunderwave_vfx', label: 'Spell VFX: Thunderwave (Sonic Shockwave)', path: './assets/vfx/thunderwave_sheet.png', cols: 4, rows: 3, frames: 12 },
   { key: 'fire_shield_vfx', label: 'Spell VFX: Fire Shield (Blazing Flame Ring)', path: './assets/vfx/fire_shield_sheet.png', cols: 4, rows: 4, frames: 16 },
   { key: 'ice_storm_vfx', label: 'Spell VFX: Ice Storm (Freezing Sleet Vortex)', path: './assets/vfx/ice_storm_sheet.png', cols: 4, rows: 4, frames: 16 },
+  { key: 'moonbeam_vfx', label: 'Spell VFX: Moonbeam (Radiant Lunar Pillar)', path: './assets/vfx/moonbeam_sheet.png', cols: 4, rows: 4, frames: 16 },
 ];
 
 export const ITEM_MANIFEST = [

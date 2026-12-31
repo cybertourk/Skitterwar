@@ -4547,34 +4547,47 @@ kbd {
   background-size: cover;
 }
 
-.skill-icon--hidden-step {
-  background-image: url("../assets/icons/solana/hidden_step.webp");
+.skill-icon--hidden-step,
+.skill-icon--thunderwave,
+.skill-icon--heat-metal,
+.skill-icon--moonbeam,
+.skill-icon--fire-shield,
+.skill-icon--ice-storm {
+  width: 28px;
+  height: 28px;
+  border-radius: 5px;
   background-size: cover;
+  background-position: center;
+  border: 1px solid rgba(140, 224, 152, 0.52);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.8), 0 0 8px rgba(72, 168, 92, 0.35);
+}
+
+.skill-icon--hidden-step {
+  background-image: url('../assets/icons/solana/hidden_step.webp');
 }
 
 .skill-icon--thunderwave {
-  background-image: url("../assets/icons/solana/thunderwave.webp");
-  background-size: cover;
+  background-image: url('../assets/icons/solana/thunderwave.webp');
 }
 
 .skill-icon--heat-metal {
-  background-image: url("../assets/icons/solana/heat_metal.webp");
-  background-size: cover;
+  background-image: url('../assets/icons/solana/heat_metal.webp');
+  border-color: rgba(255, 148, 62, 0.65);
 }
 
 .skill-icon--moonbeam {
-  background-image: url("../assets/icons/solana/moonbeam.webp");
-  background-size: cover;
+  background-image: url('../assets/icons/solana/moonbeam.webp');
+  border-color: rgba(176, 224, 255, 0.65);
 }
 
 .skill-icon--fire-shield {
-  background-image: url("../assets/icons/solana/fire_shield.webp");
-  background-size: cover;
+  background-image: url('../assets/icons/solana/fire_shield.webp');
+  border-color: rgba(255, 156, 56, 0.68);
 }
 
 .skill-icon--ice-storm {
-  background-image: url("../assets/icons/solana/ice_storm.webp");
-  background-size: cover;
+  background-image: url('../assets/icons/solana/ice_storm.webp');
+  border-color: rgba(132, 220, 255, 0.65);
 }
 
 /* Tactical Pause Cast Banner */

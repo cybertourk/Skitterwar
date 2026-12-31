@@ -85,6 +85,7 @@ export class Enemy {
     this.burnTimer = 0; // Fire Elemental scorching ignite DoT
     this.burnTickTimer = 0;
     this.burnDamage = 0;
+    this.heatMetalTimer = 0; // Heat Metal molten-orange superheat glow
     this.staggerTimer = 0; // Brief stagger from Telekinetic Shove / Protective Wings / Double Tap / Seismic Stomp
     this.fleeTimer = 0; // Forced terror flee from Corval's Dissonant Whispers
     this.silveryBarbsTimer = 0; // Fumbled curse from Silvery Barbs (-40% dmg & slower attacks)
@@ -122,6 +123,10 @@ export class Enemy {
     return this.burnTimer > 0;
   }
 
+  get isHeatMetaled() {
+    return this.heatMetalTimer > 0;
+  }
+
   get isFeared() {
     return this.fleeTimer > 0;
   }
@@ -151,6 +156,11 @@ export class Enemy {
     this.burnTimer = Math.max(this.burnTimer, duration);
     this.burnDamage = Math.max(this.burnDamage, tickDamage);
     if (this.burnTickTimer <= 0) this.burnTickTimer = 0.65;
+  }
+
+  applyHeatMetal(duration = 6.5) {
+    if (this.dead) return;
+    this.heatMetalTimer = Math.max(this.heatMetalTimer, duration);
   }
 
   applyFear(duration = 2.6) {
@@ -370,6 +380,7 @@ export class Enemy {
       this.burnTimer = Math.max(0, this.burnTimer - dt);
       if (this.burnTimer === 0) this.burnDamage = 0;
     }
+    if (this.heatMetalTimer > 0) this.heatMetalTimer = Math.max(0, this.heatMetalTimer - dt);
     if (this.fleeTimer > 0) this.fleeTimer = Math.max(0, this.fleeTimer - dt);
     if (this.silveryBarbsTimer > 0) this.silveryBarbsTimer = Math.max(0, this.silveryBarbsTimer - dt);
     if (this.staggerTimer > 0) {

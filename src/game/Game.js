@@ -2551,6 +2551,7 @@ export class Game {
 
     this._damageEnemy(target, initialDmg, roll.crit, 'fire');
     if (!target.dead) {
+      if (target.applyHeatMetal) target.applyHeatMetal(dur);
       if (target.applyBurn) target.applyBurn(dur, burnTick);
       if (target.applySilveryBarbs) target.applySilveryBarbs(dur);
       if (target.applyStagger) target.applyStagger(0.45);

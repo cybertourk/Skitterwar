@@ -1969,6 +1969,21 @@ export class Renderer {
     ctx.arc(px, py, r * 0.95, 0, Math.PI * 2);
     ctx.fill();
 
+    if (nest.isHeatMetaled) {
+      const heatPulse = 0.78 + Math.sin(timeSec * 10) * 0.22;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const heatGrad = ctx.createRadialGradient(px, py, r * 0.12, px, py, r * 1.35);
+      heatGrad.addColorStop(0, `rgba(255, 198, 72, ${(0.62 * heatPulse).toFixed(2)})`);
+      heatGrad.addColorStop(0.5, `rgba(255, 114, 18, ${(0.46 * heatPulse).toFixed(2)})`);
+      heatGrad.addColorStop(1, 'rgba(255, 68, 0, 0)');
+      ctx.fillStyle = heatGrad;
+      ctx.beginPath();
+      ctx.arc(px, py, r * 1.35, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
     // Faint golden glint if a hidden Third Eye Tome is buried inside this nest
     if (nest.tome) {
       const sp = 4.5 + Math.sin(timeSec * 5 + nest.id) * 1.6;
@@ -2204,6 +2219,27 @@ export class Renderer {
       ctx.restore();
     }
 
+    if (enemy.isHeatMetaled) {
+      // Molten-orange Heat Metal underglow halo beneath the superheated construct
+      const heatPulse = 0.78 + Math.sin(timeSec * 10.5) * 0.22;
+      ctx.save();
+      const underGrad = ctx.createRadialGradient(px, py + bob, r * 0.15, px, py + bob, r * 1.65);
+      underGrad.addColorStop(0, `rgba(255, 140, 24, ${(0.68 * heatPulse).toFixed(2)})`);
+      underGrad.addColorStop(0.55, `rgba(255, 86, 12, ${(0.36 * heatPulse).toFixed(2)})`);
+      underGrad.addColorStop(1, 'rgba(255, 52, 0, 0)');
+      ctx.fillStyle = underGrad;
+      ctx.beginPath();
+      ctx.arc(px, py + bob, r * 1.65, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = `rgba(255, 162, 42, ${(0.9 * heatPulse).toFixed(2)})`;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(px, py + bob, r + 4.5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     if (enemy.isEnraged) {
       ctx.strokeStyle = 'rgba(235, 118, 42, 0.88)';
       ctx.lineWidth = 2;
@@ -2225,6 +2261,22 @@ export class Renderer {
       ctx.drawImage(sprite, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
       ctx.restore();
 
+      if (enemy.isHeatMetaled) {
+        // Additive red-hot molten orange bloom directly over the metal construct
+        const heatPulse = 0.78 + Math.sin(timeSec * 10.5) * 0.22;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const bodyGrad = ctx.createRadialGradient(px, py + bob, r * 0.08, px, py + bob, r * 1.28);
+        bodyGrad.addColorStop(0, `rgba(255, 210, 92, ${(0.64 * heatPulse).toFixed(2)})`);
+        bodyGrad.addColorStop(0.5, `rgba(255, 116, 18, ${(0.58 * heatPulse).toFixed(2)})`);
+        bodyGrad.addColorStop(1, 'rgba(255, 64, 0, 0)');
+        ctx.fillStyle = bodyGrad;
+        ctx.beginPath();
+        ctx.arc(px, py + bob, r * 1.28, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
       // Lightweight hit flash overlay (avoids slow ctx.filter software fallback)
       if (enemy.hitFlash > 0) {
         ctx.fillStyle = 'rgba(255, 240, 210, 0.55)';
@@ -2233,7 +2285,7 @@ export class Renderer {
         ctx.fill();
       }
     } else {
-      ctx.fillStyle = enemy.hitFlash > 0 ? '#ffffff' : '#8c7442';
+      ctx.fillStyle = enemy.hitFlash > 0 ? '#ffffff' : enemy.isHeatMetaled ? '#ff8c1a' : '#8c7442';
       ctx.beginPath();
       ctx.arc(px, py + bob, r, 0, Math.PI * 2);
       ctx.fill();
@@ -2255,6 +2307,7 @@ export class Renderer {
     const entSheet = this.assets.getVfx('entangle_vfx');
     const hadarSheet = this.assets.getVfx('hunger_hadar');
     const iceSheet = this.assets.getVfx('ice_storm_vfx');
+    const moonSheet = this.assets.getVfx('moonbeam_vfx');
     for (const z of groundZones) {
       if (
         z.kind !== 'entangle' &&
@@ -2302,42 +2355,38 @@ export class Renderer {
         ctx.stroke();
         ctx.setLineDash([]);
       } else if (z.kind === 'moonbeam') {
-        // Silvery lunar radiance pool + descending vertical shaft of moonlight
-        const pulse = 0.82 + Math.sin(timeSec * 6.0) * 0.16;
-        const poolGrad = ctx.createRadialGradient(px, py, rad * 0.08, px, py, rad * 1.05);
-        poolGrad.addColorStop(0, 'rgba(246, 252, 255, 0.56)');
-        poolGrad.addColorStop(0.5, 'rgba(190, 224, 255, 0.34)');
-        poolGrad.addColorStop(0.85, 'rgba(136, 186, 248, 0.16)');
-        poolGrad.addColorStop(1, 'rgba(110, 160, 238, 0)');
-        ctx.fillStyle = poolGrad;
-        ctx.beginPath();
-        ctx.arc(px, py, rad * 1.05, 0, Math.PI * 2);
-        ctx.fill();
+        if (moonSheet) {
+          const poolGrad = ctx.createRadialGradient(px, py, rad * 0.1, px, py, rad * 1.08);
+          poolGrad.addColorStop(0, 'rgba(216, 244, 255, 0.32)');
+          poolGrad.addColorStop(0.7, 'rgba(116, 206, 255, 0.18)');
+          poolGrad.addColorStop(1, 'rgba(86, 174, 244, 0)');
+          ctx.fillStyle = poolGrad;
+          ctx.beginPath();
+          ctx.arc(px, py, rad * 1.08, 0, Math.PI * 2);
+          ctx.fill();
 
-        // Translucent vertical beam descending from above
-        const beamH = rad * 2.6;
-        const beamGrad = ctx.createLinearGradient(px, py - beamH, px, py + rad * 0.4);
-        beamGrad.addColorStop(0, 'rgba(218, 238, 255, 0)');
-        beamGrad.addColorStop(0.35, `rgba(220, 240, 255, ${(0.22 * pulse).toFixed(2)})`);
-        beamGrad.addColorStop(0.88, `rgba(242, 250, 255, ${(0.34 * pulse).toFixed(2)})`);
-        beamGrad.addColorStop(1, 'rgba(220, 240, 255, 0)');
-        ctx.fillStyle = beamGrad;
-        ctx.fillRect(px - rad * 0.62, py - beamH, rad * 1.24, beamH + rad * 0.4);
+          const size = rad * 2.15;
+          const frameIdx = Math.floor(timeSec * 12) % moonSheet.frames;
+          this._drawVfxFrame(ctx, moonSheet, frameIdx, px - size / 2, py - size / 2, size, size);
+        } else {
+          // Fallback silvery lunar radiance pool + descending vertical shaft of moonlight
+          const pulse = 0.82 + Math.sin(timeSec * 6.0) * 0.16;
+          const poolGrad = ctx.createRadialGradient(px, py, rad * 0.08, px, py, rad * 1.05);
+          poolGrad.addColorStop(0, 'rgba(246, 252, 255, 0.56)');
+          poolGrad.addColorStop(0.5, 'rgba(190, 224, 255, 0.34)');
+          poolGrad.addColorStop(0.85, 'rgba(136, 186, 248, 0.16)');
+          poolGrad.addColorStop(1, 'rgba(110, 160, 238, 0)');
+          ctx.fillStyle = poolGrad;
+          ctx.beginPath();
+          ctx.arc(px, py, rad * 1.05, 0, Math.PI * 2);
+          ctx.fill();
 
-        // Crisp shimmering lunar ring
-        ctx.strokeStyle = `rgba(232, 246, 255, ${(0.78 * pulse).toFixed(2)})`;
-        ctx.lineWidth = 2.2;
-        ctx.beginPath();
-        ctx.arc(px, py, rad * 0.94, 0, Math.PI * 2);
-        ctx.stroke();
-
-        ctx.strokeStyle = `rgba(176, 214, 255, ${(0.45 * pulse).toFixed(2)})`;
-        ctx.lineWidth = 1.4;
-        ctx.setLineDash([8, 6]);
-        ctx.beginPath();
-        ctx.arc(px, py, rad * 0.64, timeSec * 0.8, timeSec * 0.8 + Math.PI * 2);
-        ctx.stroke();
-        ctx.setLineDash([]);
+          ctx.strokeStyle = `rgba(232, 246, 255, ${(0.78 * pulse).toFixed(2)})`;
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.arc(px, py, rad * 0.94, 0, Math.PI * 2);
+          ctx.stroke();
+        }
       } else if (z.kind === 'ice_storm') {
         // Frosty sleet underlay + animated 16-frame Sleet Storm vortex
         const frostGrad = ctx.createRadialGradient(px, py, rad * 0.1, px, py, rad * 1.04);
