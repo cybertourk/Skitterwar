@@ -1726,7 +1726,7 @@ export const HERO_MANIFEST = [
           id: 'magicStone',
           unlockLevel: 1,
           key: 'LMB',
-          iconClass: 'skill-icon--sparky',
+          iconClass: 'skill-icon--magic-stone',
           name: 'Magic Stone',
           source: 'Druid Cantrip · Primary Attack',
           meta: '0 MP · 6.2-tile Range · Bludgeoning Pebble',
@@ -2068,6 +2068,7 @@ export const FURNITURE_MANIFEST = [
   { key: 'camp_pot', label: 'Campfire Stew Pot Filled (1x1)', path: './assets/furniture/Pot_Metal_Gray_Filled_A2_1x1.png' },
   { key: 'alchemy_table', label: 'Portable Alchemist Table (3x2)', path: './assets/furniture/Table_Rectangle_Wood_Dark_C_3x2.png' },
   { key: 'alchemy_kit', label: 'Alchemist Glassware Arrangement (1x2)', path: './assets/furniture/Alchemy_Arrangement_A14_1x2.png' },
+  { key: 'berry_bush', label: 'Goodberry Multicolor Bush (1x1)', path: './assets/furniture/Berry_Bush_Multicolor1_C3_1x1.png' },
 ];
 
 export const VFX_MANIFEST = [
@@ -2091,6 +2092,17 @@ export const VFX_MANIFEST = [
   { key: 'muzzle_flash_vfx', label: 'Weapon VFX: Repeating Shot Muzzle Flash', path: './assets/vfx/muzzle_flash_sheet.png', cols: 2, rows: 4, frames: 8 },
   { key: 'rail_shot_vfx', label: 'Weapon VFX: Piercing Rail-Shot Beam', path: './assets/vfx/rail_shot_sheet.png', cols: 2, rows: 4, frames: 8 },
   { key: 'bullet_volley_vfx', label: 'Weapon VFX: Conjure Barrage Bullet Volley', path: './assets/vfx/bullet_volley_sheet.png', cols: 2, rows: 4, frames: 8 },
+  { key: 'magic_stone_vfx', label: 'Spell VFX: Magic Stone (Tossed Stone)', path: './assets/vfx/magic_stone_sheet.png', cols: 4, rows: 4, frames: 16 },
+  { key: 'burning_hands_vfx', label: 'Spell VFX: Burning Hands (Flame Cone)', path: './assets/vfx/burning_hands_sheet.png', cols: 4, rows: 4, frames: 16 },
+  { key: 'scorching_ray_vfx', label: 'Spell VFX: Scorching Ray (Fire Beam)', path: './assets/vfx/scorching_ray_sheet.png', cols: 4, rows: 4, frames: 16 },
+  { key: 'flame_seed_vfx', label: 'Spell VFX: Sparky Flame Seed (Firebolt)', path: './assets/vfx/flame_seed_sheet.png', cols: 4, rows: 4, frames: 16 },
+  { key: 'fireball_burst_vfx', label: 'Spell VFX: Wildfire Explosion / Flame Strike', path: './assets/vfx/fireball_burst_sheet.png', cols: 4, rows: 4, frames: 16 },
+  { key: 'flaming_sphere_vfx', label: 'Spell VFX: Flaming Sphere (Rolling Fire Orb)', path: './assets/vfx/flaming_sphere_sheet.png', cols: 4, rows: 4, frames: 16 },
+  { key: 'wall_of_fire_vfx', label: 'Spell VFX: Wall of Fire (Flame Curtain)', path: './assets/vfx/wall_of_fire_sheet.png', cols: 4, rows: 4, frames: 16 },
+  { key: 'cauterizing_flame_vfx', label: 'Spell VFX: Cauterizing Flames (Spectral Ember)', path: './assets/vfx/cauterizing_flame_sheet.png', cols: 4, rows: 4, frames: 16 },
+  { key: 'healing_spirit_vfx', label: 'Spell VFX: Healing Spirit (Restorative Aura)', path: './assets/vfx/healing_spirit_sheet.png', cols: 4, rows: 4, frames: 16 },
+  { key: 'healing_pulse_vfx', label: 'Spell VFX: Shadowblossom Healing Pulse', path: './assets/vfx/healing_pulse_sheet.png', cols: 4, rows: 3, frames: 12 },
+  { key: 'faerie_fire_vfx', label: 'Spell VFX: Faerie Fire (Shimmering Fireflies)', path: './assets/vfx/faerie_fire_sheet.png', cols: 4, rows: 4, frames: 16 },
 ];
 
 export const ITEM_MANIFEST = [

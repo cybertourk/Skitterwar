@@ -1247,6 +1247,14 @@ export class Game {
           '#8cf59a',
           true
         );
+        this.effects.push({
+          kind: 'healing_pulse',
+          x: this.player.x,
+          y: this.player.y,
+          scale: 1.55,
+          life: 0.52,
+          maxLife: 0.52,
+        });
         this.hud.log(
           restored > 0
             ? `Goodberry Poultice complete! Crimson Rose eats the fresh berries, restoring +${restored} HP without spending a Health Vial or Ration.`
@@ -6211,6 +6219,19 @@ export class Game {
         life: 0.42,
         maxLife: 0.42,
       });
+    } else if (spec.magicStone) {
+      // Animated Magic Stone boulder toss streaking toward cursor / target
+      const ray = this._traceRayEndpoint(angle, this.player.attackRange);
+      this.effects.push({
+        kind: 'magic_stone_arc',
+        fromX: this.player.x,
+        fromY: this.player.y,
+        x: ray.x,
+        y: ray.y,
+        target: ray.target,
+        life: 0.34,
+        maxLife: 0.34,
+      });
     }
   }
 
@@ -7144,6 +7165,14 @@ export class Game {
               const gained = Math.round(this.player.hp - before);
               if (gained > 0) {
                 this._spawnFloatingText(this.player.x, this.player.y - 0.62, `+${gained} HP`, '#8cf8a0', false);
+                this.effects.push({
+                  kind: 'healing_pulse',
+                  x: this.player.x,
+                  y: this.player.y,
+                  scale: 1.35,
+                  life: 0.45,
+                  maxLife: 0.45,
+                });
               }
             }
             if (this._isSparkyActive() && Math.hypot(this.aberration.x - z.x, this.aberration.y - z.y) <= z.radius + 0.3) {
@@ -7164,7 +7193,7 @@ export class Game {
               this.player.hp = Math.min(this.player.maxHp, this.player.hp + (z.healAmount || 18));
               const gained = Math.round(this.player.hp - before);
               this._spawnFloatingText(this.player.x, this.player.y - 0.72, `+${gained} CAUTERIZE!`, '#98ffad', true);
-              this.effects.push({ kind: 'rest_glow', x: z.x, y: z.y, maxRadius: 1.2, life: 0.36, maxLife: 0.36 });
+              this.effects.push({ kind: 'healing_pulse', x: this.player.x, y: this.player.y, scale: 1.45, life: 0.48, maxLife: 0.48 });
               consumed = true;
             }
             if (!consumed) {

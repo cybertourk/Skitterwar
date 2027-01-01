@@ -2351,6 +2351,10 @@ export class Renderer {
     const hadarSheet = this.assets.getVfx('hunger_hadar');
     const iceSheet = this.assets.getVfx('ice_storm_vfx');
     const moonSheet = this.assets.getVfx('moonbeam_vfx');
+    const healSpiritSheet = this.assets.getVfx('healing_spirit_vfx');
+    const sphereSheet = this.assets.getVfx('flaming_sphere_vfx');
+    const wallFireSheet = this.assets.getVfx('wall_of_fire_vfx');
+    const cauterSheet = this.assets.getVfx('cauterizing_flame_vfx');
     for (const z of groundZones) {
       if (
         z.kind !== 'entangle' &&
@@ -2377,126 +2381,123 @@ export class Renderer {
       ctx.globalAlpha = alpha;
 
       if (z.kind === 'healing_spirit') {
-        const pulse = 0.78 + Math.sin(timeSec * 5.2) * 0.2;
-        const healGrad = ctx.createRadialGradient(px, py, rad * 0.08, px, py, rad);
-        healGrad.addColorStop(0, 'rgba(182, 255, 198, 0.45)');
-        healGrad.addColorStop(0.55, 'rgba(72, 212, 114, 0.24)');
-        healGrad.addColorStop(1, 'rgba(38, 132, 68, 0)');
-        ctx.fillStyle = healGrad;
-        ctx.beginPath();
-        ctx.arc(px, py, rad, 0, Math.PI * 2);
-        ctx.fill();
+        if (healSpiritSheet) {
+          const healGrad = ctx.createRadialGradient(px, py, rad * 0.08, px, py, rad);
+          healGrad.addColorStop(0, 'rgba(156, 252, 178, 0.28)');
+          healGrad.addColorStop(0.7, 'rgba(54, 186, 98, 0.14)');
+          healGrad.addColorStop(1, 'rgba(38, 132, 68, 0)');
+          ctx.fillStyle = healGrad;
+          ctx.beginPath();
+          ctx.arc(px, py, rad, 0, Math.PI * 2);
+          ctx.fill();
 
-        ctx.strokeStyle = `rgba(146, 252, 166, ${(0.72 * pulse).toFixed(2)})`;
-        ctx.lineWidth = 2;
-        ctx.setLineDash([6, 4]);
-        ctx.beginPath();
-        ctx.arc(px, py, rad * 0.94, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.setLineDash([]);
+          const size = rad * 2.15;
+          const frameIdx = Math.floor(timeSec * 12) % healSpiritSheet.frames;
+          this._drawVfxFrame(ctx, healSpiritSheet, frameIdx, px - size / 2, py - size / 2, size, size);
+        } else {
+          const pulse = 0.78 + Math.sin(timeSec * 5.2) * 0.2;
+          const healGrad = ctx.createRadialGradient(px, py, rad * 0.08, px, py, rad);
+          healGrad.addColorStop(0, 'rgba(182, 255, 198, 0.45)');
+          healGrad.addColorStop(0.55, 'rgba(72, 212, 114, 0.24)');
+          healGrad.addColorStop(1, 'rgba(38, 132, 68, 0)');
+          ctx.fillStyle = healGrad;
+          ctx.beginPath();
+          ctx.arc(px, py, rad, 0, Math.PI * 2);
+          ctx.fill();
 
-        // Floating luminous spirit orb at center
-        const orbY = py + Math.sin(timeSec * 4.2) * 4;
-        const orbGrad = ctx.createRadialGradient(px, orbY, 2, px, orbY, tileSize * 0.42);
-        orbGrad.addColorStop(0, 'rgba(246, 255, 224, 0.95)');
-        orbGrad.addColorStop(0.5, 'rgba(116, 245, 152, 0.72)');
-        orbGrad.addColorStop(1, 'rgba(56, 188, 96, 0)');
-        ctx.fillStyle = orbGrad;
-        ctx.beginPath();
-        ctx.arc(px, orbY, tileSize * 0.42, 0, Math.PI * 2);
-        ctx.fill();
+          ctx.strokeStyle = `rgba(146, 252, 166, ${(0.72 * pulse).toFixed(2)})`;
+          ctx.lineWidth = 2;
+          ctx.setLineDash([6, 4]);
+          ctx.beginPath();
+          ctx.arc(px, py, rad * 0.94, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
       } else if (z.kind === 'flaming_sphere') {
-        const pulse = 0.88 + Math.sin(timeSec * 14) * 0.12;
-        const coreR = tileSize * 0.48 * pulse;
-        const auraGrad = ctx.createRadialGradient(px, py, coreR * 0.2, px, py, rad * 1.15);
-        auraGrad.addColorStop(0, 'rgba(255, 248, 196, 0.95)');
-        auraGrad.addColorStop(0.35, 'rgba(255, 146, 36, 0.82)');
-        auraGrad.addColorStop(0.7, 'rgba(228, 68, 18, 0.34)');
+        const auraGrad = ctx.createRadialGradient(px, py, rad * 0.15, px, py, rad * 1.12);
+        auraGrad.addColorStop(0, 'rgba(255, 196, 82, 0.44)');
+        auraGrad.addColorStop(0.65, 'rgba(232, 82, 22, 0.22)');
         auraGrad.addColorStop(1, 'rgba(180, 32, 0, 0)');
         ctx.fillStyle = auraGrad;
         ctx.beginPath();
-        ctx.arc(px, py, rad * 1.15, 0, Math.PI * 2);
+        ctx.arc(px, py, rad * 1.12, 0, Math.PI * 2);
         ctx.fill();
 
-        // Swirling magma streaks on rolling sphere
-        ctx.save();
-        ctx.translate(px, py);
-        ctx.rotate(z.spinPhase || timeSec * 7);
-        ctx.strokeStyle = 'rgba(255, 232, 132, 0.85)';
-        ctx.lineWidth = 2.4;
-        for (let k = 0; k < 3; k++) {
-          const a = (k * Math.PI * 2) / 3;
+        if (sphereSheet) {
+          const size = rad * 1.95;
+          const frameIdx = Math.floor(timeSec * 14) % sphereSheet.frames;
+          ctx.save();
+          ctx.translate(px, py);
+          ctx.rotate((z.spinPhase || timeSec * 5) * 0.35);
+          this._drawVfxFrame(ctx, sphereSheet, frameIdx, -size / 2, -size / 2, size, size);
+          ctx.restore();
+        } else {
+          const coreR = tileSize * 0.48;
+          ctx.fillStyle = 'rgba(255, 146, 36, 0.85)';
           ctx.beginPath();
-          ctx.arc(0, 0, coreR * 0.72, a, a + 1.1);
-          ctx.stroke();
+          ctx.arc(px, py, coreR, 0, Math.PI * 2);
+          ctx.fill();
         }
-        ctx.restore();
       } else if (z.kind === 'wall_of_fire') {
         const x1 = z.x1 * tileSize - cam.x;
         const y1 = z.y1 * tileSize - cam.y;
         const x2 = z.x2 * tileSize - cam.x;
         const y2 = z.y2 * tileSize - cam.y;
+        const mx = (x1 + x2) * 0.5;
+        const my = (y1 + y2) * 0.5;
+        const segLen = Math.max(tileSize * 1.5, Math.hypot(x2 - x1, y2 - y1));
+        const segAng = Math.atan2(y2 - y1, x2 - x1);
 
-        // Broad fiery floor glow along the curtain
+        // Warm fiery underglow along the floor
         ctx.lineCap = 'round';
-        ctx.strokeStyle = 'rgba(232, 72, 18, 0.42)';
-        ctx.lineWidth = tileSize * 0.95;
+        ctx.strokeStyle = 'rgba(232, 72, 18, 0.34)';
+        ctx.lineWidth = tileSize * 0.92;
         ctx.beginPath();
         ctx.moveTo(x1, y1);
         ctx.lineTo(x2, y2);
         ctx.stroke();
 
-        ctx.strokeStyle = 'rgba(255, 152, 38, 0.78)';
-        ctx.lineWidth = tileSize * 0.46;
-        ctx.beginPath();
-        ctx.moveTo(x1, y1);
-        ctx.lineTo(x2, y2);
-        ctx.stroke();
-
-        ctx.strokeStyle = 'rgba(255, 242, 178, 0.92)';
-        ctx.lineWidth = tileSize * 0.16;
-        ctx.beginPath();
-        ctx.moveTo(x1, y1);
-        ctx.lineTo(x2, y2);
-        ctx.stroke();
-
-        // Dancing flame tongues along the wall
-        const segs = 9;
-        for (let s = 0; s <= segs; s++) {
-          const frac = s / segs;
-          const fx = x1 + (x2 - x1) * frac;
-          const fy = y1 + (y2 - y1) * frac;
-          const flick = Math.sin(timeSec * 15 + s * 1.7) * 5;
-          const fr = tileSize * (0.26 + 0.06 * Math.sin(timeSec * 12 + s));
-          const fg = ctx.createRadialGradient(fx, fy - 4 + flick * 0.4, 2, fx, fy - 4, fr);
-          fg.addColorStop(0, 'rgba(255, 250, 206, 0.92)');
-          fg.addColorStop(0.5, 'rgba(255, 134, 28, 0.76)');
-          fg.addColorStop(1, 'rgba(218, 48, 12, 0)');
-          ctx.fillStyle = fg;
+        if (wallFireSheet) {
+          const drawW = segLen * 1.12;
+          const drawH = tileSize * 1.05;
+          const frameIdx = Math.floor(timeSec * 14) % wallFireSheet.frames;
+          ctx.save();
+          ctx.translate(mx, my);
+          ctx.rotate(segAng);
+          this._drawVfxFrame(ctx, wallFireSheet, frameIdx, -drawW / 2, -drawH / 2, drawW, drawH);
+          ctx.restore();
+        } else {
+          ctx.strokeStyle = 'rgba(255, 152, 38, 0.85)';
+          ctx.lineWidth = tileSize * 0.42;
           ctx.beginPath();
-          ctx.arc(fx, fy - 4 + flick * 0.4, fr, 0, Math.PI * 2);
-          ctx.fill();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.stroke();
         }
       } else if (z.kind === 'cauterizing_flame') {
         const hoverY = py + Math.sin(timeSec * 6.0 + z.x) * 3.5;
         const pulse = 0.8 + Math.sin(timeSec * 8.5 + z.y) * 0.2;
-        const g = ctx.createRadialGradient(px, hoverY, 2, px, hoverY, tileSize * 0.65);
-        g.addColorStop(0, 'rgba(255, 250, 210, 0.96)');
-        g.addColorStop(0.38, `rgba(255, 148, 66, ${(0.82 * pulse).toFixed(2)})`);
-        g.addColorStop(0.72, `rgba(136, 242, 152, ${(0.34 * pulse).toFixed(2)})`);
+        const g = ctx.createRadialGradient(px, hoverY, 2, px, hoverY, tileSize * 0.72);
+        g.addColorStop(0, 'rgba(255, 224, 146, 0.56)');
+        g.addColorStop(0.55, `rgba(136, 242, 152, ${(0.32 * pulse).toFixed(2)})`);
         g.addColorStop(1, 'rgba(255, 92, 32, 0)');
         ctx.fillStyle = g;
         ctx.beginPath();
-        ctx.arc(px, hoverY, tileSize * 0.65, 0, Math.PI * 2);
+        ctx.arc(px, hoverY, tileSize * 0.72, 0, Math.PI * 2);
         ctx.fill();
 
-        // Crisp spectral flame teardrop core
-        ctx.fillStyle = '#fff6c8';
-        ctx.beginPath();
-        ctx.moveTo(px, hoverY - 11);
-        ctx.quadraticCurveTo(px + 8, hoverY + 2, px, hoverY + 7);
-        ctx.quadraticCurveTo(px - 8, hoverY + 2, px, hoverY - 11);
-        ctx.fill();
+        if (cauterSheet) {
+          const size = tileSize * 1.18;
+          const frameIdx = Math.floor(timeSec * 14 + z.x * 3) % cauterSheet.frames;
+          this._drawVfxFrame(ctx, cauterSheet, frameIdx, px - size / 2, hoverY - size / 2, size, size);
+        } else {
+          ctx.fillStyle = '#fff6c8';
+          ctx.beginPath();
+          ctx.moveTo(px, hoverY - 11);
+          ctx.quadraticCurveTo(px + 8, hoverY + 2, px, hoverY + 7);
+          ctx.quadraticCurveTo(px - 8, hoverY + 2, px, hoverY - 11);
+          ctx.fill();
+        }
       } else if (z.kind === 'flame_strike_scorch') {
         const pulse = 0.8 + Math.sin(timeSec * 9.5) * 0.2;
         const sg = ctx.createRadialGradient(px, py, rad * 0.1, px, py, rad);
@@ -3535,9 +3536,11 @@ export class Renderer {
   _drawProjectiles(ctx, projectiles, cam, tileSize) {
     const hasMindSliverVfx = Boolean(this.assets.getVfx('mind_sliver'));
     const hasThornWhipVfx = Boolean(this.assets.getVfx('thorn_whip_vfx'));
+    const hasMagicStoneVfx = Boolean(this.assets.getVfx('magic_stone_vfx'));
     for (const p of projectiles) {
       if (p.usesArcVfx && hasMindSliverVfx) continue;
       if (p.thornWhip && hasThornWhipVfx) continue;
+      if (p.magicStone && hasMagicStoneVfx) continue;
       const px = p.x * tileSize - cam.x;
       const py = p.y * tileSize - cam.y;
       const tailX = (p.x - p.vx * 0.055) * tileSize - cam.x;
@@ -4022,141 +4025,164 @@ export class Renderer {
         ctx.lineTo(px, py);
         ctx.stroke();
         ctx.restore();
+      } else if (fx.kind === 'magic_stone_arc') {
+        const sheet = this.assets.getVfx('magic_stone_vfx');
+        const sx = fx.fromX * tileSize - cam.x;
+        const sy = fx.fromY * tileSize - cam.y;
+        const tx = fx.target ? fx.target.x * tileSize - cam.x : px;
+        const ty = fx.target ? fx.target.y * tileSize - cam.y : py;
+        const dx = tx - sx;
+        const dy = ty - sy;
+        const distPx = Math.max(tileSize * 0.8, Math.hypot(dx, dy));
+        const angle = Math.atan2(dy, dx);
+        if (sheet) {
+          const frameIdx = Math.min(sheet.frames - 1, Math.floor(t * sheet.frames));
+          const drawW = distPx / 0.72;
+          const drawH = Math.max(tileSize * 0.95, drawW * 0.25);
+          ctx.save();
+          ctx.translate(sx, sy);
+          ctx.rotate(angle);
+          ctx.globalAlpha = t < 0.85 ? 1 : Math.max(0, (1 - t) / 0.15);
+          this._drawVfxFrame(ctx, sheet, frameIdx, -drawW * 0.14, -drawH / 2, drawW, drawH);
+          ctx.restore();
+        }
       } else if (fx.kind === 'flame_seed_bolt') {
+        const sheet = this.assets.getVfx('flame_seed_vfx');
         const sx = fx.fromX * tileSize - cam.x;
         const sy = fx.fromY * tileSize - cam.y;
-        const alpha = Math.max(0, 1 - t);
-        const bx = sx + (px - sx) * Math.min(1, t * 1.45);
-        const by = sy + (py - sy) * Math.min(1, t * 1.45);
-        ctx.save();
-        ctx.globalAlpha = alpha;
-        ctx.lineCap = 'round';
-        ctx.strokeStyle = 'rgba(255, 112, 24, 0.76)';
-        ctx.lineWidth = 6.5;
-        ctx.beginPath();
-        ctx.moveTo(sx, sy);
-        ctx.lineTo(bx, by);
-        ctx.stroke();
-        ctx.strokeStyle = '#fff2b0';
-        ctx.lineWidth = 2.6;
-        ctx.beginPath();
-        ctx.moveTo(sx, sy);
-        ctx.lineTo(bx, by);
-        ctx.stroke();
-        const g = ctx.createRadialGradient(bx, by, 1, bx, by, 13);
-        g.addColorStop(0, '#fff9d6');
-        g.addColorStop(0.5, 'rgba(255, 134, 32, 0.85)');
-        g.addColorStop(1, 'rgba(220, 52, 12, 0)');
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(bx, by, 13, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
+        const dx = px - sx;
+        const dy = py - sy;
+        const distPx = Math.max(tileSize * 0.85, Math.hypot(dx, dy));
+        const angle = Math.atan2(dy, dx);
+        const alpha = Math.max(0, 1 - t * 0.85);
+        if (sheet) {
+          const frameIdx = Math.min(sheet.frames - 1, Math.floor(t * sheet.frames));
+          const drawW = distPx / 0.72;
+          const drawH = Math.max(tileSize * 1.05, drawW * 0.25);
+          ctx.save();
+          ctx.translate(sx, sy);
+          ctx.rotate(angle);
+          ctx.globalAlpha = alpha;
+          this._drawVfxFrame(ctx, sheet, frameIdx, -drawW * 0.15, -drawH / 2, drawW, drawH);
+          ctx.restore();
+        } else {
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.strokeStyle = 'rgba(255, 112, 24, 0.8)';
+          ctx.lineWidth = 6;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(px, py);
+          ctx.stroke();
+          ctx.restore();
+        }
       } else if (fx.kind === 'scorching_ray_beam') {
+        const sheet = this.assets.getVfx('scorching_ray_vfx');
         const sx = fx.fromX * tileSize - cam.x;
         const sy = fx.fromY * tileSize - cam.y;
-        const alpha = Math.max(0, 1 - t * 0.92);
-        ctx.save();
-        ctx.globalAlpha = alpha;
-        ctx.lineCap = 'round';
-        // Outer blazing halo
-        ctx.strokeStyle = 'rgba(242, 68, 16, 0.62)';
-        ctx.lineWidth = 14 * (1 - t * 0.35);
-        ctx.beginPath();
-        ctx.moveTo(sx, sy);
-        ctx.lineTo(px, py);
-        ctx.stroke();
-        // Mid orange-gold beam
-        ctx.strokeStyle = 'rgba(255, 162, 42, 0.92)';
-        ctx.lineWidth = 7.2 * (1 - t * 0.3);
-        ctx.beginPath();
-        ctx.moveTo(sx, sy);
-        ctx.lineTo(px, py);
-        ctx.stroke();
-        // White-hot core
-        ctx.strokeStyle = '#fff9d8';
-        ctx.lineWidth = 2.8;
-        ctx.beginPath();
-        ctx.moveTo(sx, sy);
-        ctx.lineTo(px, py);
-        ctx.stroke();
-        // Impact flare at target
-        const ir = (18 + t * 14) * (1 - t * 0.4);
-        const ig = ctx.createRadialGradient(px, py, 2, px, py, ir);
-        ig.addColorStop(0, '#fffbe0');
-        ig.addColorStop(0.45, 'rgba(255, 132, 28, 0.88)');
-        ig.addColorStop(1, 'rgba(218, 42, 10, 0)');
-        ctx.fillStyle = ig;
-        ctx.beginPath();
-        ctx.arc(px, py, ir, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
+        const dx = px - sx;
+        const dy = py - sy;
+        const distPx = Math.max(tileSize * 0.9, Math.hypot(dx, dy));
+        const angle = Math.atan2(dy, dx);
+        const alpha = t < 0.75 ? 1 : Math.max(0, (1 - t) / 0.25);
+        if (sheet) {
+          const frameIdx = Math.min(sheet.frames - 1, Math.floor(t * sheet.frames));
+          const drawW = distPx / 0.74;
+          const drawH = Math.max(tileSize * 1.25, drawW * 0.26);
+          ctx.save();
+          ctx.translate(sx, sy);
+          ctx.rotate(angle);
+          ctx.globalAlpha = alpha;
+          this._drawVfxFrame(ctx, sheet, frameIdx, -drawW * 0.12, -drawH / 2, drawW, drawH);
+          ctx.restore();
+        } else {
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.strokeStyle = 'rgba(255, 152, 36, 0.9)';
+          ctx.lineWidth = 7;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(px, py);
+          ctx.stroke();
+          ctx.restore();
+        }
       } else if (fx.kind === 'burning_hands_cone') {
-        const alpha = Math.max(0, 1 - t * 0.92);
-        const reach = (fx.range || 3.45) * tileSize * (0.45 + Math.min(1, t * 2.4) * 0.58);
-        const halfA = (fx.coneAngle || 1.12) * 0.5;
-        ctx.save();
-        ctx.globalAlpha = alpha;
-        ctx.translate(px, py);
-        ctx.rotate(fx.angle || 0);
-        const cg = ctx.createRadialGradient(0, 0, 4, 0, 0, reach);
-        cg.addColorStop(0, 'rgba(255, 250, 198, 0.95)');
-        cg.addColorStop(0.42, 'rgba(255, 146, 36, 0.82)');
-        cg.addColorStop(0.8, 'rgba(228, 58, 16, 0.46)');
-        cg.addColorStop(1, 'rgba(180, 28, 6, 0)');
-        ctx.fillStyle = cg;
-        ctx.beginPath();
-        ctx.moveTo(0, 0);
-        ctx.arc(0, 0, reach, -halfA, halfA);
-        ctx.closePath();
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(255, 224, 128, 0.85)';
-        ctx.lineWidth = 2.4;
-        ctx.beginPath();
-        ctx.arc(0, 0, reach * 0.92, -halfA, halfA);
-        ctx.stroke();
-        ctx.restore();
+        const sheet = this.assets.getVfx('burning_hands_vfx');
+        const alpha = t < 0.75 ? 0.96 : Math.max(0, (1 - t) / 0.25) * 0.96;
+        const reach = (fx.range || 3.45) * tileSize;
+        if (sheet) {
+          const frameIdx = Math.min(sheet.frames - 1, Math.floor(t * sheet.frames));
+          const size = reach * 1.38;
+          ctx.save();
+          ctx.translate(px, py);
+          ctx.rotate(fx.angle || 0);
+          ctx.globalAlpha = alpha;
+          this._drawVfxFrame(ctx, sheet, frameIdx, -size * 0.16, -size * 0.5, size, size);
+          ctx.restore();
+        } else {
+          const halfA = (fx.coneAngle || 1.12) * 0.5;
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.translate(px, py);
+          ctx.rotate(fx.angle || 0);
+          ctx.fillStyle = 'rgba(255, 132, 32, 0.65)';
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.arc(0, 0, reach, -halfA, halfA);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
       } else if (fx.kind === 'fiery_teleport_ring') {
-        const rad = (fx.maxRadius || 2.35) * tileSize * (0.25 + Math.pow(t, 0.65) * 0.82);
-        const alpha = Math.max(0, 1 - t);
-        ctx.save();
-        ctx.globalAlpha = alpha;
-        const rg = ctx.createRadialGradient(px, py, rad * 0.12, px, py, rad);
-        rg.addColorStop(0, 'rgba(255, 248, 196, 0.65)');
-        rg.addColorStop(0.55, 'rgba(255, 128, 28, 0.36)');
-        rg.addColorStop(1, 'rgba(224, 48, 12, 0)');
-        ctx.fillStyle = rg;
-        ctx.beginPath();
-        ctx.arc(px, py, rad, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(255, 210, 96, 0.94)';
-        ctx.lineWidth = 4 * (1 - t) + 1.5;
-        ctx.beginPath();
-        ctx.arc(px, py, rad, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
+        const sheet = this.assets.getVfx('fireball_burst_vfx');
+        const rad = (fx.maxRadius || 2.35) * tileSize;
+        const alpha = t < 0.68 ? 0.94 : Math.max(0, (1 - t) / 0.32) * 0.94;
+        if (sheet) {
+          const frameIdx = Math.min(sheet.frames - 1, Math.floor(t * sheet.frames));
+          const size = rad * (1.55 + t * 0.55);
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          this._drawVfxFrame(ctx, sheet, frameIdx, px - size / 2, py - size / 2, size, size);
+          ctx.restore();
+        } else {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, 1 - t);
+          ctx.strokeStyle = 'rgba(255, 210, 96, 0.94)';
+          ctx.lineWidth = 4 * (1 - t) + 1.5;
+          ctx.beginPath();
+          ctx.arc(px, py, rad * (0.25 + t * 0.8), 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
       } else if (fx.kind === 'faerie_fire_burst') {
-        const rad = (fx.maxRadius || 2.7) * tileSize * (0.3 + Math.pow(t, 0.65) * 0.78);
-        const alpha = Math.max(0, 1 - t);
+        const sheet = this.assets.getVfx('faerie_fire_vfx');
+        const rad = (fx.maxRadius || 2.7) * tileSize;
+        const alpha = Math.max(0, 1 - t * 0.85);
         ctx.save();
         ctx.globalAlpha = alpha;
         const fg = ctx.createRadialGradient(px, py, rad * 0.1, px, py, rad);
-        fg.addColorStop(0, 'rgba(248, 198, 255, 0.48)');
-        fg.addColorStop(0.6, 'rgba(208, 98, 248, 0.24)');
+        fg.addColorStop(0, 'rgba(248, 198, 255, 0.36)');
+        fg.addColorStop(0.65, 'rgba(208, 98, 248, 0.18)');
         fg.addColorStop(1, 'rgba(148, 42, 210, 0)');
         ctx.fillStyle = fg;
         ctx.beginPath();
         ctx.arc(px, py, rad, 0, Math.PI * 2);
         ctx.fill();
-        ctx.strokeStyle = 'rgba(238, 152, 255, 0.92)';
-        ctx.lineWidth = 2.6;
+        ctx.strokeStyle = 'rgba(238, 152, 255, 0.85)';
+        ctx.lineWidth = 2.2;
         ctx.setLineDash([6, 4]);
         ctx.beginPath();
-        ctx.arc(px, py, rad, 0, Math.PI * 2);
+        ctx.arc(px, py, rad * (0.35 + Math.pow(t, 0.65) * 0.7), 0, Math.PI * 2);
         ctx.stroke();
         ctx.setLineDash([]);
+        if (sheet) {
+          const frameIdx = Math.min(sheet.frames - 1, Math.floor(t * sheet.frames));
+          const size = rad * 2.15;
+          this._drawVfxFrame(ctx, sheet, frameIdx, px - size / 2, py - size / 2, size, size);
+        }
         ctx.restore();
       } else if (fx.kind === 'flame_strike_pillar') {
+        const sheet = this.assets.getVfx('fireball_burst_vfx');
         const rad = (fx.radius || 2.75) * tileSize;
         const alpha = t < 0.72 ? 1 : Math.max(0, (1 - t) / 0.28);
         const widthScale = t < 0.22 ? 0.55 + (t / 0.22) * 0.52 : 1.07 - (t - 0.22) * 0.35;
@@ -4164,33 +4190,45 @@ export class Renderer {
         const colH = tileSize * 7.5;
         ctx.save();
         ctx.globalAlpha = alpha;
-        // Ground fiery impact shockwave
-        const gGrad = ctx.createRadialGradient(px, py, rad * 0.1, px, py, rad * 1.15);
-        gGrad.addColorStop(0, 'rgba(255, 252, 214, 0.94)');
-        gGrad.addColorStop(0.45, 'rgba(255, 146, 36, 0.72)');
-        gGrad.addColorStop(0.82, 'rgba(224, 54, 14, 0.32)');
-        gGrad.addColorStop(1, 'rgba(180, 28, 6, 0)');
-        ctx.fillStyle = gGrad;
-        ctx.beginPath();
-        ctx.arc(px, py, rad * 1.15, 0, Math.PI * 2);
-        ctx.fill();
 
-        // Towering vertical Fire + Radiant column from the sky
+        if (sheet) {
+          const frameIdx = Math.min(sheet.frames - 1, Math.floor(t * sheet.frames));
+          const size = rad * 2.35;
+          this._drawVfxFrame(ctx, sheet, frameIdx, px - size / 2, py - size / 2, size, size);
+        }
+
+        // Towering vertical Fire + Radiant column descending from above into the fireball burst
         const pGrad = ctx.createLinearGradient(px - colW * 0.5, py, px + colW * 0.5, py);
         pGrad.addColorStop(0, 'rgba(232, 62, 16, 0)');
-        pGrad.addColorStop(0.22, 'rgba(255, 128, 28, 0.78)');
-        pGrad.addColorStop(0.5, 'rgba(255, 252, 212, 0.96)');
-        pGrad.addColorStop(0.78, 'rgba(255, 128, 28, 0.78)');
+        pGrad.addColorStop(0.22, 'rgba(255, 128, 28, 0.72)');
+        pGrad.addColorStop(0.5, 'rgba(255, 252, 212, 0.94)');
+        pGrad.addColorStop(0.78, 'rgba(255, 128, 28, 0.72)');
         pGrad.addColorStop(1, 'rgba(232, 62, 16, 0)');
         ctx.fillStyle = pGrad;
         ctx.fillRect(px - colW * 0.5, py - colH, colW, colH);
 
-        // Bright ring around crater rim
-        ctx.strokeStyle = 'rgba(255, 232, 134, 0.95)';
-        ctx.lineWidth = 3.5;
+        ctx.strokeStyle = 'rgba(255, 232, 134, 0.92)';
+        ctx.lineWidth = 3.2;
         ctx.beginPath();
         ctx.arc(px, py, rad * (0.45 + t * 0.65), 0, Math.PI * 2);
         ctx.stroke();
+        ctx.restore();
+      } else if (fx.kind === 'healing_pulse') {
+        const sheet = this.assets.getVfx('healing_pulse_vfx');
+        const size = tileSize * (fx.scale || 1.45);
+        const alpha = t < 0.75 ? 0.95 : Math.max(0, (1 - t) / 0.25) * 0.95;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        if (sheet) {
+          const frameIdx = Math.min(sheet.frames - 1, Math.floor(t * sheet.frames));
+          this._drawVfxFrame(ctx, sheet, frameIdx, px - size / 2, py - size / 2, size, size);
+        } else {
+          ctx.strokeStyle = 'rgba(136, 248, 158, 0.85)';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(px, py, size * 0.45 * t, 0, Math.PI * 2);
+          ctx.stroke();
+        }
         ctx.restore();
       } else if (fx.kind === 'enervation_beam') {
         const sx = player.x * tileSize - cam.x;
@@ -4980,7 +5018,7 @@ export class Renderer {
       }
       ctx.strokeStyle = accentHex;
     } else if (craft.kind === 'goodberry_forage') {
-      // 1. Warm emerald-gold druidic aura under the sprouting Goodberry patch
+      // 1. Warm emerald-gold druidic aura under the sprouting Goodberry bush
       const pulse = 1 + Math.sin(timeSec * 5.8) * 0.06;
       const glowR = tileSize * 1.25 * pulse;
       const gGrad = ctx.createRadialGradient(px, py, tileSize * 0.08, px, py, glowR);
@@ -4992,49 +5030,19 @@ export class Renderer {
       ctx.arc(px, py, glowR, 0, Math.PI * 2);
       ctx.fill();
 
-      // 2. Sprouting leafy Shadowblossom moss & leaves
-      const grow = 0.55 + progress * 0.45;
-      const leafAngles = [0.2, 1.45, 2.7, 3.95, 5.2];
-      for (let l = 0; l < leafAngles.length; l++) {
-        ctx.save();
-        ctx.translate(px, py);
-        ctx.rotate(leafAngles[l]);
-        ctx.fillStyle = l % 2 === 0 ? '#2f7a3c' : '#3e964c';
-        ctx.strokeStyle = '#92f09c';
-        ctx.lineWidth = 1.2;
+      // 2. Forgotten Adventures Berry Bush sprouting smoothly from seed to full bloom
+      const grow = 0.58 + progress * 0.46;
+      const bushImg = this.assets.getFurniture('berry_bush');
+      if (bushImg) {
+        const bushSize = tileSize * 1.24 * grow;
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
         ctx.beginPath();
-        ctx.ellipse(tileSize * 0.22 * grow, 0, tileSize * 0.24 * grow, tileSize * 0.11 * grow, 0, 0, Math.PI * 2);
+        ctx.ellipse(px, py + bushSize * 0.14, bushSize * 0.42, bushSize * 0.34, 0, 0, Math.PI * 2);
         ctx.fill();
-        ctx.stroke();
-        ctx.restore();
+        ctx.drawImage(bushImg, px - bushSize * 0.5, py - bushSize * 0.5, bushSize, bushSize);
       }
 
-      // 3. Glowing crimson Goodberries ripening in the center
-      const berries = [
-        [-7, -5],
-        [7, -4],
-        [0, 5],
-        [-5, 6],
-        [6, 6],
-      ];
-      for (let b = 0; b < berries.length; b++) {
-        const bx = px + berries[b][0] * grow;
-        const by = py + berries[b][1] * grow;
-        const br = (3.4 + progress * 1.6) * (0.92 + Math.sin(timeSec * 6 + b) * 0.08);
-        ctx.fillStyle = '#e02c48';
-        ctx.strokeStyle = '#ffb0bc';
-        ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        ctx.arc(bx, by, br, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#fff2f4';
-        ctx.beginPath();
-        ctx.arc(bx - 1.1, by - 1.1, 1.1, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      // 4. Rising herbal sparkles
+      // 3. Rising emerald & berry sparkles
       for (let s = 0; s < 4; s++) {
         const cycle = (timeSec * 0.78 + s * 0.25) % 1;
         const sx = px + Math.sin(timeSec * 3.2 + s * 1.8) * (tileSize * 0.28);
