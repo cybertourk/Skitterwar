@@ -81,7 +81,7 @@ const MANIFESTATION_SPECS = {
     hpBase: 58,
     hpPerLevel: 12,
     speed: 5.35,
-    radius: 0.25,
+    radius: 0.18,
     minDamage: 10,
     maxDamage: 16,
     dmgMinPerLevel: 2,
@@ -264,17 +264,32 @@ export class AberrationSummon {
     if (this.path.length === 0 || this.pathGoalKey !== goalKey || this.repathTimer <= 0) {
       const sx = Math.floor(this.x);
       const sy = Math.floor(this.y);
-      const rawPath = findPath(map, sx, sy, goalTile.x, goalTile.y, false, this.fliesOverFurniture) || [];
-      this.path = rawPath.map((node) => ({ x: node.x + 0.5, y: node.y + 0.5 }));
+      // findPath already returns centered world coordinates ({ x: tx + 0.5, y: ty + 0.5 })
+      this.path = findPath(map, sx, sy, goalTile.x, goalTile.y, false, this.fliesOverFurniture) || [];
       this.pathGoalKey = goalKey;
-      this.repathTimer = 0.28;
+      this.repathTimer = 0.24;
     }
 
-    while (this.path.length > 0 && Math.hypot(this.path[0].x - this.x, this.path[0].y - this.y) <= 0.28) {
+    while (this.path.length > 0 && Math.hypot(this.path[0].x - this.x, this.path[0].y - this.y) <= 0.3) {
+      this.path.shift();
+    }
+    if (
+      this.path.length >= 2 &&
+      this._hasClearLine(this.x, this.y, this.path[1].x, this.path[1].y, map, true)
+    ) {
       this.path.shift();
     }
     if (this.path.length > 0) {
-      return this._moveToward(this.path[0].x, this.path[0].y, dt, map);
+      const wp = this.path[0];
+      const moved = this._moveToward(wp.x, wp.y, dt, map);
+      if (!moved) {
+        // Nudge toward current tile center so flying/ground summons slip smoothly around sharp doorway corners
+        const cx = Math.floor(this.x) + 0.5;
+        const cy = Math.floor(this.y) + 0.5;
+        this._moveToward(cx, cy, dt, map);
+        this.repathTimer = 0;
+      }
+      return true;
     }
     // No open path (separated by closed door or wall) — never walk blindly into walls
     return false;

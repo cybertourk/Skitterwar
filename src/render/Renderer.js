@@ -3536,11 +3536,10 @@ export class Renderer {
   _drawProjectiles(ctx, projectiles, cam, tileSize) {
     const hasMindSliverVfx = Boolean(this.assets.getVfx('mind_sliver'));
     const hasThornWhipVfx = Boolean(this.assets.getVfx('thorn_whip_vfx'));
-    const hasMagicStoneVfx = Boolean(this.assets.getVfx('magic_stone_vfx'));
+    const magicStoneSheet = this.assets.getVfx('magic_stone_vfx');
     for (const p of projectiles) {
       if (p.usesArcVfx && hasMindSliverVfx) continue;
       if (p.thornWhip && hasThornWhipVfx) continue;
-      if (p.magicStone && hasMagicStoneVfx) continue;
       const px = p.x * tileSize - cam.x;
       const py = p.y * tileSize - cam.y;
       const tailX = (p.x - p.vx * 0.055) * tileSize - cam.x;
@@ -3593,37 +3592,39 @@ export class Renderer {
       if (p.magicStone) {
         ctx.save();
         ctx.lineCap = 'round';
-        ctx.strokeStyle = 'rgba(255, 168, 72, 0.58)';
-        ctx.lineWidth = 4.2;
+        ctx.strokeStyle = 'rgba(255, 168, 72, 0.42)';
+        ctx.lineWidth = 2.6;
         ctx.beginPath();
         ctx.moveTo(tailX, tailY);
         ctx.lineTo(px, py);
         ctx.stroke();
 
-        const glow = ctx.createRadialGradient(px, py, 1, px, py, 11);
-        glow.addColorStop(0, 'rgba(255, 240, 186, 0.92)');
-        glow.addColorStop(0.5, 'rgba(255, 146, 52, 0.55)');
+        const glow = ctx.createRadialGradient(px, py, 1, px, py, 9);
+        glow.addColorStop(0, 'rgba(255, 236, 178, 0.72)');
+        glow.addColorStop(0.55, 'rgba(255, 146, 52, 0.35)');
         glow.addColorStop(1, 'rgba(255, 112, 24, 0)');
         ctx.fillStyle = glow;
         ctx.beginPath();
-        ctx.arc(px, py, 11, 0, Math.PI * 2);
+        ctx.arc(px, py, 9, 0, Math.PI * 2);
         ctx.fill();
 
-        // Faceted glowing stone core
-        ctx.translate(px, py);
-        ctx.rotate(Math.atan2(p.vy, p.vx) + p.life * 14);
-        ctx.fillStyle = '#b9a68c';
-        ctx.strokeStyle = '#ffdf92';
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.moveTo(5.5, 0);
-        ctx.lineTo(1.5, 4.5);
-        ctx.lineTo(-4.8, 3.2);
-        ctx.lineTo(-5.2, -2.8);
-        ctx.lineTo(1.2, -4.6);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
+        if (magicStoneSheet) {
+          const size = tileSize * 0.36;
+          const frameIdx = Math.floor(Math.abs(p.life) * 24) % magicStoneSheet.frames;
+          ctx.translate(px, py);
+          ctx.rotate(Math.atan2(p.vy, p.vx));
+          this._drawVfxFrame(ctx, magicStoneSheet, frameIdx, -size / 2, -size / 2, size, size);
+        } else {
+          ctx.translate(px, py);
+          ctx.rotate(Math.atan2(p.vy, p.vx) + p.life * 14);
+          ctx.fillStyle = '#b9a68c';
+          ctx.strokeStyle = '#ffdf92';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.arc(0, 0, 4.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
         ctx.restore();
         continue;
       }

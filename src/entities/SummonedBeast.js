@@ -174,7 +174,7 @@ export class SummonedBeast {
     // Never route through closed doors (allowClosedDoors = false, ignoreFurniture = false)
     const route = findPath(map, startTx, startTy, goalTile.x, goalTile.y, false, false);
     if (!route || route.length === 0) return null;
-    return route.map((node) => ({ x: node.x + 0.5, y: node.y + 0.5 }));
+    return route;
   }
 
   _followPathOrDirect(destX, destY, dt, map) {

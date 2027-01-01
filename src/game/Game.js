@@ -6219,19 +6219,6 @@ export class Game {
         life: 0.42,
         maxLife: 0.42,
       });
-    } else if (spec.magicStone) {
-      // Animated Magic Stone boulder toss streaking toward cursor / target
-      const ray = this._traceRayEndpoint(angle, this.player.attackRange);
-      this.effects.push({
-        kind: 'magic_stone_arc',
-        fromX: this.player.x,
-        fromY: this.player.y,
-        x: ray.x,
-        y: ray.y,
-        target: ray.target,
-        life: 0.34,
-        maxLife: 0.34,
-      });
     }
   }
 

@@ -2092,7 +2092,7 @@ export const VFX_MANIFEST = [
   { key: 'muzzle_flash_vfx', label: 'Weapon VFX: Repeating Shot Muzzle Flash', path: './assets/vfx/muzzle_flash_sheet.png', cols: 2, rows: 4, frames: 8 },
   { key: 'rail_shot_vfx', label: 'Weapon VFX: Piercing Rail-Shot Beam', path: './assets/vfx/rail_shot_sheet.png', cols: 2, rows: 4, frames: 8 },
   { key: 'bullet_volley_vfx', label: 'Weapon VFX: Conjure Barrage Bullet Volley', path: './assets/vfx/bullet_volley_sheet.png', cols: 2, rows: 4, frames: 8 },
-  { key: 'magic_stone_vfx', label: 'Spell VFX: Magic Stone (Tossed Stone)', path: './assets/vfx/magic_stone_sheet.png', cols: 4, rows: 4, frames: 16 },
+  { key: 'magic_stone_vfx', label: 'Spell VFX: Magic Stone (Tossed Stone)', path: './assets/vfx/magic_stone_sheet.png', cols: 4, rows: 2, frames: 8 },
   { key: 'burning_hands_vfx', label: 'Spell VFX: Burning Hands (Flame Cone)', path: './assets/vfx/burning_hands_sheet.png', cols: 4, rows: 4, frames: 16 },
   { key: 'scorching_ray_vfx', label: 'Spell VFX: Scorching Ray (Fire Beam)', path: './assets/vfx/scorching_ray_sheet.png', cols: 4, rows: 4, frames: 16 },
   { key: 'flame_seed_vfx', label: 'Spell VFX: Sparky Flame Seed (Firebolt)', path: './assets/vfx/flame_seed_sheet.png', cols: 4, rows: 4, frames: 16 },
