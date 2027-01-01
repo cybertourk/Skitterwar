@@ -2720,7 +2720,7 @@ export class Renderer {
     }
 
     // Aura beneath the summon (Wildfire flames for Sparky; smoky violet for Corval's Aberrations)
-    const baseR = tileSize * (isBrute ? 0.56 : isSparky ? 0.52 : 0.44);
+    const baseR = tileSize * (isBrute ? 0.56 : isSparky ? 0.34 : 0.44);
     const glow = ctx.createRadialGradient(px, py, 3, px, py, baseR * 1.4);
     if (isSparky) {
       glow.addColorStop(0, 'rgba(255, 210, 96, 0.54)');
@@ -2748,7 +2748,15 @@ export class Renderer {
     if (isHoverer) {
       ctx.fillStyle = 'rgba(0, 0, 0, 0.44)';
       ctx.beginPath();
-      ctx.ellipse(px, py + tileSize * 0.22, tileSize * 0.32, tileSize * 0.14, 0, 0, Math.PI * 2);
+      ctx.ellipse(
+        px,
+        py + tileSize * (isSparky ? 0.16 : 0.22),
+        tileSize * (isSparky ? 0.21 : 0.32),
+        tileSize * (isSparky ? 0.09 : 0.14),
+        0,
+        0,
+        Math.PI * 2
+      );
       ctx.fill();
     }
 
@@ -2770,7 +2778,7 @@ export class Renderer {
       if (ab.hitFlash > 0) {
         ctx.fillStyle = isSparky ? 'rgba(255, 240, 192, 0.55)' : 'rgba(255, 224, 245, 0.5)';
         ctx.beginPath();
-        ctx.arc(px, py + bob, tileSize * 0.32, 0, Math.PI * 2);
+        ctx.arc(px, py + bob, tileSize * (isSparky ? 0.22 : 0.32), 0, Math.PI * 2);
         ctx.fill();
       }
     } else {
@@ -2781,9 +2789,9 @@ export class Renderer {
     }
 
     // HP & remaining duration bar above the summon
-    const bw = 38;
+    const bw = isSparky ? 30 : 38;
     const bx = px - bw / 2;
-    const by = py - tileSize * (isBrute ? 0.64 : isSparky ? 0.62 : 0.56);
+    const by = py - tileSize * (isBrute ? 0.64 : isSparky ? 0.44 : 0.56);
     ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
     ctx.fillRect(bx - 1, by - 1, bw + 2, 6);
     ctx.fillStyle = isSparky ? '#ff9432' : isBrute ? '#e25668' : isChaos ? '#c880ff' : '#a878f8';

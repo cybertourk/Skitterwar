@@ -1449,7 +1449,7 @@ export const HERO_MANIFEST = [
     path: './assets/sprites/Crimson_Rose-Token.png',
     crop: { x: 400, y: 430, w: 1220, h: 1220 },
     facingOffset: Math.PI / 2,
-    drawScale: 1.26,
+    drawScale: 0.94,
     stats: {
       maxHp: 88,
       maxMp: 96,
@@ -2245,7 +2245,7 @@ export const NPC_MANIFEST = [
     path: './assets/sprites/Sparky-Token.png',
     crop: { x: 0, y: 0, w: 1926, h: 1557 },
     facingOffset: Math.PI / 2,
-    drawScale: 1.34,
+    drawScale: 0.8,
   },
 ];
 
