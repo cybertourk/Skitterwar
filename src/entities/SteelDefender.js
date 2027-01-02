@@ -223,14 +223,20 @@ export class SteelDefender {
       return false;
     }
 
-    // Pop any waypoint K-9 has already reached
+    // Pop any waypoint K-9 has already reached (findPath already returns centered world coords)
     while (this.path.length > 0) {
       const wp = this.path[0];
-      if (Math.hypot(wp.x + 0.5 - this.x, wp.y + 0.5 - this.y) <= 0.22) {
+      if (Math.hypot(wp.x - this.x, wp.y - this.y) <= 0.28) {
         this.path.shift();
       } else {
         break;
       }
+    }
+    if (
+      this.path.length >= 2 &&
+      this._hasClearWalkLine(this.x, this.y, this.path[1].x, this.path[1].y, map)
+    ) {
+      this.path.shift();
     }
 
     if (this.path.length === 0) {
@@ -239,7 +245,13 @@ export class SteelDefender {
     }
 
     const next = this.path[0];
-    this._moveDirect(next.x + 0.5, next.y + 0.5, dt, map);
+    const moved = this._moveDirect(next.x, next.y, dt, map);
+    if (!moved) {
+      const cx = Math.floor(this.x) + 0.5;
+      const cy = Math.floor(this.y) + 0.5;
+      this._moveDirect(cx, cy, dt, map);
+      this.repathTimer = 0;
+    }
     return true;
   }
 

@@ -1463,6 +1463,22 @@ kbd {
   color: #dfa6ff;
 }
 
+.sheet-stat-chip--ws {
+  border-color: #2f7a44;
+}
+
+.sheet-stat-chip--ws strong {
+  color: #9bf5a8;
+}
+
+.sheet-stat-chip--sparky {
+  border-color: #9c4a1a;
+}
+
+.sheet-stat-chip--sparky strong {
+  color: #ffb86c;
+}
+
 .sheet-stat-chip--rations {
   border-color: #6b522a;
 }

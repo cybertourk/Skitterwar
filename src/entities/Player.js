@@ -710,6 +710,11 @@ export class Player {
       this.fireShieldTimer = 0;
       this.aegisTimer = 0;
       this.infusorTimer = 0;
+      this.shieldTimer = 0;
+      this.shieldCharges = 0;
+      this.metamagicTimer = 0;
+      this.silveryAdvTimer = 0;
+      this.buffs = {};
       this.calibratedTimer = 0;
       this.calibratedMaxDuration = 0;
       this.tempHp = 0;
@@ -750,6 +755,11 @@ export class Player {
     this.fireShieldTimer = 0;
     this.aegisTimer = 0;
     this.infusorTimer = 0;
+    this.shieldTimer = 0;
+    this.shieldCharges = 0;
+    this.metamagicTimer = 0;
+    this.silveryAdvTimer = 0;
+    this.buffs = {};
     this.calibratedTimer = 0;
     this.calibratedMaxDuration = 0;
     this.tempHp = 0;

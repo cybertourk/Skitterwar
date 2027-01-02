@@ -407,6 +407,13 @@ export class Game {
       return;
     }
 
+    if (this.hud.isDevModalOpen()) {
+      if (code === 'Escape') {
+        this.hud.closeDevModal();
+      }
+      return;
+    }
+
     if (this.hud.isRestModalOpen()) {
       if (code === 'Enter' || code === 'NumpadEnter') {
         this.confirmRest();
@@ -658,8 +665,8 @@ export class Game {
     if (!this.player) return;
     this.player.gold += 250;
     this.player.rations += 3;
-    this.player.healthPotions = Math.min(9, this.player.healthPotions + 2);
-    this.player.manaPotions = Math.min(9, this.player.manaPotions + 2);
+    this.player.hpPotions = Math.min(9, this.player.hpPotions + 2);
+    this.player.mpPotions = Math.min(9, this.player.mpPotions + 2);
     this.hud.setDevStatus(`Granted +250 Gold, +3 Rations, and +2 Potions each.`);
     this.hud.log('[DEV] Granted +250 Gold, +3 Travel Rations, +2 Health & Mana Vials.', 'loot');
     this._spawnFloatingText(this.player.x, this.player.y - 0.72, '+250G · +3 RATIONS', '#f6d474', true);
@@ -3886,7 +3893,7 @@ export class Game {
       `Fiery Teleportation blinks Crimson Rose across the chamber in a burst of flame (${hits} scorched behind them)!`,
       'combat'
     );
-    this._updateVisibility();
+    this._refreshVisibility(true);
   }
 
   castHealingSpirit() {
@@ -5234,7 +5241,7 @@ export class Game {
           this.player.rations += 1;
           gift = '1 Travel Ration';
         } else {
-          this.player.healthPotions = Math.min(9, this.player.healthPotions + 1);
+          this.player.hpPotions = Math.min(9, this.player.hpPotions + 1);
         }
         this._spawnFloatingText(this.player.x, this.player.y - 0.72, `WAUKEEN’S BOON! +${goldReturn}G`, d.accent, true);
         this.hud.log(`Blessing of Waukeen: Golden coins multiply (+${goldReturn} Gold & ${gift})!`, 'loot');
@@ -5361,18 +5368,18 @@ export class Game {
     vault.opened = true;
     const gold = vault.gold || 60;
     this.player.gold += gold;
-    this.player.renown += 15;
+    const renownRes = this.player.addRenown(15);
     this._awardXp(25);
 
     let bonusLabel = '1 Health Potion';
     if (vault.bonusKind === 'mp_potion') {
-      this.player.manaPotions = Math.min(9, this.player.manaPotions + 1);
+      this.player.mpPotions = Math.min(9, this.player.mpPotions + 1);
       bonusLabel = '1 Mana Potion';
     } else if (vault.bonusKind === 'ration') {
       this.player.rations += 1;
       bonusLabel = '1 Travel Ration';
     } else {
-      this.player.healthPotions = Math.min(9, this.player.healthPotions + 1);
+      this.player.hpPotions = Math.min(9, this.player.hpPotions + 1);
     }
 
     this.effects.push({
@@ -5385,9 +5392,18 @@ export class Game {
     });
     this._spawnFloatingText(vault.cx, vault.cy - 0.55, `SECRET VAULT! +${gold}G`, '#ffe066', true);
     this.hud.log(
-      `Hidden Avowed Strongbox (${vault.roomName}): Unsealed a secret cache containing ${gold} Gold, ${bonusLabel}, +15 Avowed Renown & +25 XP!`,
+      `Hidden Avowed Strongbox (${vault.roomName}): Unsealed a secret cache containing ${gold} Gold, ${bonusLabel}, +15 Avowed Renown & +25 XP${renownRes.rankedUp ? ` (Rank: ${renownRes.rankTitle}!)` : ''}!`,
       'loot'
     );
+    if (renownRes.rankedUp) {
+      this._spawnFloatingText(
+        this.player.x,
+        this.player.y - 0.9,
+        `AVOWED RANK: ${renownRes.rankTitle.toUpperCase()}!`,
+        '#ffe596',
+        true
+      );
+    }
   }
 
   _isNearMerchant(maxDist = 2.15) {
@@ -5516,6 +5532,9 @@ export class Game {
     for (let y = 1; y < this.map.height - 1; y++) {
       for (let x = 1; x < this.map.width - 1; x++) {
         if (this.map.getTile(x, y) !== TILE.FLOOR) continue;
+        const zone = this.map.getZoneAt(x, y);
+        if (zone && (zone.lockedVault || zone.keyVault)) continue;
+        if (this.map.collidesWithSolid(x + 0.5, y + 0.5, 0.35)) continue;
         const d = Math.hypot(x + 0.5 - this.player.x, y + 0.5 - this.player.y);
         if (d >= 5.0 && d <= 16.0) {
           farFloorSpots.push({ x: x + 0.5, y: y + 0.5 });
@@ -5528,6 +5547,8 @@ export class Game {
       enemy.alerted = false;
       enemy.enragedTimer = 0;
       enemy.attackCooldown = 1.6;
+      enemy.path = [];
+      enemy.repathTimer = 0;
       const dist = Math.hypot(enemy.x - this.player.x, enemy.y - this.player.y);
       if (dist < 4.2 && farFloorSpots.length > 0) {
         const dest = farFloorSpots[Math.floor(Math.random() * farFloorSpots.length)];
@@ -5552,7 +5573,11 @@ export class Game {
           if (dx === 0 && dy === 0) continue;
           const tx = nx + dx;
           const ty = ny + dy;
-          if (this.map.inBounds(tx, ty) && this.map.getTile(tx, ty) === TILE.FLOOR) {
+          if (
+            this.map.inBounds(tx, ty) &&
+            this.map.getTile(tx, ty) === TILE.FLOOR &&
+            !this.map.collidesWithSolid(tx + 0.5, ty + 0.5, 0.24)
+          ) {
             const hatchling = new Enemy(tx + 0.5, ty + 0.5, 'kiddywidget', this.depth);
             hatchling.xpValue = Math.max(4, Math.round(hatchling.xpValue * 0.5));
             this.enemies.push(hatchling);
@@ -5573,8 +5598,10 @@ export class Game {
 
     this.player.gold -= cost;
     this.player.reviveInPlace();
+    this._relocateOutOfObstacle();
     this._lastKillerName = '';
     this.projectiles = [];
+    this.pendingRays = [];
 
     this._advanceTimeForResurrection();
 
@@ -7671,6 +7698,8 @@ export class Game {
               this.companion = null;
               this.summons = [];
               this.aberration = null;
+              this.pendingRays = [];
+              this.craftChannel = null;
               this.cancelTacticalCast();
               this._lastKillerName = attacker.name;
               this._spawnFloatingText(this.player.x, this.player.y - 0.9, 'FALLEN!', '#f04a44', true);

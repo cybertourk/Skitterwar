@@ -194,9 +194,9 @@ export class BroodNest {
     for (const [dx, dy] of offsets) {
       const nx = cx + dx;
       const ny = cy + dy;
-      if (map.getTile(nx, ny) === TILE.FLOOR) {
-        return { x: nx + 0.5, y: ny + 0.5 };
-      }
+      if (map.getTile(nx, ny) !== TILE.FLOOR) continue;
+      if (map.collidesWithSolid && map.collidesWithSolid(nx + 0.5, ny + 0.5, 0.24)) continue;
+      return { x: nx + 0.5, y: ny + 0.5 };
     }
     return null;
   }

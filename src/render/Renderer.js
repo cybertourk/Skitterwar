@@ -1039,7 +1039,7 @@ export class Renderer {
       return cracked ? 'wall_straight_1x1_2' : 'wall_straight_1x1_1';
     };
 
-    const isWallCrackTile = (tx, ty) => Boolean(map.hasWallCrack && map.hasWallCrack(tx, ty));
+    const isWallCrackTile = (tx, ty) => Boolean(map.isWallCrack && map.isWallCrack(tx, ty));
 
     // Pack horizontal straight runs (mask === 10: E + W), leaving wall crack tiles solo
     for (let y = 0; y < map.height; y++) {

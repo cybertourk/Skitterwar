@@ -1246,6 +1246,13 @@ export class HUD {
         `<span class="sheet-stat-chip sheet-stat-chip--sp">Sorcery Points <strong>${Math.floor(player.sp)} / ${player.maxSp}</strong></span>`
       );
     }
+    if (player.maxWildShapes > 0) {
+      const wsTitle = hero.wildShapeLabel ? `${hero.wildShapeLabel} Charges` : 'Wild Shapes';
+      const wsClass = hero.id === 'crimson' ? 'sheet-stat-chip--sparky' : 'sheet-stat-chip--ws';
+      statChips.push(
+        `<span class="sheet-stat-chip ${wsClass}">${wsTitle} <strong>${player.wildShapes} / ${player.maxWildShapes}</strong></span>`
+      );
+    }
     statChips.push(
       `<span class="sheet-stat-chip sheet-stat-chip--rations">Rations <strong>${player.rations}</strong></span>`,
       `<span class="sheet-stat-chip sheet-stat-chip--rations">Renown <strong>${player.renown} · ${player.renownRank}</strong></span>`,
