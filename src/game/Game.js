@@ -1521,9 +1521,15 @@ export class Game {
         'system'
       );
     } else {
+      const extraRes =
+        this.player.maxSp > 0
+          ? ', and Sorcery Points'
+          : this.player.maxWildShapes > 0
+            ? `, and ${this.player.hero.wildShapeLabel || 'Wild Shape'} charges`
+            : '';
       this._spawnFloatingText(this.player.x, this.player.y - 0.72, 'RESTED!', '#f4d37c', true);
       this.hud.log(
-        `You eat 1 Travel Ration and rest briefly in ${rt.roomName} — Health, Mana${this.player.maxSp > 0 ? ', and Sorcery Points' : ''} fully restored!`,
+        `You eat 1 Travel Ration and rest briefly in ${rt.roomName} — Health, Mana${extraRes} fully restored!`,
         'system'
       );
     }
@@ -3530,6 +3536,15 @@ export class Game {
     if (this.player.getCooldown('summonSparkyCooldown') > 0) return;
 
     const spec = this.player.hero.abilities.summonSparky;
+    const wsCost = spec.wsCost || 1;
+    if (this.player.maxWildShapes > 0 && this.player.wildShapes < wsCost) {
+      this._spawnFloatingText(this.player.x, this.player.y - 0.68, 'NO SPARKY CHARGES!', '#ff9852', true);
+      this.hud.log(
+        `No Sparky charges remaining (${this.player.wildShapes}/${this.player.maxWildShapes}). Take a Short Rest (R) with a Travel Ration to recharge.`,
+        'danger'
+      );
+      return;
+    }
     if (this.player.mp < spec.cost) {
       this.hud.log('Not enough mana to summon Sparky.', 'danger');
       return;
@@ -3537,10 +3552,10 @@ export class Game {
 
     this.beginTacticalGroundCast({
       abilityId: 'summonSparky',
-      title: 'Summon Sparky (Wildfire Spirit)',
-      subtitle: 'Left-Click to call Sparky in a fiery 10-ft burst (+Enhanced Bond) · Right-Click / Esc to Cancel',
+      title: `Summon Sparky (${this.player.wildShapes}/${this.player.maxWildShapes} Charges)`,
+      subtitle: 'Left-Click to call Sparky in a fiery 10-ft burst (1 Charge · +Enhanced Bond) · Right-Click / Esc to Cancel',
       range: spec.range || 5.5,
-      radius: spec.burstRadius || 2.35,
+      radius: spec.burstRadius || 2.0,
       color: 'rgba(255, 148, 56, 0.96)',
       fillColor: 'rgba(240, 88, 28, 0.26)',
       requireOpenFloor: true,
@@ -3550,20 +3565,25 @@ export class Game {
 
   _executeSummonSparkyAt(wx, wy) {
     const spec = this.player.hero.abilities.summonSparky;
+    const wsCost = spec.wsCost || 1;
+    if (this.player.maxWildShapes > 0 && this.player.wildShapes < wsCost) return;
     if (this.player.mp < spec.cost) return;
 
+    if (this.player.maxWildShapes > 0) {
+      this.player.wildShapes = Math.max(0, this.player.wildShapes - wsCost);
+    }
     this.player.mp -= spec.cost;
     this.player.setCooldown('summonSparkyCooldown', spec.cooldown);
     this.player.facingAngle = Math.atan2(wy - this.player.y, wx - this.player.x);
     this.player.castFlash = 0.28;
 
     const dur = spec.duration || 45.0;
-    const radius = spec.burstRadius || 2.35;
+    const radius = spec.burstRadius || 2.0;
 
     this.aberration = new AberrationSummon(wx, wy, 'sparky', this.player.level, dur);
     this.aberration.facingAngle = this.player.facingAngle;
 
-    // 10-ft fiery eruption when Sparky manifests
+    // Exact 10-ft (2.0-tile) fiery eruption when Sparky manifests
     const fireMult = this._getCrimsonFireMult();
     let hits = 0;
     for (const foe of this._getCombatTargets()) {
@@ -3587,14 +3607,15 @@ export class Game {
       x: wx,
       y: wy,
       maxRadius: radius,
-      life: 0.48,
-      maxLife: 0.48,
+      visualRadius: 1.25,
+      life: 0.42,
+      maxLife: 0.42,
     });
-    this._spawnWildfireEmbers(wx, wy, 14, 2.6);
-    this.camera.triggerShake(5.5, 0.16);
+    this._spawnWildfireEmbers(wx, wy, 10, 1.8);
+    this.camera.triggerShake(4.2, 0.14);
     this._spawnFloatingText(wx, wy - 0.78, 'SPARKY!', '#ffb048', true);
     this.hud.log(
-      `Summon Wildfire Spirit! Sparky erupts in a burst of flame (${hits} scorched) and hovers into battle (${dur}s — Enhanced Bond active: +20% fire & healing)!`,
+      `Summon Wildfire Spirit (-1 Sparky · ${this.player.wildShapes}/${this.player.maxWildShapes} left): Sparky erupts in a 10-ft burst of flame (${hits} scorched) and hovers into battle (${dur}s — Enhanced Bond active: +20% fire & healing)!`,
       'combat'
     );
   }
@@ -5200,7 +5221,8 @@ export class Game {
           extra = ' & +2 Sorcery Points';
         } else if (this.player.maxWildShapes > 0) {
           this.player.wildShapes = Math.min(this.player.maxWildShapes, this.player.wildShapes + 1);
-          extra = ' & +1 Wild Shape';
+          const wsName = this.player.hero.wildShapeLabel || 'Wild Shape';
+          extra = ` & +1 ${wsName}`;
         }
         this._spawnFloatingText(this.player.x, this.player.y - 0.72, `MYSTRA’S WEAVE! +${mpGain} MP`, d.accent, true);
         this.hud.log(`Blessing of Mystra: Restored +${mpGain} MP${extra}!`, 'loot');

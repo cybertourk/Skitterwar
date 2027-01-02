@@ -938,6 +938,15 @@ kbd {
   color: #9bf5a8;
 }
 
+.stat-pill--ws-sparky {
+  border-color: #9c4a1a;
+  background: linear-gradient(180deg, #33190d 0%, #1c0c06 100%);
+}
+
+.stat-pill--ws-sparky .stat-value {
+  color: #ffb86c;
+}
+
 .stat-pill--ws-empty .stat-value {
   color: #e8847a;
 }

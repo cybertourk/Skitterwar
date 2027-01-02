@@ -115,6 +115,7 @@ export class HUD {
       spPill: document.getElementById('hud-sp-pill'),
       sp: document.getElementById('hud-sp'),
       wsPill: document.getElementById('hud-ws-pill'),
+      wsLabel: document.getElementById('hud-ws-label'),
       ws: document.getElementById('hud-ws'),
       gold: document.getElementById('hud-gold'),
       level: document.getElementById('hud-level'),
@@ -685,6 +686,13 @@ export class HUD {
     this.el.spPill.classList.toggle('hidden', !(hero.stats && hero.stats.maxSp > 0));
     if (this.el.wsPill) {
       this.el.wsPill.classList.toggle('hidden', !(hero.stats && hero.stats.maxWildShapes > 0));
+      this.el.wsPill.classList.toggle('stat-pill--ws-sparky', hero.id === 'crimson');
+      if (this.el.wsLabel) {
+        this.el.wsLabel.textContent = hero.wildShapeLabel || 'WS';
+      }
+      this.el.wsPill.title =
+        hero.wildShapeTooltip ||
+        'Wild Shape Charges — Recharges on Short Rest (1 use: Giant Constrictor Snake or Spider/Rat Crack Bypass; 2 uses: Fire, Earth, Water, or Air Elemental)';
     }
 
     const slotDomMap = {
@@ -2000,7 +2008,7 @@ export class HUD {
         player.maxSp > 0
           ? ', Sorcery Points,'
           : player.maxWildShapes > 0
-            ? ', Wild Shape charges,'
+            ? `, ${(player.hero && player.hero.wildShapeLabel) || 'Wild Shape'} charges,`
             : '';
       const chefText = isChef
         ? ` Also cooks a Replenishing Meal for +${(util.restTempHpBase || 24) + (player.level - 1) * (util.restTempHpPerLevel || 5)} Temp HP & Well-Fed (60s).`

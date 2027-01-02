@@ -4136,11 +4136,11 @@ export class Renderer {
         }
       } else if (fx.kind === 'fiery_teleport_ring') {
         const sheet = this.assets.getVfx('fireball_burst_vfx');
-        const rad = (fx.maxRadius || 2.35) * tileSize;
+        const visRad = (fx.visualRadius || fx.maxRadius || 2.0) * tileSize;
         const alpha = t < 0.68 ? 0.94 : Math.max(0, (1 - t) / 0.32) * 0.94;
         if (sheet) {
           const frameIdx = Math.min(sheet.frames - 1, Math.floor(t * sheet.frames));
-          const size = rad * (1.55 + t * 0.55);
+          const size = visRad * (1.12 + t * 0.34);
           ctx.save();
           ctx.globalAlpha = alpha;
           this._drawVfxFrame(ctx, sheet, frameIdx, px - size / 2, py - size / 2, size, size);
@@ -4151,7 +4151,7 @@ export class Renderer {
           ctx.strokeStyle = 'rgba(255, 210, 96, 0.94)';
           ctx.lineWidth = 4 * (1 - t) + 1.5;
           ctx.beginPath();
-          ctx.arc(px, py, rad * (0.25 + t * 0.8), 0, Math.PI * 2);
+          ctx.arc(px, py, visRad * (0.25 + t * 0.8), 0, Math.PI * 2);
           ctx.stroke();
           ctx.restore();
         }

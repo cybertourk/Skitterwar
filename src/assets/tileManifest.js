@@ -1439,6 +1439,9 @@ export const HERO_MANIFEST = [
     classTitle: 'Half-Elf Circle of Wildfire Druid',
     badgeTitle: 'Crimson Rose — Wildfire Druid',
     roleTag: 'Wildfire Spirit & Pyromancy',
+    wildShapeLabel: 'Sparky',
+    wildShapeTooltip:
+      'Sparky Charges (Wild Shape) — Starts at 2/Short Rest (+1 max every 2 levels). Spend 1 charge to summon Sparky; Short Rest (R) recharges.',
     mpPotionName: 'Ember Dew Vial',
     mpPotionSub: 'Restores 55% MP',
     mpPotionTooltip: 'Drink Ember Dew Vial — Restores 55% MP',
@@ -1453,6 +1456,7 @@ export const HERO_MANIFEST = [
     stats: {
       maxHp: 88,
       maxMp: 96,
+      maxWildShapes: 2,
       hpPerLevel: 14,
       mpPerLevel: 14,
       mpRegen: 0.46,
@@ -1499,10 +1503,11 @@ export const HERO_MANIFEST = [
         name: 'Summon Sparky',
         key: '3',
         unlockLevel: 1,
-        cost: 16,
-        cooldown: 12.0,
+        cost: 12,
+        wsCost: 1,
+        cooldown: 10.0,
         range: 5.5,
-        burstRadius: 2.35,
+        burstRadius: 2.0,
         duration: 45.0,
         tactical: 'ground',
       },
@@ -1614,8 +1619,8 @@ export const HERO_MANIFEST = [
         iconClass: 'skill-icon skill-icon--sparky',
         label: 'Sparky',
         keybindName: 'Summon Sparky (Wildfire Spirit)',
-        keybindSub: 'Lvl 1 · Tactical Spirit Summon',
-        title: 'Summon Sparky — 16 MP · 12s CD (Tactical Pause): Summons Sparky in a fiery 10-ft explosion; Sparky hovers over furniture firing Flame Seeds for 45s & activates Enhanced Bond (+20% fire & healing)',
+        keybindSub: 'Lvl 1 · 1 Sparky Charge · Tactical Summon',
+        title: 'Summon Sparky — 1 Sparky Charge · 12 MP · 10s CD (Tactical Pause): Summons Sparky in a fiery 10-ft explosion; Sparky hovers over furniture firing Flame Seeds for 45s & activates Enhanced Bond (+20% fire & healing). Recharges on Short Rest (R)',
       },
       {
         slotNum: '4',
@@ -1738,9 +1743,9 @@ export const HERO_MANIFEST = [
           key: '3',
           iconClass: 'skill-icon--sparky',
           name: 'Summon Sparky (Wildfire Spirit)',
-          source: 'Circle of Wildfire · Tactical Ground',
-          meta: '16 MP · 12.0s CD · 45s Flying Ranged Spirit + Enhanced Bond',
-          desc: 'Summons Sparky at a chosen spot in an explosive 10-ft burst of flame. Sparky hovers over furniture firing ranged Flame Seed firebolts at visible constructs while activating Enhanced Bond (+20% to Crimson Rose’s fire damage and healing).',
+          source: 'Circle of Wildfire (Wild Shape) · Tactical Ground',
+          meta: '1 Sparky Charge · 12 MP · 10.0s CD · 45s Spirit + Enhanced Bond',
+          desc: 'Expends 1 Sparky charge (starts at 2/Short Rest, +1 max every 2 levels) to summon Sparky at a chosen spot in an explosive 10-ft burst of flame. Sparky hovers over furniture firing ranged Flame Seed firebolts at visible constructs while activating Enhanced Bond (+20% to Crimson Rose’s fire damage and healing).',
         },
         {
           id: 'burningHands',
@@ -1835,8 +1840,8 @@ export const HERO_MANIFEST = [
       ],
       passives: [
         {
-          name: 'Elemental Adept (Fire) & Enhanced Bond',
-          desc: 'Crimson Rose’s fire spells ignore fire resistance with a raised minimum damage floor (+12% steady potency). While Sparky is active, Enhanced Bond adds another +20% to all fire damage and healing spells.',
+          name: 'Elemental Adept (Fire) & Wildfire Spirit Bond',
+          desc: 'Crimson Rose’s fire spells ignore fire resistance with a raised minimum damage floor (+12% steady potency). Summoning Sparky uses 1 Sparky charge (2/Short Rest, +1 max every 2 levels); while Sparky is active, Enhanced Bond adds +20% to all fire damage and healing spells.',
         },
         {
           name: 'Moon Sickle (+1), Ring of Warmth & Fey Ancestry',
